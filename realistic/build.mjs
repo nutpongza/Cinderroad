@@ -9,6 +9,6 @@ const long = f => /^(rain|wind|night|birds|applause)\./.test(f), files = readdir
 const sounds = Object.fromEntries(files.map(f => [f.slice(0, -4), read(`assets/sounds/${f}`).toString('base64')]));
 const seconds = JSON.parse(read('assets/music/music.json', 'utf8')), music = Object.entries(seconds).map(([n, t]) => `<script type="text/plain" id="music-${n}" data-seconds="${t}">${read(`assets/music/${n}.mp3`).toString('base64')}</script>`).join('\n'); // after the game's own script, so the title shows before the music has arrived
 const photos = ['colour', 'relief'].filter(n => existsSync(`realistic/photos/${n}.webp`)).map(n => `<script type="text/plain" id="photo-${n}">${read(`realistic/photos/${n}.webp`).toString('base64')}</script>`).join('\n');
-const html = read('realistic/src/page.html', 'utf8').replace('/*CSS*/', () => css).replace('/*SOUNDS*/', () => JSON.stringify(sounds)).replace('/*JS*/', () => js).replace('<!--PHOTOS-->', () => photos).replace('<!--MUSIC-->', () => music);
+const html = read('realistic/src/page.html', 'utf8').replace('/*CSS*/', () => css).replace('/*SOUNDS*/', () => JSON.stringify(sounds)).replace('/*BODIES*/', () => read('realistic/photos/bodies.bin').toString('base64')).replace('/*JS*/', () => js).replace('<!--PHOTOS-->', () => photos).replace('<!--MUSIC-->', () => music);
 writeFileSync('realistic/index.html', html);
 console.log(`realistic/index.html ${(html.length / 1024).toFixed(0)} KB`);

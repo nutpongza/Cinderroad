@@ -57,7 +57,7 @@ export function skin(root, rig) {
     if (kid.name === 'arm0' || kid.name === 'arm1') { kid.rotation.set(0, 0, 0); kid.updateMatrixWorld(true); } // arms are joined on hanging straight
     kid.traverse(m => { if (!m.isMesh) return; const part = m.parent.name || kid.name || 'body', g = m.geometry.clone().applyMatrix4(m.matrixWorld), p = g.attributes.position, n = p.count, B = new Uint8Array(n * 4), W = new Uint8Array(n * 4);
       for (let i = 0; i < n; i++) {
-        P.fromBufferAttribute(p, i); rig.hold(part, P.x, P.y, P.z, add); if (!seen.length) add(rig.root || 'hips', 1);
+        P.fromBufferAttribute(p, i); rig.hold(part, P.x, P.y, P.z, add, kid.userData.hold, i * 4); if (!seen.length) add(rig.root || 'hips', 1);
         seen.sort((a, b) => share[b] - share[a]); let sum = 0; const k = Math.min(4, seen.length); for (let j = 0; j < k; j++) sum += share[seen[j]]; let left = 255;
         for (let j = k - 1; j >= 0; j--) { const w = j ? Math.round(share[seen[j]] / sum * 255) : left; B[i * 4 + j] = seen[j]; W[i * 4 + j] = w; left -= w; } for (const j of seen) share[j] = 0; seen.length = 0;
       }
@@ -79,8 +79,12 @@ export function walkerRig(J) {
   if (J.shield) b.push(['shield', null, ...J.shield]);
   if (J.wings) for (const i of [0, 1]) { const s = i * 2 - 1; b.push(['wing' + i, 'chest', s * 0.12, chest + 0.12, -0.14], ['tip' + i, 'wing' + i, s * 0.85, chest + 0.5, -0.34]); }
   const wide = J.thick || 0.13, legs = [0, 1].map(i => ['thigh' + i, 'shin' + i, 'foot' + i, [0, 0, 1]]);
-  const hold = (part, x, y, z, add) => {
+  const spine1 = (y, add, k) => along(y, ['hips', 'spine', 'chest', 'neck', 'head'], [[spine, 0.07], [chest, 0.09], [neck, 0.045], [neck + 0.075, 0.045]], add, k);
+  const hold = (part, x, y, z, add, of, o) => {
     const i = x > 0 ? 1 : 0, s = i * 2 - 1;
+    if (part === 'whole') { // one skin from neck to feet: the body itself knows how much of each point goes with a limb
+      let rest = 1; for (const n of [0, 1]) { const a = of[o + n] / 255, l = of[o + 2 + n] / 255; if (a > 0.01) along(sh[1] - y, ['arm' + n, 'fore' + n, 'hand' + n], [[elbow, 0.05], [wrist + 0.02, 0.03]], add, a); if (l > 0.01) along(-y, ['thigh' + n, 'shin' + n, 'foot' + n], [[-knee, 0.06], [-ankle - 0.02, 0.035]], add, l); rest -= a + l; }
+      if (rest > 0.01) spine1(y, add, rest); return; }
     if (part === 'arm0' || part === 'arm1') { const n = part.slice(3), d = sh[1] - y; if (Math.abs(z - (sh[2] || 0)) > wide || d > wrist) return add('hand' + n, 1); return along(d, ['arm' + n, 'fore' + n, 'hand' + n], [[elbow, 0.055], [wrist, 0.03]], add); }
     if (part === 'held') return add('hand1', 1);
     if (part === 'leg0' || part === 'leg1') return along(-y, ['thigh' + part[3], 'shin' + part[3], 'foot' + part[3]], [[-knee, 0.07], [-ankle - 0.02, 0.035]], add);

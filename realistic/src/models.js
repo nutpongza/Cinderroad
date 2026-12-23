@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Clay, hair, noise, bySteps } from './sculpt.js';
+import { flesh as real, Cast } from './body.js';
 import { Pose, skin, walkerRig, beastRig, flyerRig, crawlerRig, snakeRig, shadeRig } from './rig.js';
 import { solidMat, plantMat, ghostMat, glowMat, KIND } from './surface.js';
 
@@ -34,12 +35,10 @@ function loft(rows, n = 14, cuts = 3) {
 const hash = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 // Weathered boulder: a ball pushed in and out, with some flat faces.
 let flesh = KIND.skin; // what bodies are made of; the brass golem changes it
-function boulder(r, seed = 1, d = 3) {
-  if (fine < 0.7 && d > 1) d--;
-  let g = new THREE.IcosahedronGeometry(r, d); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g = mergeVertices(g, r * 1e-3); const p = g.attributes.position, v = new THREE.Vector3();
-  const flats = Array.from({ length: 15 }, (_, i) => new THREE.Vector3(hash(seed + i) - 0.5, hash(seed + i + 20) - 0.35, hash(seed + i + 40) - 0.5).normalize());
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).divideScalar(r); let k = 1.05 + 0.09 * Math.sin(v.x * 4 + seed) * Math.cos(v.z * 5 - seed * 2); flats.forEach((f, j) => { const t = v.dot(f); if (t > 0.6) k = Math.min(k, (0.76 + hash(seed + j * 3) * 0.12) / t); }); k += 0.03 * Math.sin(v.y * 13 + v.x * 9 + seed) * Math.sin(v.z * 11 - v.y * 6) - 0.05 * Math.max(0, Math.sin((v.x + v.y * 0.7 - v.z * 0.5) * 9 + seed)) ** 8;  p.setXYZ(i, v.x * k * r, v.y * k * r, v.z * k * r); }
-  g.computeVertexNormals(); return g;
+function boulder(r, seed = 1, d = 3) { // a scanned rock, squeezed and turned a little differently each time
+  const g = real('rock-' + Math.floor(hash(seed * 3.7) * 4) % 4, d > 2 && fine > 0.7 ? 1 : 2, '#ffffff'), p = g.attributes.position, N = g.attributes.normal, P = g.attributes.paint, a = seed * 2.4, c = Math.cos(a), s = Math.sin(a), k = [1, 1, 1].map((_, i) => 0.9 + hash(seed + i) * 0.25), t = new Float32Array(p.count), box = new THREE.Box3().setFromBufferAttribute(p), m = box.getCenter(new THREE.Vector3()), z = box.getSize(new THREE.Vector3());
+  for (let i = 0; i < p.count; i++) { const x = (p.getX(i) - m.x) / z.x * 2.1 * r * k[0], y = (p.getY(i) - m.y) / z.y * 1.8 * r * k[1], w = (p.getZ(i) - m.z) / z.z * 2.1 * r * k[2], u = N.getX(i), v = N.getZ(i); p.setXYZ(i, x * c + w * s, y, w * c - x * s); N.setXYZ(i, u * c + v * s, N.getY(i), v * c - u * s); t[i] = Math.min(1.5, (P.getX(i) + P.getY(i) + P.getZ(i)) / 3); }
+  g.deleteAttribute('paint'); g.deleteAttribute('uv'); g.setAttribute('tint', new THREE.BufferAttribute(t, 1)); return g;
 }
 // Cloth that hangs in folds: a turned profile whose lower edge waves in and out.
 function drape(pts, folds = 9, deep = 0.07, n = 40, from = 0, arc = 6.28319) {
@@ -58,6 +57,27 @@ function leafage(r, count, size, seed = 1, flat = 0.75) {
     for (const v of [s, l, e, s, e, m]) { pos.push(v.x, v.y, v.z); nor.push(up.x * 0.8, up.y * 0.8 + 0.35, up.z * 0.8); tint.push(t); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.normalizeNormals(); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 1)); return g;
+}
+// Twigs cut out of a photograph, growing out of a round crown. which: quarter of the leaf picture. Each is folded along its middle, so it has body from every side.
+const QUARTER = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]];
+function twigs(r, count, size, which, seed = 1, flat = 0.75, rise = 0.25) {
+  if (fine < 1) { count = Math.max(6, Math.round(count * (fine < 0.7 ? 0.5 : 0.75))); size *= fine < 0.7 ? 1.3 : 1.1; }
+  const pos = [], nor = [], tint = [], uv = [], ix = [], up = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), n = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    const y = 1 - 1.75 * (i + 0.5) / count, q = i * 2.39996 + seed, w = Math.sqrt(Math.max(0, 1 - y * y)), k = r * (0.25 + 0.5 * hash(i + seed * 9)), z = size * (0.75 + hash(i + seed) * 0.5), [u0, v0] = QUARTER[Array.isArray(which) ? which[i % which.length] : which]; up.set(Math.cos(q) * w, y, Math.sin(q) * w);
+    a.copy(up).add(b.set(hash(i + 3 + seed) - 0.5, hash(i + 5 + seed) - 0.5 + rise, hash(i + 7 + seed) - 0.5).multiplyScalar(0.9)).normalize(); b.set(hash(i + 11 + seed) - 0.5, hash(i + 13 + seed) - 0.5, hash(i + 17 + seed) - 0.5).cross(a).normalize(); n.crossVectors(a, b); if (n.y < 0) n.negate();
+    const t = (0.75 + 0.6 * (y * 0.5 + 0.5)) * (0.82 + hash(i + seed * 3) * 0.36), o = pos.length / 3;
+    for (const v of [0, 0.55, 1]) for (const s of [-1, 0, 1]) { p.copy(up).multiplyScalar(k).setY(up.y * k * flat).addScaledVector(a, v * z).addScaledVector(b, s * z * 0.46).addScaledVector(n, (s ? 0.13 : 0) * z - v * v * z * 0.16); pos.push(p.x, p.y, p.z); nor.push(up.x * 0.7 + n.x * 0.45 + b.x * s * 0.25, up.y * 0.7 + n.y * 0.45 + 0.35, up.z * 0.7 + n.z * 0.45 + b.z * s * 0.25); tint.push(t * (0.6 + 0.45 * v)); uv.push(u0 + 0.01 + (s + 1) * 0.24, v0 + 0.492 - v * 0.484); }
+    for (const [c, e] of [[0, 1], [1, 2], [3, 4], [4, 5]]) ix.push(o + c, o + e, o + c + 3, o + e, o + e + 3, o + c + 3);
+  }
+  return sprig(pos, nor, tint, uv, ix);
+}
+const sprig = (pos, nor, tint, uv, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.normalizeNormals(); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 1)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(uv.map(v => v * 65535)), 2, true)); g.setIndex(ix); return g; };
+// One long arching frond, for palms and ferns.
+function plume(L, droop, wide, which = 2) {
+  const pos = [], nor = [], tint = [], uv = [], ix = [], [u0, v0] = QUARTER[which], m = fine < 0.7 ? 3 : 6;
+  for (let i = 0; i <= m; i++) { const t = i / m, y = Math.sin(t * 1.9) * L * 0.34 - t * t * L * droop, z = t * L * (1 - 0.18 * t), h = Math.cos(t * 1.9) * 0.65 - 2 * t * droop; for (const s of [-1, 0, 1]) { pos.push(s * wide * L, y - (s ? 0.3 * wide * L : 0), z); nor.push(s * 0.35, 1, -h * 0.5); tint.push(0.75 + t * 0.4); uv.push(u0 + 0.01 + (s + 1) * 0.24, v0 + 0.492 - t * 0.484); } if (i) { const o = i * 3 - 3; for (const c of [0, 1]) ix.push(o + c, o + c + 1, o + c + 3, o + c + 1, o + c + 4, o + c + 3); } }
+  return sprig(pos, nor, tint, uv, ix);
 }
 // One arching frond with leaflets on both sides (palms), or one broad blade (banana).
 function frond(L, droop, n = 11, wide = 0.42, blade = false) {
@@ -82,6 +102,7 @@ function kindOf(color) { // guesses what a colour is made of; the sets above set
   const h = new THREE.Color(color).getHSL({}, THREE.SRGBColorSpace);
   return kinds[color] = METAL.has(color) ? KIND.metal : HIDE.has(color) ? KIND.hide : WET.has(color) ? KIND.eye : SKIN.has(color) ? KIND.skin : ROCK.has(color) ? KIND.stone : ['#ddd5c0', '#d9d0bb', '#efe6cf', '#e8dcc0', '#e8e2d0'].includes(color) ? KIND.bone : h.h > 0.18 && h.h < 0.44 && h.s > 0.15 ? KIND.leaf : h.h > 0.03 && h.h < 0.13 && h.s > 0.14 && h.s < 0.52 && h.l < 0.62 ? KIND.wood : h.s < 0.15 && h.l > 0.3 ? KIND.stone : KIND.cloth;
 }
+const spot = (g, blank) => { if (blank || !g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(g.attributes.position.count * 2), 2, true)); return g; }; // place in the face photograph; only heads have one
 const iron = c => (METAL.add(c), c); // a shade that should look like metal
 const whole = g => { if (!g.index) { const n = g.attributes.position.count, a = n > 65535 ? new Uint32Array(n) : new Uint16Array(n); for (let i = 0; i < n; i++) a[i] = i; g.setIndex(new THREE.BufferAttribute(a, 1)); } return g; };
 // Drops triangles without any area (the poles of capsules and turned shapes): they cost work and never show.
@@ -94,7 +115,7 @@ class Kit {
     const q = geo.parameters || {}, crisp = q.radialSegments <= 6 || q.detail === 0, g = crisp && geo.index ? geo.toNonIndexed() : geo.clone(); // corners are shared between triangles, which is much less work to draw
     if (crisp) g.computeVertexNormals(); // few-sided shapes keep crisp facets
     whole(g);
-    g.deleteAttribute('uv');
+    spot(g, this.kind !== KIND.frond);
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...(typeof s === 'number' ? [s, s, s] : s))));
     const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3), N = g.attributes.normal, T = g.attributes.tint, tag = this.kind ?? kindOf(color);
     for (let i = 0; i < n; i++) { const k = glow ? 1 : (T ? T.getX(i) : 0.9 + N.getY(i) * 0.14); a.set([c.r * k, c.g * k, c.b * k], i * 3); } // undersides are darker
@@ -107,7 +128,7 @@ class Kit {
   // Sculpted shapes and hairs bring their own colours (paint).
   form(geo, kind, p = [0, 0, 0], r = [0, 0, 0], s = 1) {
     const g = whole(geo.clone()), n = g.attributes.position.count; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...(typeof s === 'number' ? [s, s, s] : s))));
-    g.setAttribute('color', g.attributes.paint); g.deleteAttribute('paint'); g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1)); this.solid.push(tidy(g)); return this;
+    spot(g); g.setAttribute('color', g.attributes.paint); g.deleteAttribute('paint'); g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1)); this.solid.push(tidy(g)); return this;
   }
   join(o, p = [0, 0, 0], s = 1, r = [0, 0, 0]) { // moves another kit's shapes into this one
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(s, s, s));
@@ -140,6 +161,7 @@ function fuse(root, moving = []) {
 /* ---------- shared by everything alive ---------- */
 const dull = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString(), tinge = (c, d, k) => '#' + new THREE.Color(c).lerp(new THREE.Color(d), k).getHexString();
 const bulk = v => v * (fine < 0.5 ? 2.15 : 1.75) / fine; // facet size for the current graphics level
+const LOD = () => fine < 0.5 ? 2 : fine < 0.99 ? 1 : 0; // which version of the real heads and hands
 const PLANT = n => Math.round(n * fine * fine);
 // A hand closed around something that runs along z through [0, y, 0].
 function fist(c, s, y, z, g) {
@@ -159,34 +181,19 @@ function eye(k, s, [x, y, z], w, h, a, color, look = 'calm', tilt = 0) {
 }
 // Hairs that lie along a surface: way(p) gives the direction they are combed in, or null where none grow.
 const comb = (g, count, wide, colors, way, lift = 0.12, seed = 1) => hair(g, PLANT(count), wide, colors, (p, n, r) => { const d = way(p, n, r); if (!d) return null; const [x, y, z, L] = d, t = x * n[0] + y * n[1] + z * n[2]; return [x - n[0] * (t - lift), y - n[1] * (t - lift), z - n[2] * (t - lift), L]; }, seed, 0.1);
+const BROW = { man: 0.066, elf: 0.074, elder: 0.066, dwarf: 0.062, fiend: 0.062, goblin: 0.07 }; // how high the eyebrows sit
 const strands = c => [c, dull(c, 0.7), tinge(c, '#fff4e0', 0.14), dull(c, 0.85)];
 function head(k, o, hy) {
   const skin = o.skin, trim = o.trim || '#caa85a', fiend = !!o.horns, elf = !!o.ears;
   if (skin === BONE) { bareSkull(k, o, hy); } else {
-    const c = new Clay(skin, 0.03), red = tinge(skin, '#b8483a', 0.3), dark = dull(skin, 0.62), lip = tinge(skin, '#a8433c', 0.42), s = elf ? 0.93 : 1, old = o.beard || fiend || o.mad ? 1 : 0; // a half-worked head in clay
-    c.blob([0, 0.075, -0.04], [0.146 * s, 0.152, 0.182]).blob([0, -0.03, 0.04], [0.116 * s, 0.15, 0.115]).blob([0, -0.125, 0.07], [0.082 * s, 0.075, 0.08]);
-    c.both(q => c.limb([[q * 0.116 * s, -0.015, -0.03, 0.034], [q * 0.104 * s, -0.115, 0.01, 0.033], [q * 0.042, -0.186, 0.092, 0.027]]).blob([q * 0.076 * s, -0.052, 0.09], [0.046, 0.05, 0.046], { k: 0.035 }).blob([q * 0.088 * s, -0.004, 0.102], [0.036, 0.02, 0.034], { k: 0.026 }));
-    c.blob([0, -0.192, 0.112], [0.034, 0.024, 0.028], { k: 0.024 }).both(q => c.limb([[q * 0.018, fiend ? 0.05 : 0.064, 0.15, 0.013], [q * 0.06, 0.074, 0.14, 0.0145], [q * 0.104 * s, fiend ? 0.086 : 0.06, 0.092, 0.013]], { k: 0.022 })); // chin, brow
-    c.both(q => c.cut([q * 0.057, 0.027, 0.178], [0.034, 0.019, 0.036], { k: 0.018, c: tinge(skin, '#7a4438', 0.3) }).limb([[q * 0.026, 0.028, 0.142, 0.005], [q * 0.042, 0.044, 0.15, 0.0068], [q * 0.062, 0.047, 0.149, 0.007], [q * 0.088, 0.03, 0.127, 0.005]], { k: 0.007 }).limb([[q * 0.03, 0.02, 0.143, 0.005], [q * 0.056, 0.008, 0.147, 0.0065], [q * 0.086, 0.021, 0.128, 0.005]], { k: 0.008 })); // sockets with lids
-    c.limb([[0, 0.052, 0.147, 0.013], [0, 0.012, 0.166, 0.013], [0, -0.032, 0.188, 0.0165]], { k: 0.018 }).both(q => c.blob([q * 0.019, -0.042, 0.168], [0.0125, 0.0105, 0.0165], { k: 0.009 }).stain([q * 0.0105, -0.054, 0.18], [0.0065, 0.005, 0.011], '#2c1410', { soft: 0.005 }));
-    c.limb([[-0.036, -0.108, 0.138, 0.006], [-0.011, -0.098, 0.159, 0.0088], [0.011, -0.098, 0.159, 0.0088], [0.036, -0.108, 0.138, 0.006]], { k: 0.011, c: lip }).limb([[-0.03, -0.116, 0.137, 0.006], [0, -0.123, 0.156, 0.0112], [0.03, -0.116, 0.137, 0.006]], { k: 0.01, c: lip }).stain([0, -0.11, 0.155], [0.036, 0.0028, 0.03], '#3a1814', { soft: 0.004 });
-    if (old) c.both(q => c.cut([q * 0.052, -0.072, 0.162], [0.005, 0.034, 0.008], { k: 0.012, rot: [0, 0, q * 0.45] })); // folds beside the nose
-    if (elf) c.both(q => c.limb([[q * 0.13, -0.012, -0.012, 0.022], [q * 0.172, 0.035, -0.04, 0.02], [q * 0.232, 0.115, -0.085, 0.006]], { k: 0.014 }).cut([q * 0.168, 0.028, -0.014], [0.04, 0.012, 0.014], { k: 0.01, rot: [0, q * 0.5, q * 0.8], c: red }));
-    else c.both(q => c.blob([q * 0.148, 0.0, -0.02], [0.013, 0.042, 0.027], { k: 0.01, rot: [0.18, q * 0.45, 0] }).cut([q * 0.163, 0.004, -0.01], [0.01, 0.024, 0.013], { k: 0.008, c: red }));
-    c.both(q => c.stain([q * 0.08, -0.045, 0.13], 0.03, red, { soft: 0.05, much: 0.5 }).stain([q * 0.054, 0.008, 0.15], [0.034, 0.012, 0.03], tinge(skin, '#6a3a4a', 0.4), { soft: 0.02, much: 0.5 }).stain([q * 0.06, 0.077, 0.15], [0.034, 0.0075, 0.03], o.hair || o.beard ? dull(o.hair || o.beard, 0.5) : dull(skin, 0.42), { rot: [0, 0, q * -0.1], soft: 0.007, much: 0.8 })).stain([0, -0.035, 0.195], [0.02, 0.014, 0.02], red, { soft: 0.02, much: 0.6 });
-    if (!elf && !fiend && !o.beard && !o.plain) c.stain([0, -0.15, 0.09], [0.1, 0.055, 0.09], tinge(skin, '#4a4038', 0.34), { soft: 0.04, much: 0.75 }); // a day without shaving
-    c.rough = (x, y, z) => noise(x * 40, y * 40, z * 40) * 0.0008 + (old ? Math.sin(y * 210 + noise(x * 12, y * 6, z * 12) * 3) * 0.0011 * Math.max(0, 1 - Math.abs(y - 0.125) * 18) * (z > 0.05 ? 1 : 0) : 0);
-    const g = c.geo(bulk(0.0092), 0.8); k.form(g, flesh, [0, hy, 0]);
-    const lid = tinge(skin, '#8a4a3c', 0.22), brow = o.hair || o.beard ? dull(o.hair || o.beard, 0.62) : dull(skin, 0.4);
-    for (const q of SIDES) { // eyeball, iris, lids, brow: too fine for the clay, so they are pieces of their own
-      const x = q * 0.0535, y = hy + 0.027, white = o.eyes ? tinge(o.eyes, '#3a2418', 0.45) : '#b5aa9a', iris = o.eyes ? dull(o.eyes, 0.8) : o.iris || (elf ? '#4a7a5a' : '#5a4028');
-      k.kind = KIND.eye; k.add(ball(0.0232, 2), white, [x, y, 0.13]).add(ball(0.0118, 1), iris, [x, y - 0.001, 0.1432]).add(ball(0.0058, 1), '#0c0808', [x, y - 0.001, 0.1505], [0, 0, 0], [1, 1, 0.8]); k.kind = flesh;
-      const half = (r, a, tone) => k.add(new THREE.SphereGeometry(r, few(14), few(8), 0, 6.283, 0, 1.571), tone, [x, y, 0.1298], [a, 0, q * -0.06], [1.1, 1, 1]);
-      half(0.0262, fiend || o.eyes ? -0.2 : -0.3, lid); half(0.0258, 3.1416 + 0.36, lid); k.kind = null; if (o.eyes) k.lit(ring(0.0086, 0.0013, 12), o.eyes, [x, y - 0.001, 0.153]);
-      k.add(loft([[q * 0.022, hy + (fiend ? 0.057 : 0.066), 0.163, 0.004, 0.004], [q * 0.05, hy + 0.077, 0.158, 0.0072, 0.005], [q * 0.082, hy + (fiend ? 0.088 : 0.076), 0.132, 0.0052, 0.005], [q * 0.1, hy + (fiend ? 0.09 : 0.064), 0.108, 0.0015, 0.002]], 6, 2), brow);
-      k.add(ball(0.0062, 0), '#2a1410', [q * 0.0105, hy - 0.0535, 0.1835], [0.5, 0, 0], [1, 0.6, 1.3]);
+    const s = elf ? 0.93 : 1, face = o.face || (fiend ? 'fiend' : elf ? 'elf' : o.beard ? 'elder' : 'man'), g = real('head-' + face, LOD(), skin, { tone: (x, y, z, c) => { if (o.stubble !== 0 && !elf && !fiend && !o.beard && !o.plain) { const t = 0.4 * Math.max(0, 1 - Math.hypot(x * 7, (y + 0.15) * 11, (z - 0.09) * 6)); c[0] *= 1 - t; c[1] *= 1 - t * 0.9; c[2] *= 1 - t * 0.75; } } });
+    k.form(g, flesh === KIND.metal ? flesh : KIND.face, [0, hy, 0]);
+    const brow = o.hair || o.beard ? dull(o.hair || o.beard, 0.5) : skin === BONE ? skin : tinge(skin, '#1c120c', 0.78);
+    if (flesh !== KIND.metal) k.form(hair(g, PLANT(5200), 0.0022, [brow, dull(brow, 0.7)], ([x, y, z], n) => { const q = Math.abs(x), t = (q - 0.02) / 0.085; if (t < 0 || t > 1 || z < 0.03) return null; const top = BROW[face] + Math.sin(t * 2.4) * 0.014 * (fiend ? 0.4 : 1) + (fiend ? t * 0.02 : 0); return Math.abs(y - top) < 0.011 * (1 - t * 0.6) ? [Math.sign(x), 0.25 - t * 0.5, 0.1, 0.02] : null; }, 7, 0.3), KIND.hair, [0, hy, 0]);
+    for (const q of SIDES) { // eyeballs sit behind the real lids
+      const x = q * 0.0535, y = hy + 0.027, white = o.eyes ? tinge(o.eyes, '#3a2418', 0.45) : '#cfc6b8', iris = o.eyes ? dull(o.eyes, 0.8) : o.iris || (elf ? '#4a7a5a' : '#5a4028');
+      k.kind = KIND.eye; k.add(ball(0.0225, 2), white, [x, y, 0.13]).add(ball(0.0118, 1), iris, [x, y - 0.001, 0.1425]).add(ball(0.0058, 1), '#0c0808', [x, y - 0.001, 0.1498], [0, 0, 0], [1, 1, 0.8]); k.kind = null; if (o.eyes) k.lit(ring(0.0086, 0.0015, 12), o.eyes, [x, y - 0.001, 0.1525]);
     }
-    k.kind = flesh; k.add(loft([[-0.036, hy - 0.112, 0.143, 0.002, 0.002], [-0.013, hy - 0.103, 0.163, 0.0075, 0.007], [0, hy - 0.105, 0.166, 0.0065, 0.007], [0.013, hy - 0.103, 0.163, 0.0075, 0.007], [0.036, hy - 0.112, 0.143, 0.002, 0.002]], 7, 3), lip).add(loft([[-0.034, hy - 0.1135, 0.143, 0.002, 0.002], [0, hy - 0.121, 0.162, 0.0095, 0.008], [0.034, hy - 0.1135, 0.143, 0.002, 0.002]], 7, 4), tinge(lip, skin, 0.25)); k.kind = null; k.add(loft([[-0.036, hy - 0.1125, 0.1455, 0.0012, 0.0012], [0, hy - 0.1115, 0.1685, 0.0019, 0.0019], [0.036, hy - 0.1125, 0.1455, 0.0012, 0.0012]], 5, 4), '#2a1410');
     if (o.beard) {
       const long = o.braids ? 0.3 : 0.17, b = new Clay(o.beard, 0.03).limb([[-0.122, -0.03, -0.005, 0.022], [-0.098, -0.13, 0.06, 0.04], [0, -0.185, 0.115, 0.05], [0.098, -0.13, 0.06, 0.04], [0.122, -0.03, -0.005, 0.022]]).limb([[0, -0.18, 0.11, 0.07], [0, -0.17 - long * 0.5, 0.125, 0.066], [0, -0.17 - long, 0.12, 0.018]]);
       b.both(q => b.limb([[q * 0.008, -0.076, 0.18, 0.013], [q * 0.045, -0.092, 0.163, 0.016], [q * 0.095, -0.145, 0.125, 0.007]], { k: 0.012 })); if (o.braids) b.both(q => { for (let i = 0; i < 5; i++) b.blob([q * (0.075 + i * 0.006), -0.24 - i * 0.055, 0.13 - i * 0.004], [0.032 - i * 0.002, 0.034, 0.03 - i * 0.002], { k: 0.008 }); });
@@ -232,11 +239,12 @@ function person(o) {
   if (o.skin !== BONE && (o.horns || o.ears)) { const raw = o.skin, calm = dye(raw); SKIN.add(calm); for (const q of ['skin', 'sleeve', 'cloth', 'legs', 'boots']) if (o[q] === raw) o[q] = calm; }
   const k = new Kit(), w = o.wide || 1, d = 1 + (w - 1) * 0.8, skin = o.skin, cloth = o.cloth, trim = o.trim || '#caa85a', sleeve = o.sleeve || cloth, leather = '#4a3222', big = w > 1.3;
   const armour = !!o.plate, bareChest = cloth === skin;
-  { const c = new Clay(cloth, 0.05); c.blob([0, 0.92, 0], [0.155 * w, 0.12, 0.118 * d]).limb([[0, 0.95, 0.004, 0.13 * w], [0, 1.12, 0.004, 0.138 * w]]).blob([0, 1.25, 0.0], [0.18 * w, 0.18, 0.125 * d]).both(q => c.blob([q * 0.06 * w, 1.29, 0.048 * d], [0.095 * w, 0.085, 0.062], { k: 0.07 }).limb([[q * 0.05 * w, 1.455, -0.02, 0.05], [q * 0.16 * w, 1.41, -0.012, 0.064], [q * 0.235 * w, 1.365, -0.004, 0.066 * (big ? 1.3 : 1)]], { k: 0.05 }).blob([q * 0.1 * w, 1.33, -0.085], [0.075, 0.09, 0.035]));
-    const fold = (t, u) => 1 - Math.abs(Math.sin(t + noise(u, t * 0.3, u * 0.7) * 2.2)); // cloth hangs from the shoulders and bunches above the belt
-    c.rough = bareChest ? (x, y, z) => noise(x * 14, y * 14, z * 14) * 0.003 : (x, y, z) => { const waist = Math.max(0, 1 - Math.abs(y - 1.04) * 6), up = Math.max(0, 1 - Math.abs(y - 1.26) * 4.5), arm = Math.max(0, 1 - Math.abs(Math.abs(x) - 0.17 * w) * 9) * up; return fold(y * 27 + Math.abs(x) * 20, x * 8 + 2) ** 2.5 * 0.026 * waist + fold(Math.atan2(x, z) * 3.2 + y * 4 + Math.abs(x) * 6, y * 4 + x * 3) ** 4 * 0.024 * (1 - waist) + fold(y * 22 + Math.abs(x) * 36, z * 8) ** 3 * 0.022 * arm - 0.006; };
-    const n = new Clay(skin, 0.03).limb([[0, 1.4, -0.015, 0.062], [0, 1.5, 0.0, 0.052 * (big ? 1.4 : 1)], [0, 1.585, 0.012, 0.053 * (big ? 1.3 : 1)]]); n.both(q => n.limb([[q * 0.048, 1.565, -0.005, 0.014], [q * 0.012, 1.44, 0.048, 0.013]], { k: 0.015 })).blob([0, 1.51, 0.052], [0.012, 0.016, 0.012], { k: 0.012 });
-    k.form(c.geo(bulk(0.0185), 1.15), bareChest ? flesh : KIND.cloth).form(n.geo(bulk(0.017)), flesh); }
+  if (skin === BONE) k.form(new Clay(skin, 0.03).limb([[0, 1.4, -0.015, 0.062], [0, 1.5, 0.0, 0.05], [0, 1.585, 0.012, 0.053]]).geo(bulk(0.017)), flesh);
+  // the body and the clothes on it, as one skin from neck to feet
+  const G1 = big ? 1.36 : 1, shx = 0.225 * w + 0.01, fit = (pad = 0) => (x, y, z, h) => { const s = x < 0 ? -1 : 1, a = (h[0] + h[1]) / 255, l = (h[2] + h[3]) / 255, t = Math.max(0, 1 - a - l); const under = (o.plate && y > 0.9 ? 1 - (y < 1.03 ? 0.28 : 0.27) * Math.min(1, t * 2.6) : 1) * (y > 1.41 && Math.abs(x) < 0.15 ? 0.8 : 1); let X = x * w * t * under + (s * shx + (x - s * 0.235) * G1) * a + (s * 0.085 * w + (x - s * 0.085) * G1) * l, Z = z * d * t * under + z * G1 * (a + l); if (pad && y < 0.5) { const q = 0.74 + 0.26 * Math.max(0, (y - 0.42) / 0.08); X = s * 0.085 * w + (X - s * 0.085 * w) * q; Z *= q; } if (o.plate && y > 1.2 && y < 1.41) y -= 0.05 * Math.min(1, t * 1.6) * Math.min(1, (y - 1.2) * 9); return [X, o.short ? (y - 0.3) * (1 - l) + (0.562 - (0.865 - y) * 0.65) * l : y, Z]; };
+  const wk = new Kit(), bareArm = sleeve === skin, legTone = o.legs || tinge(o.boots || '#3b2c22', '#6a6058', 0.35), shades = [cloth, sleeve, legTone].map(c => new THREE.Color(c)), whole = [];
+  if (!bareChest) { const g = real('shirt', LOD(), '#ffffff', { at: fit(1), keep: bareArm ? (h, i) => h[i] + h[i + 1] < 130 : null, tone: (x, y, z, c, h) => { const q = h[2] + h[3] > 90 || y < 0.94 ? 2 : h[0] + h[1] > 150 ? 1 : 0, u = shades[q]; c[0] *= u.r; c[1] *= u.g; c[2] *= u.b; } }); whole.push([g, flesh === KIND.metal ? KIND.cloth : KIND.wear]); }
+  if (bareChest || bareArm) whole.push([real('man', LOD(), skin, { at: fit(), keep: bareChest ? null : (h, i) => h[i] + h[i + 1] > 100 }), flesh]);
   // round the neck: a rolled cowl for travellers, mail for those in armour, a stitched collar for the rest
   if (armour) { const m = new Clay('#767b80', 0.03).limb([[0, 1.38, -0.012, 0.12 * w], [0, 1.45, -0.008, 0.095 * w], [0, 1.525, 0.004, 0.074 * (big ? 1.35 : 1)]]); m.rough = (x, y, z) => Math.sin(Math.atan2(x, z) * 46) * Math.sin(y * 420) * 0.0016; k.form(m.geo(bulk(0.0135), 1.1), KIND.metal); }
   else if (!o.hood && !bareChest) {
@@ -250,23 +258,21 @@ function person(o) {
   const ck = new Kit();
   if (o.cape) { for (const f of [1, 0.965]) ck.add(drape([[0.33 * f, 0.13], [0.3 * f, 0.42], [0.25 * f, 0.86], [0.215 * f, 1.2], [0.15 * f, 1.43]], 7, 0.13, 26, 1.75, 2.78), o.cape, [0, 0, -0.03], [0.06, 0, 0], [w * 1.1, 1, d * 0.95]); k.add(ring(0.15, 0.03, 22, 3.6), o.cape, [0, 1.43, -0.01], [1.571, 0, 2.9], [w, d * 0.8, 1.2]).add(ball(0.026, 1), trim, [0.09 * w, 1.4, 0.12 * d]); }
   if (o.plate) {
-    const c = new Clay(o.plate, 0.05).blob([0, 1.225, 0.006], [0.19 * w, 0.21, 0.13 * d]).limb([[0, 0.99, 0.004, 0.142 * w], [0, 1.1, 0.006, 0.156 * w]]); c.blob([0, 1.27, 0.062 * d], [0.165 * w, 0.14, 0.092 * d], { k: 0.06 }).limb([[0, 1.36, 0.135 * d, 0.012], [0, 1.2, 0.166 * d, 0.014], [0, 1.02, 0.128 * d, 0.012]], { k: 0.03 }).cut([0, 1.47, 0.03], [0.12 * w, 0.075, 0.13], { k: 0.02 }).both(q => c.cut([q * 0.235 * w, 1.33, 0], [0.065, 0.11, 0.12], { k: 0.015 }).stain([q * 0.05 * w, 1.375, 0.13], [0.06 * w, 0.009, 0.05], trim, { rot: [0, 0, q * 0.35], soft: 0.006 }));
+    const c = new Clay(o.plate, 0.05).blob([0, 1.225, 0.006], [0.19 * w, 0.21, 0.13 * d]).limb([[0, 0.99, 0.004, 0.142 * w], [0, 1.1, 0.006, 0.156 * w]]); c.blob([0, 1.27, 0.062 * d], [0.165 * w, 0.14, 0.092 * d], { k: 0.06 }).limb([[0, 1.36, 0.135 * d, 0.012], [0, 1.2, 0.166 * d, 0.014], [0, 1.02, 0.128 * d, 0.012]], { k: 0.03 }).cut([0, 1.47, 0.03], [0.12 * w, 0.075, 0.13], { k: 0.02 }).both(q => c.cut([q * 0.235 * w, 1.33, 0], [0.04, 0.075, 0.1], { k: 0.015 }).stain([q * 0.05 * w, 1.375, 0.13], [0.06 * w, 0.009, 0.05], trim, { rot: [0, 0, q * 0.35], soft: 0.006 }));
     for (let i = 0; i < 3; i++) c.blob([0, 0.985 - i * 0.048, 0.006], [(0.152 + i * 0.014) * w, 0.03, (0.12 + i * 0.014) * d], { k: 0.005, c: dull(o.plate, 1 - i * 0.06) }); c.rough = (x, y, z) => noise(x * 22, y * 22, z * 22) * 0.0028; k.form(c.geo(bulk(0.0225), 1.15), KIND.metal);
     for (const s of SIDES) { for (let i = 0; i < 3; i++) k.add(new THREE.SphereGeometry(0.105 - i * 0.006, 16, 8, 0, 6.283, 0, 1.45), o.plate, [s * (0.245 + i * 0.018) * w, 1.395 - i * 0.052, 0], [0, 0, -s * (0.5 + i * 0.22)], [1.05 * (big ? 1.25 : 1), 0.95, 1.05 * (big ? 1.25 : 1)]); k.add(loft([[s * 0.08 * w, 0.89, 0.128 * d, 0.056 * w, 0.014], [s * 0.088 * w, 0.8, 0.148 * d, 0.062 * w, 0.013], [s * 0.095 * w, 0.72, 0.164 * d, 0.04 * w, 0.008]], 8), iron(dull(o.plate, 0.9))); }
   }
   const hk = new Kit(); if (!o.twin) { head(hk, o, 0); k.join(hk, [0, 1.64, 0.012], (o.dome || 1) * (big ? 0.74 : 0.665)); }
   // left arm hangs ready, right arm swings with the weapon
   const limb = (m, s) => {
-    const g = big ? 1.42 : 1, bare = sleeve === skin, c = new Clay(sleeve, 0.03); c.blob([0, -0.012, 0], [0.068 * g, 0.075 * g, 0.069 * g]).limb([[0, -0.06, 0, 0.056 * g], [0, -0.16, 0.008, 0.055 * g], [0, -0.285, -0.004, 0.043 * g]]).limb([[0, -0.285, -0.004, 0.044 * g], [0, -0.37, 0.008, 0.049 * g], [0, -0.52, 0.004, 0.035 * g]]);
-    c.rough = bare ? (x, y, z) => noise(x * 20, y * 14, z * 20) * 0.002 : (x, y, z) => (1 - Math.abs(Math.sin(y * 42 + x * 34 + z * 20 + noise(x * 9, y * 9, z * 9) * 3))) ** 2.6 * (0.009 + 0.014 * Math.max(0, 1 - Math.abs(y + 0.27) * 6)) - 0.003; // creases at the elbow
-    m.form(c.geo(bulk(0.0155), 1.1), bare ? flesh : KIND.cloth).add(loft([[0, -0.35, 0.006, 0.055 * g, 0.057 * g], [0, -0.42, 0.006, 0.055 * g, 0.057 * g], [0, -0.525, 0.004, 0.042 * g, 0.044 * g]], 12), o.bracer || leather); for (const y of [-0.375, -0.49]) m.add(ring((y < -0.4 ? 0.047 : 0.057) * g, 0.006, 14), dull(o.bracer || leather, 0.6), [0, y, 0.005], [1.571, 0, 0]);
-    const f = new Clay(skin, 0.02).limb([[0, -0.5, 0.004, 0.03 * g], [s * 0.012, -0.56, 0.004, 0.03 * g]]); fist(f, s, -0.595, 0.004, 0.98 * g); if (s < 0) f.blob([0, -0.595, 0.004], [0.024 * g, 0.028 * g, 0.058 * g]); m.form(f.geo(bulk(0.0135)), flesh);
+    const g = G1; m.add(loft([[0, -0.35, 0.006, 0.055 * g, 0.057 * g], [0, -0.42, 0.006, 0.055 * g, 0.057 * g], [0, -0.525, 0.004, 0.042 * g, 0.044 * g]], 12), o.bracer || leather); for (const y of [-0.375, -0.49]) m.add(ring((y < -0.4 ? 0.047 : 0.057) * g, 0.006, 14), dull(o.bracer || leather, 0.6), [0, y, 0.005], [1.571, 0, 0]);
+    m.form(real('man-fist', LOD(), skin, { flip: s < 0, at: (x, y, z) => [x * g + s * 0.0, -0.53 + (y + 0.53) * g, z * g] }), flesh);
   };
   const left = new Kit(), arm = new Kit(); limb(left, -1); limb(arm, 1); let tool = null; if (o.hold) { const t = new Kit(); o.hold(t); tool = named(at(t.mesh(o.mat), 0, -0.135, 0), 'held'); }
   const body = k.mesh(o.mat), l = at(left.mesh(o.mat), -0.225 * w - 0.01, 1.375, 0), a = at(arm.mesh(o.mat), 0.225 * w + 0.01, 1.375, 0); if (tool) a.add(tool);
   l.rotation.set(-0.42, 0, -0.16); a.rotation.x = -0.9;
   const boots = o.boots || '#3b2c22', G = big ? 1.4 : 1, legs = SIDES.map(s => {
-    const m = new Kit(), c = new Clay(o.legs || tinge(boots, '#6a6058', 0.35), 0.03).limb([[0, 0.02, 0, 0.088 * G], [0, -0.16, 0.012, 0.08 * G], [0, -0.36, 0.014, 0.056 * G]]).limb([[0, -0.37, 0.016, 0.056 * G], [0, -0.5, -0.008, 0.058 * G]]); c.rough = (x, y, z) => (1 - Math.abs(Math.sin(y * 38 + x * 30 + noise(x * 9, y * 9, z * 9) * 3))) ** 2.6 * (0.007 + 0.014 * Math.max(0, 1 - Math.abs(y + 0.4) * 6)) - 0.002; m.form(c.geo(bulk(0.0185), 1.1), (o.legs || '') === skin ? flesh : KIND.cloth);
+    const m = new Kit();
     const b = new Clay(boots, 0.03).limb([[0, -0.46, 0, 0.066 * G], [0, -0.56, -0.012, 0.07 * G], [0, -0.7, -0.006, 0.05 * G], [0, -0.79, -0.012, 0.048 * G]]).limb([[0, -0.8, -0.045, 0.04 * G], [0, -0.8, 0.05, 0.043 * G], [0, -0.818, 0.125, 0.034 * G]]).blob([0, -0.848, 0.04], [0.05 * G, 0.014, 0.125], { k: 0.006, c: dull(boots, 0.45) }); b.rough = (x, y, z) => (1 - Math.abs(Math.sin(y * 60 + z * 34 + noise(x * 14, y * 14, z * 14) * 2))) ** 2.6 * 0.014 * Math.max(0, 1 - Math.abs(y + 0.71) * 6); m.form(b.geo(bulk(0.016), 1.15), KIND.hide).add(ring(0.068 * G, 0.014, 16), dull(boots, 1.35), [0, -0.455, 0.0], [1.571, 0, 0]);
     if (o.plate) m.add(loft([[0, -0.4, 0.034, 0.05 * G, 0.045 * G], [0, -0.55, 0.02, 0.056 * G, 0.056 * G], [0, -0.74, 0.012, 0.042 * G, 0.045 * G]], 12), o.plate).add(ball(0.05 * G, 1), o.plate, [0, -0.385, 0.05], [0, 0, 0], [1, 1, 0.6]);
     return at(m.mesh(o.mat), s * 0.085 * w, 0.865, 0);
@@ -274,25 +280,17 @@ function person(o) {
   const extra = (o.twin ? SIDES : []).map(e => { const t = new Kit(); head(t, { ...o, horns: e > 0 ? o.horns : null, hair: e > 0 ? null : '#2a2320' }, 0); const u = new Kit().add(loft([[0, -0.3, 0, 0.09, 0.09], [0, -0.1, 0, 0.075, 0.08]], 12), skin).join(t, [0, 0, 0], 0.8), m = at(u.mesh(o.mat), e * 0.175, 1.7, 0.03); m.rotation.set(0, e * 0.25, -e * 0.22); return m; });
   named(l, 'arm0'); named(a, 'arm1'); legs.forEach((m, i) => named(m, 'leg' + i)); for (const m of extra) named(m, 'head');
   const joints = { hip: [0.085 * w, 0.865], knee: 0.493, ankle: 0.078, sh: [0.225 * w + 0.01, 1.375, 0], elbow: 0.285, wrist: 0.53, neck: 1.5, spine: 0.99, chest: 1.17, thick: big ? 0.125 : 0.1, carry: o.hold ? o.hold.carry || 'ready' : 'bare', cape: !!o.cape, heads: o.twin ? 2 : 1, apart: 0.175 };
-  return { root: group(body, l, a, ...legs, ...extra, ...(o.cape ? [named(ck.mesh(o.mat), 'cape')] : [])), legs, arm: a, joints };
+  return { root: group(body, l, a, ...legs, ...extra, ...(o.cape ? [named(ck.mesh(o.mat), 'cape')] : []), ...whole.map(([g, kind]) => cover(g, kind, o.mat))), legs, arm: a, joints };
 }
+// A skin that follows all the bones: carries its own shares along for rig.js.
+const cover = (g, kind, mat) => { const m = named(new Kit().form(g, kind).mesh(mat), 'whole'); m.userData.hold = g.userData.hold; return m; };
 
 /* ---------- ogres: big-jawed brutes with small angry eyes and huge tusks ---------- */
 function ogreHead(o) {
-  const k = new Kit(), skin = o.skin, red = tinge(skin, '#a8503c', 0.42), dark = dull(skin, 0.55), pale = tinge(skin, '#d8cda0', 0.3), c = new Clay(skin, 0.035);
-  c.blob([0, 0.095, -0.05], [0.148, 0.125, 0.172]).blob([0, -0.07, 0.03], [0.15, 0.13, 0.15]).blob([0, -0.15, 0.115], [0.108, 0.066, 0.082]);
-  c.both(s => c.limb([[s * 0.142, -0.01, -0.03, 0.05], [s * 0.128, -0.14, 0.05, 0.056], [s * 0.06, -0.185, 0.13, 0.045]]).blob([s * 0.108, 0.0, 0.112], [0.046, 0.034, 0.042], { k: 0.025 }).limb([[s * 0.012, 0.066, 0.168, 0.027], [s * 0.066, 0.09, 0.162, 0.032], [s * 0.132, 0.092, 0.085, 0.027]], { k: 0.018 }));
-  c.both(s => c.cut([s * 0.062, 0.032, 0.19], [0.035, 0.021, 0.048], { k: 0.018, c: dull(skin, 0.5) }).limb([[s * 0.036, 0.008, 0.166, 0.009], [s * 0.068, 0.0, 0.16, 0.011], [s * 0.1, 0.012, 0.134, 0.008]], { k: 0.012 }));
-  c.limb([[0, 0.075, 0.15, 0.026], [0, 0.02, 0.182, 0.032], [0, -0.022, 0.206, 0.038]], { k: 0.02, c: tinge(skin, red, 0.6) }).both(s => c.blob([s * 0.042, -0.034, 0.186], [0.029, 0.024, 0.03], { k: 0.016, c: red }).cut([s * 0.026, -0.058, 0.214], [0.014, 0.012, 0.02], { k: 0.008, c: '#2a1712' }));
-  c.limb([[-0.092, -0.098, 0.142, 0.015], [-0.04, -0.07, 0.182, 0.016], [0, -0.076, 0.19, 0.015], [0.04, -0.07, 0.182, 0.016], [0.092, -0.098, 0.142, 0.015]], { k: 0.014, c: tinge(red, dark, 0.3) }); // upper lip
-  c.limb([[-0.1, -0.112, 0.146, 0.018], [-0.045, -0.118, 0.2, 0.022], [0.045, -0.118, 0.2, 0.022], [0.1, -0.112, 0.146, 0.018]], { k: 0.016, c: red }); // jutting lower lip
-  c.both(s => c.limb([[s * 0.142, 0.015, -0.03, 0.034], [s * 0.21, 0.05, -0.07, 0.03], [s * 0.285, 0.045, -0.11, 0.011]], { k: 0.02, c: tinge(skin, red, 0.35) }).cut([s * 0.215, 0.045, -0.035], [0.05, 0.02, 0.022], { k: 0.012, c: red, rot: [0, s * 0.45, s * 0.12] }));
-  c.both(s => c.limb([[s * 0.05, -0.03, 0.17, 0.007], [s * 0.1, -0.075, 0.148, 0.009], [s * 0.118, -0.12, 0.11, 0.008]], { k: 0.012 })); // folds beside the mouth
-  for (let i = 0; i < 9; i++) { const a = hash(i + 3) * 6.28, q = hash(i + 9) * 0.6; c.blob([Math.sin(a) * (0.1 + q * 0.06), 0.02 + Math.cos(a) * 0.12, 0.07 + hash(i + 5) * 0.08], 0.011 + hash(i) * 0.008, { k: 0.01, c: pale }); }
-  c.stain([0, 0.2, -0.08], [0.16, 0.07, 0.17], dark, { soft: 0.12, much: 0.5 }).stain([0.07, 0.05, 0.17], [0.012, 0.11, 0.1], tinge(skin, '#e0a890', 0.6), { rot: [0, 0, 0.35], soft: 0.012, much: 0.8 }); // darker scalp, old scar
-  c.rough = (x, y, z) => Math.sin(y * 150 + Math.sin(x * 26) * 1.2) * 0.0022 * Math.max(0, 1 - Math.abs(y - 0.145) * 14) * (z > 0 ? 1 : 0) + noise(x * 34, y * 34, z * 34) * 0.0022;
-  const g = c.geo(bulk(0.0125), 1.1); k.form(g, KIND.skin);
-  const mouth = new Clay('#3a1614', 0.01).limb([[-0.088, -0.106, 0.146, 0.011], [0, -0.097, 0.196, 0.012], [0.088, -0.106, 0.146, 0.011]]); k.form(mouth.geo(bulk(0.016)), KIND.cloth);
+  const k = new Kit(), skin = o.skin, lip = new THREE.Color(tinge(skin, '#7a3a2c', 0.55)), top = new THREE.Color(dull(skin, 0.5)), g = real('head-ogre', LOD(), skin, { at: (x, y, z) => { const u = Math.max(0, y - 0.05), v = Math.max(0, -0.04 - y); return [x * (1 - u * 1.1 + v * 0.9), y - u * 0.24, z - u * 0.12 + v * 0.12]; }, tone: (x, y, z, c) => {
+    const mix = (q, t) => { if (t > 0) { const v = (c[0] + c[1] + c[2]) / 3 / ((q.r + q.g + q.b) / 3 + 0.01); c[0] += (q.r * v - c[0]) * t; c[1] += (q.g * v - c[1]) * t; c[2] += (q.b * v - c[2]) * t; } };
+    mix(lip, 0.7 * Math.max(0, 1 - Math.hypot(x * 9, (y + 0.1) * 24, (z - 0.16) * 9))); mix(lip, 0.45 * Math.max(0, 1 - Math.hypot(x * 14, (y + 0.03) * 16, (z - 0.19) * 12))); const t = Math.max(0, Math.min(1, (y - 0.09) * 9)) * 0.4; c[0] *= 1 - t; c[1] *= 1 - t; c[2] *= 1 - t; if (z > 0.02 && Math.abs(x - 0.07 - (y - 0.05) * 0.35) < 0.007 && Math.abs(y - 0.03) < 0.11) { c[0] = c[0] * 0.6 + 0.16; c[1] = c[1] * 0.6 + 0.09; c[2] = c[2] * 0.6 + 0.07; } } });
+  k.form(g, KIND.face);
   const ivory = new Clay('#cdbf98', 0.006); ivory.both(s => ivory.limb([[s * 0.078, -0.118, 0.182, 0.02], [s * 0.094, -0.066, 0.212, 0.0165], [s * 0.1, -0.012, 0.208, 0.009], [s * 0.094, 0.022, 0.196, 0.003]], { c: s > 0 ? '#d6c9a4' : '#c4b488' }).stain([s * 0.078, -0.13, 0.18], 0.04, '#7a5a34', { soft: 0.05 })); for (let i = -2; i <= 2; i++) if (i !== 1) ivory.limb([[i * 0.024, -0.112, 0.2, 0.009], [i * 0.025, -0.088, 0.206, 0.006]]);
   k.form(ivory.geo(bulk(0.0115)), KIND.bone);
   for (const s of SIDES) { if (o.eyes) k.add(ball(0.019, 1), dull(o.eyes, 0.7), [s * 0.06, 0.033, 0.139]).lit(ring(0.0095, 0.0028, 12), o.eyes, [s * 0.0585, 0.032, 0.1568]).add(ball(0.0105, 1), '#120c08', [s * 0.0585, 0.032, 0.1535]); else k.add(ball(0.019, 1), '#c9ab62', [s * 0.06, 0.033, 0.139]).add(ball(0.0105, 1), '#1a0f08', [s * 0.0585, 0.032, 0.1535]); }
@@ -303,16 +301,13 @@ function ogreHead(o) {
   return k;
 }
 function brute(o) {
-  const w = (o.wide || 1.5) / 1.5, skin = o.skin, dark = dull(skin, 0.62), pale = tinge(skin, '#d6c79a', 0.38), hide = o.cloth, leather = '#4a3323', k = new Kit(), c = new Clay(skin, 0.055), X = v => v * w;
-  c.blob([0, 0.85, -0.02], [X(0.24), 0.15, 0.19]).blob([0, 1.03, 0.08], [X(0.285), 0.235, 0.24], { c: pale }).blob([0, 0.915, 0.12], [X(0.225), 0.115, 0.185], { k: 0.035, c: pale }).blob([0, 1.25, -0.03], [X(0.32), 0.25, 0.205]).blob([0, 1.4, -0.12], [X(0.25), 0.15, 0.14]);
-  c.both(s => c.blob([X(s * 0.135), 1.305, 0.125], [X(0.145), 0.092, 0.085], { k: 0.03, rot: [0.15, s * 0.25, -s * 0.15] }).blob([X(s * 0.275), 1.16, -0.05], [0.075, 0.2, 0.11]).limb([[X(s * 0.08), 1.56, -0.02, 0.085], [X(s * 0.2), 1.49, -0.05, 0.095], [X(s * 0.35), 1.4, -0.03, 0.095]], { k: 0.05 }).limb([[X(s * 0.05), 1.42, 0.12, 0.022], [X(s * 0.3), 1.44, 0.07, 0.024]], { k: 0.03 }).blob([X(s * 0.2), 0.96, -0.02], [0.09, 0.075, 0.13], { k: 0.04 }).blob([X(s * 0.17), 1.36, -0.2], [0.1, 0.12, 0.05], { rot: [0, 0, s * 0.3] }));
-  c.limb([[0, 1.42, -0.02, 0.13], [0, 1.52, 0.04, 0.118], [0, 1.6, 0.1, 0.1]]).cut([0, 1.0, 0.335], [0.022, 0.016, 0.03], { k: 0.02, c: dark });
-  c.limb([[0, 1.5, -0.25, 0.006], [0, 1.3, -0.262, 0.012], [0, 1, -0.24, 0.012]], { cut: true, k: 0.05 });
-  c.both(s => c.stain([X(s * 0.15), 1.275, 0.21], [0.026, 0.022, 0.05], tinge(skin, '#7a3c30', 0.6), { soft: 0.015 })).stain([0, 1.48, -0.2], [0.4, 0.2, 0.16], dark, { soft: 0.18, much: 0.7 }).stain([X(-0.12), 1.12, 0.27], [0.014, 0.13, 0.12], tinge(skin, '#e2ab92', 0.65), { rot: [0, 0, 0.7], soft: 0.014 }).stain([X(-0.17), 1.09, 0.26], [0.011, 0.1, 0.12], tinge(skin, '#e2ab92', 0.65), { rot: [0, 0, 0.8], soft: 0.012 });
-  for (let i = 0; i < 12; i++) { const a = 1.9 + hash(i) * 2.5; c.blob([Math.sin(a) * X(0.3), 1.25 + hash(i + 4) * 0.25, Math.cos(a) * 0.24], 0.014 + hash(i + 8) * 0.012, { k: 0.014, c: dark }); }
-  c.rough = (x, y, z) => noise(x * 13, y * 13, z * 13) * 0.004 + noise(x * 40, y * 40, z * 40) * 0.0018 + (z > 0.1 ? Math.sin(y * 62 + x * x * 26) * 0.0032 * Math.max(0, 1 - Math.abs(y - 0.9) * 8) : 0);
-  const g = c.geo(bulk(0.029), 1.25); k.form(g, KIND.skin);
-  k.form(hair(g, PLANT(420), 0.006, '#231a14', ([x, y, z], n) => y > 1.22 && (z > 0.12 && Math.abs(x) < 0.16 || z < -0.16 && Math.abs(x) < 0.12) ? [n[0], -0.9, n[2] * 0.6, 0.06] : null), KIND.fur);
+  const w = (o.wide || 1.5) / 1.5, skin = o.skin, dark = dull(skin, 0.62), pale = tinge(skin, '#d6c79a', 0.38), hide = o.cloth, leather = '#4a3323', k = new Kit(), X = v => v * w, tint = new THREE.Color(pale), dim = new THREE.Color(dark), scar = new THREE.Color(tinge(skin, '#e2ab92', 0.65));
+  const mix = (c, q, t) => { c[0] += (q.r - c[0]) * t; c[1] += (q.g - c[1]) * t; c[2] += (q.b - c[2]) * t; }, inA = (h, i) => h[i] + h[i + 1] > 90, inL = (h, i) => h[i + 2] + h[i + 3] > 128, inT = (h, i) => h[i] + h[i + 1] < 140;
+  const whole = real('ogre', LOD(), skin, { at: (x, y, z, h) => { const v = x < 0 ? -1 : 1, a = (h[0] + h[1]) / 255, l = (h[2] + h[3]) / 255; return [x * w * (1 - a - l) + (v * X(0.375) + x - v * 0.375) * a + (v * X(0.145) + x - v * 0.145) * l, y, z]; }, tone: (x, y, z, c, h) => {
+    const n = noise(x * 9, y * 9, z * 9), limb = (h[0] + h[1] + h[2] + h[3]) / 255; if (z > 0.1 && limb < 0.5) mix(c, tint, 0.55 * Math.min(1, (z - 0.1) * 6)); mix(c, dim, Math.max(0, Math.min(0.6, (-z - 0.02) * 3 + n * 0.5 + (y > 1.42 ? 0.2 : 0)))); if (y < 0.2) mix(c, dim, 0.5);
+    if (z > 0.12 && limb < 0.3) for (const e of [0, 0.055]) if (Math.abs((x + 0.12 + e) - (1.12 - y) * 0.8) < 0.012 && Math.abs(y - 1.12) < 0.11) mix(c, scar, 0.8); } });
+  const g = whole, c = new Cast(whole, inT);
+  k.form(hair(g, PLANT(700), 0.005, '#231a14', ([x, y, z], n) => Math.abs(x) < 0.17 && y > 1.2 && y < 1.5 && (z > 0.12 && Math.abs(x) < 0.12 || z < -0.16) ? [n[0], -0.9, n[2] * 0.6, 0.05] : null), KIND.fur);
   // hide loincloth: ragged layers, then a fur roll and a wide belt with a skull
   const rag = (y0, y1, r0, r1, from, arc, col, seed) => { const n = few(34), m = 6, pos = [], pt = [], ix = [], C = new THREE.Color(col); for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const a = from + arc * i / n, e = 1 - 0.3 * hash(i * 1.7 + seed) - 0.12 * Math.sin(i * 0.9 + seed), t = j / m * e, r = (r0 + (r1 - r0) * t) * (1 + 0.05 * Math.sin(a * 9 + seed) * t), q = (0.55 + 0.45 * (1 - t)) * (0.85 + 0.3 * hash(i * 3 + j + seed)); pos.push(Math.sin(a) * r * w, y0 + (y1 - y0) * t, Math.cos(a) * r * 0.86 + 0.02); pt.push(C.r * q, C.g * q, C.b * q); if (i < n && j < m) { const u = j * (n + 1) + i; ix.push(u, u + n + 1, u + 1, u + 1, u + n + 1, u + n + 2); } } const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); b.setAttribute('paint', new THREE.Float32BufferAttribute(pt, 3)); b.setIndex(ix); b.computeVertexNormals(); return b; };
   const under = rag(0.88, 0.52, 0.262, 0.31, 0, 6.2832, hide, 2), flap = rag(0.9, 0.36, 0.292, 0.32, -0.62, 1.24, tinge(hide, '#8a6a48', 0.35), 7), tail = rag(0.9, 0.42, 0.285, 0.325, 2.5, 1.28, dull(hide, 0.8), 4);
@@ -335,18 +330,15 @@ function brute(o) {
   // arms: heavy shoulders, thick forearms bound in leather
   let tool = null;
   const arms = [-1, 1].map(s => {
-    const m = new Kit(), a = new Clay(skin, 0.04); a.blob([s * 0.02, -0.02, 0], [0.12, 0.13, 0.122]).limb([[s * 0.035, -0.08, 0.02, 0.082], [s * 0.04, -0.19, 0.03, 0.088], [s * 0.035, -0.31, 0.01, 0.062]]).limb([[s * 0.05, -0.1, -0.05, 0.05], [s * 0.05, -0.2, -0.05, 0.055], [s * 0.04, -0.32, -0.03, 0.045]], { k: 0.03 }).limb([[s * 0.035, -0.33, 0, 0.064], [s * 0.04, -0.42, 0.018, 0.08], [s * 0.022, -0.57, 0.008, 0.052], [s * 0.015, -0.62, 0, 0.05]]);
-    fist(a, s, -0.68, 0, 1.42); if (s < 0) a.blob([0, -0.68, 0], [0.034, 0.04, 0.085]); a.stain([s * 0.09, -0.12, 0], [0.09, 0.28, 0.16], dark, { soft: 0.12, much: 0.55 }).stain([0, -0.7, 0], [0.12, 0.06, 0.12], tinge(skin, '#8a4a38', 0.35), { soft: 0.05, much: 0.8 }); a.rough = (x, y, z) => noise(x * 16, y * 11, z * 16) * 0.0035 + Math.max(0, 1 - Math.abs(noise(x * 9 + 2, y * 5, z * 9)) * 9) * -0.0035;
-    const q = a.geo(bulk(0.024), 1.2); m.form(q, KIND.skin); m.form(hair(q, PLANT(240), 0.005, '#231a14', ([x, y], n) => y < -0.3 && y > -0.6 && n[0] * s > 0 ? [n[0], -0.8, n[2], 0.05] : null), KIND.fur);
+    const m = new Kit(), px = s * X(0.375), a = new Cast(whole, (h, i) => h[i + (s < 0 ? 0 : 1)] > 90, [px, 1.385, -0.02]);
+    m.form(real('ogre-fist', LOD(), skin, { flip: s < 0 }), KIND.skin);
     for (let i = 0; i < 4; i++) m.form(a.strap([s * 0.03, -0.42 - i * 0.045, 0.012], [0.12 * (i % 2 ? 1 : -1), 1, 0.1], 0.05, i % 2 ? leather : dull(o.bracer || leather, 1.2), { reach: 0.16, thick: 0.011, n: few(22) }), KIND.wood);
     if (o.hold && s > 0) { const t = new Kit(); o.hold(t); tool = named(at(t.mesh(), 0, -0.22, 0), 'held'); }
     return m;
   });
   const legs = SIDES.map(s => {
-    const m = new Kit(), a = new Clay(skin, 0.045); a.limb([[0, 0, 0, 0.135], [s * 0.01, -0.16, 0.02, 0.122], [s * 0.005, -0.33, 0.025, 0.083]]).blob([0, -0.375, 0.05], [0.066, 0.062, 0.05], { k: 0.03 }).limb([[0, -0.4, 0, 0.075], [s * 0.01, -0.5, -0.025, 0.09], [0, -0.68, -0.005, 0.056]]).limb([[0, -0.7, -0.05, 0.062], [0, -0.715, 0.05, 0.066], [s * 0.012, -0.745, 0.13, 0.052]]);
-    for (let i = 0; i < 4; i++) { const x = s * (0.066 - i * 0.041), r = 0.034 - i * -0.003 * 0 - (i < 3 ? (3 - i) * 0.003 : -0.005); a.limb([[x * 0.9, -0.755, 0.14, r], [x * 1.1, -0.768, 0.195 + (i === 3 ? 0.01 : 0) - (i ? 0 : 0.025), r * 0.95]], { k: 0.012 }); m.add(ball(0.017, 1), '#3a3022', [x * 1.12, -0.752, 0.22 + (i === 3 ? 0.012 : 0) - (i ? 0 : 0.025)], [0.4, 0, 0], [1, 0.45, 0.9]); }
-    a.stain([0, -0.77, 0.08], [0.12, 0.09, 0.22], '#4a3a28', { soft: 0.09, much: 0.65 }); a.rough = (x, y, z) => noise(x * 15, y * 12, z * 15) * 0.0045 + (y < -0.65 ? 0 : Math.sin(y * 120) * 0.0016 * Math.max(0, 1 - Math.abs(y + 0.38) * 16));
-    m.form(a.geo(bulk(0.026), 1.2), KIND.skin); for (let i = 0; i < 3; i++) m.form(a.strap([0, -0.52 - i * 0.055, -0.012], [0.16 * (i % 2 ? 1 : -1), 1, 0], 0.058, i % 2 ? '#6a5842' : '#57462f', { reach: 0.17, thick: 0.01, n: few(22) }), KIND.cloth);
+    const m = new Kit(), a = new Cast(whole, (h, i) => h[i + (s < 0 ? 2 : 3)] > 90, [s * X(0.145), 0.8, 0]);
+    for (let i = 0; i < 3; i++) m.form(a.strap([0, -0.52 - i * 0.055, -0.012], [0.16 * (i % 2 ? 1 : -1), 1, 0], 0.058, i % 2 ? '#6a5842' : '#57462f', { reach: 0.17, thick: 0.01, n: few(22) }), KIND.cloth);
     if (o.plate) { const q = new Clay(o.plate, 0.01).blob([0, 0, -0.02], [0.082, 0.095, 0.062]); m.form(q.geo(bulk(0.024)), KIND.metal, [0, -0.37, 0.075]).add(cone(0.02, 0.07, 7), '#b9ab88', [0, -0.37, 0.155], [1.5, 0, 0]); }
     return at(m.mesh(), s * X(0.145), 0.8, 0);
   });
@@ -354,7 +346,7 @@ function brute(o) {
   const heads = (o.twin ? SIDES : [0]).map(e => { const n = new Kit(); if (o.twin) n.form(new Clay(skin, 0.04).limb([[0, -0.36, -0.1, 0.12], [0, -0.2, -0.06, 0.115], [0, -0.05, -0.02, 0.1]]).geo(bulk(0.026)), KIND.skin); n.join(ogreHead({ ...o, horns: e >= 0 ? o.horns : null, mane: e < 0 ? '#5a2a18' : '#241a14' }), [0, 0, 0], 0.98); const m = at(n.mesh(), e * X(0.18), o.twin ? 1.66 : 1.645, 0.15); m.rotation.set(0.05, e * 0.3, -e * 0.24); return m; });
   named(l, 'arm0'); named(a, 'arm1'); legs.forEach((m, i) => named(m, 'leg' + i)); for (const m of heads) named(m, 'head');
   const joints = { hip: [X(0.145), 0.8], knee: 0.425, ankle: 0.1, sh: [X(0.375), 1.385, -0.02], elbow: 0.32, wrist: 0.61, neck: 1.48, spine: 0.95, chest: 1.14, thick: 0.15, carry: o.hold ? o.hold.carry || 'ready' : 'bare', cape: !!o.cape, heads: o.twin ? 2 : 1, apart: X(0.18), hz: 0.12 };
-  return { root: group(k.mesh(), l, a, ...legs, ...heads, ...(o.cape ? [named(ck.mesh(), 'cape')] : [])), legs, arm: a, joints };
+  return { root: group(k.mesh(), l, a, ...legs, ...heads, ...(o.cape ? [named(ck.mesh(), 'cape')] : []), cover(whole, KIND.skin)), legs, arm: a, joints };
 }
 const grip = (k, a, b, r, c = '#3b2a1e') => { k.add(cyl(r, r, b - a, 9), c, [0, -0.46, (a + b) / 2], [1.571, 0, 0]); for (let z = a + 0.02; z < b; z += 0.03) k.add(ring(r + 0.001, 0.0045, 9), dull(c, 1.5), [0, -0.46, z], [0.2, 0, 0]); }; // leather wound round a handle
 const blade = (k, a, b, w, t, c, lit) => { const L = b - a, g = loft([[0, -0.46, a, t, w], [0, -0.46, a + L * 0.55, t * 0.9, w * 0.88], [0, -0.46, a + L * 0.86, t * 0.75, w * 0.68], [0, -0.46, b, 0.001, 0.003]], 4, 3); if (lit) k.lit(g, c); else k.add(g, c).add(box(t * 2.25, w * 0.34, L * 0.62), iron(dull(c, 0.62)), [0, -0.46, a + L * 0.33]); };
@@ -384,7 +376,7 @@ const P = {
 };
 // Dwarves are people with short legs, broad shoulders and a big bearded head.
 const dwarf = o => {
-  const p = person({ skin: '#d6a27c', cloth: '#4a4038', trim: '#e9b949', wide: 1.42, dome: 1.14, beard: '#b5562a', braids: true, iris: '#4a7f9a', boots: '#33261e', bracer: '#b8863a', ...o }), [body, left, arm, l0, l1, cape] = p.root.children, legs = [l0, l1], J = p.joints;
+  const p = person({ skin: '#d6a27c', cloth: '#4a4038', trim: '#e9b949', wide: 1.42, dome: 1.14, short: true, face: 'dwarf', beard: '#b5562a', braids: true, iris: '#4a7f9a', boots: '#33261e', bracer: '#b8863a', ...o }), [body, left, arm, l0, l1] = p.root.children, cape = p.root.children.find(m => m.name === 'cape'), legs = [l0, l1], J = p.joints;
   for (const m of [body, left, arm, cape]) if (m) m.position.y -= 0.3; for (const k of ['neck', 'spine', 'chest']) J[k] -= 0.3; J.sh[1] -= 0.3; J.hip[1] = 0.562; J.knee = 0.32; J.ankle = 0.05; J.short = true;
   for (const l of legs) { l.position.y = 0.562; l.scale.set(1.06, 0.65, 1.06); } return p;
 };
@@ -605,7 +597,7 @@ const TOWER = {
     k.add(lathe([[0.56, 0.34], [0.62, 0.42], [0.58, 0.5], [0, 0.5]], 16), COPPER).lit(lathe([[0.52, 0.48], [0.54, 0.7], [0.54, 1.02], [0.52, 1.16], [0, 1.17]], 16), '#86d83a').add(ring(0.55, 0.05, 26), COPPER, [0, 1.17, 0], [1.571, 0, 0]).add(ring(0.55, 0.035, 26), VERD, [0, 0.76, 0], [1.571, 0, 0]); around(6, (x, z, a) => k.add(box(0.07, 0.72, 0.05), COPPER, [x * 0.555, 0.83, z * 0.555], [0, a, 0]));
     for (const s of SIDES) { k.add(cyl(0.13, 0.13, 0.9, 12), VERD, [s * 0.62, 0.78, -0.42]).add(ball(0.13, 1), COPPER, [s * 0.62, 1.24, -0.42]); curl(k, [[s * 0.62, 1.2, -0.42, 0.045], [s * 0.6, 1.6, -0.46, 0.045], [s * 0.42, 1.55, -0.4, 0.045], [s * 0.36, 1.12, -0.32, 0.045]], COPPER, 7); } around(5, (x, z, a, i) => k.lit(ball(0.05 + i % 2 * 0.03, 1), '#d8ff7a', [x * 0.4, 1.18, z * 0.4]));
     const claws = new Kit(); for (let i = -1; i <= 1; i++) curl(claws, [[i * 0.03, -0.6, 0.03, 0.022], [i * 0.05, -0.7, 0.1, 0.018], [i * 0.055, -0.76, 0.22, 0.003]], '#e8dcc0', 5);
-    const p = person({ skin: '#9fbf82', sleeve: '#9fbf82', cloth: '#5a6a4a', trim: '#b8683a', legs: '#7f9a66', boots: '#7f9a66', ears: true, mad: true, wide: 1.28, dome: 1.1, eyes: '#d8ff4a', bracer: '#b8683a', hold: q => q.join(claws, [0, 0.135, 0]) }); return [{ ...p, scale: 1.02 }, 0.42];
+    const p = person({ skin: '#9fbf82', sleeve: '#9fbf82', cloth: '#5a6a4a', trim: '#b8683a', legs: '#7f9a66', boots: '#7f9a66', ears: true, face: 'goblin', mad: true, wide: 1.28, dome: 1.1, eyes: '#d8ff4a', bracer: '#b8683a', hold: q => q.join(claws, [0, 0.135, 0]) }); return [{ ...p, scale: 1.02 }, 0.42];
   },
   still(k) { // Galvanic Still
     k.add(lathe([[0.42, 0.34], [0.52, 0.5], [0.54, 0.78], [0.42, 1.04], [0.2, 1.22], [0.13, 1.42], [0.17, 1.5], [0, 1.52]], 18), COPPER).add(ring(0.535, 0.035, 28), VERD, [0, 0.66, 0], [1.571, 0, 0]).add(ring(0.43, 0.03, 24), VERD, [0, 1.03, 0], [1.571, 0, 0]); k.lit(cyl(0.15, 0.15, 0.03, 14), '#ffb04a', [0, 0.62, 0.53], [1.571, 0, 0]).add(ring(0.16, 0.03, 18), VERD, [0, 0.62, 0.535]); around(10, (x, z) => k.add(ball(0.028, 1), BRASS, [x * 0.55, 0.78, z * 0.55]));
@@ -700,6 +692,12 @@ function crest(tier, color, path, clan) {
 function beast(o) {
   const k = new Kit(KIND.fur), L = o.long || 1, h = o.leg || 0.5, y = h + 0.22, c = o.fur, chest = o.chest || c, hy = y + (o.neck || 0.2), hz = 0.62 * L + (o.neck ? 0.1 : 0.05), f = o.bulk || 1, [m, mw] = o.muzzle || [1, 1], coat = o.coat ?? 0.085, dark = dull(c, 0.6), b = new Clay(c, 0.055);
   b.blob([0, y + 0.02, 0.2 * L], [0.18 * f, 0.245 * f, 0.33 * L]).limb([[0, y + 0.05, 0.1 * L, 0.175 * f], [0, y + 0.07, -0.42 * L, 0.15 * f]]).both(s => b.blob([s * 0.095 * f, y + 0.0, -0.42 * L], [0.095, 0.19, 0.17]).blob([s * 0.115 * f, y + 0.0, 0.31 * L], [0.08, 0.22, 0.13], { k: 0.035 }).blob([s * 0.06, y + 0.21, 0.22 * L], [0.05, 0.06, 0.12]));
+  // muscle and bone under the skin: shoulder blade, upper arm, ribs, tucked waist, haunch, hip bone, neck
+  const lean = o.coat === 0 || o.horse || o.antler || coat < 0.07 ? 1 : 0.5; b.both(s => { const X = v => s * v * f;
+    b.limb([[X(0.075), y + 0.2, 0.2 * L, 0.03], [X(0.15), y + 0.02, 0.36 * L, 0.045], [X(0.15), y - 0.1, 0.27 * L, 0.05]], { k: 0.022 }).blob([X(0.15), y + 0.03, 0.22 * L], [0.03, 0.12, 0.06], { k: 0.02, rot: [0.45, 0, 0] });
+    b.limb([[X(0.07), y + 0.19, -0.36 * L, 0.035], [X(0.15), y + 0.08, -0.42 * L, 0.055], [X(0.15), y - 0.08, -0.36 * L, 0.055]], { k: 0.022 }).limb([[X(0.13), y + 0.06, -0.54 * L, 0.04], [X(0.13), y - 0.12, -0.5 * L, 0.04]], { k: 0.02 });
+    b.cut([X(0.21), y - 0.16, -0.17 * L], [0.09, 0.1, 0.1 * L], { k: 0.05 }).limb([[X(0.1), y + 0.02, 0.42 * L, 0.03], [X(0.075), (y + hy) / 2 - 0.02, 0.55 * L, 0.028], [X(0.05), hy - 0.05, hz - 0.06, 0.02]], { k: 0.02 }); });
+  const ribs = (x, q, z) => { const w = Math.max(0, 1 - Math.abs(z - 0.04 * L) / (0.17 * L)) * Math.max(0, 1 - Math.abs(q - y + 0.02) / 0.17); return Math.sin(z / L * 95 - q * 9) * 0.0055 * lean * w; };
   if (o.hump) b.blob([0, y + 0.2, 0.24 * L], [0.13, 0.15 * o.hump, 0.27]); b.stain([0, y - 0.24, 0], [0.26, 0.14, 0.8 * L], tinge(chest, '#ffffff', 0.12), { soft: 0.12, much: 0.8 }).stain([0, y + 0.3, -0.1], [0.12, 0.12, 0.7 * L], dark, { soft: 0.12, much: 0.7 });
   b.limb([[0, y + 0.08, 0.38 * L, 0.185 * (o.antler ? 0.8 : 1)], [0, (y + hy) / 2 + 0.05, 0.5 * L, 0.15 * (o.antler ? 0.72 : 1)], [0, hy + 0.0, hz - 0.08, 0.115 * (o.antler ? 0.8 : 1)]]);
   // head: skull, muzzle, jaw, cheeks, brow, ears
@@ -709,11 +707,12 @@ function beast(o) {
   const ear = o.ear || 0.2; b.both(s => b.blob([s * 0.09, hy + 0.09 + ear * 0.42, hz - 0.065], [0.04 + ear * 0.06, ear * 0.62, 0.024], { k: 0.022, rot: [-0.25, s * 0.5, -s * (o.tusk || o.antler ? 0.75 : 0.22)] }).cut([s * 0.092, hy + 0.1 + ear * 0.42, hz - 0.035], [0.022 + ear * 0.04, ear * 0.45, 0.016], { k: 0.012, c: tinge(c, '#6a3c38', 0.6), rot: [-0.25, s * 0.5, -s * (o.tusk || o.antler ? 0.75 : 0.22)] }));
   const nz = hz + 0.1 + 0.27 * m; if (o.tusk) b.blob([0, hy - 0.04, nz + 0.005], [0.06 * mw, 0.05 * mw, 0.022], { k: 0.012, c: o.snout || '#8a6458' }).both(s => b.cut([s * 0.022, hy - 0.04, nz + 0.03], [0.012, 0.015, 0.02], { k: 0.006, c: '#1a0e0c' })); else if (!o.horse) b.blob([0, hy - 0.022, nz], [0.03 * mw, 0.022 * mw, 0.022], { k: 0.012, c: '#141010' });
   { const T = o.tail || 0.6, W = (o.tailW || 0.07) * 0.62, z = -0.56 * L; b.limb([[0, y + 0.1, z, W], [0, y + 0.03, z - T * 0.32, W], [0, y - T * 0.2, z - T * 0.65, W * 0.8], [0, y - T * 0.3, z - T * 0.98, W * 0.35]], { c: o.tailC || c, k: 0.03 }); }
-  b.rough = (x, q, z) => noise(x * 12, q * 12, z * 12) * 0.004; const g = b.geo(bulk(0.0165), 1.1); k.form(g, KIND.fur);
+  b.rough = (x, q, z) => noise(x * 12, q * 12, z * 12) * 0.004 + ribs(x, q, z) - 0.004 * lean * Math.max(0, 1 - Math.abs(noise(x * 5 + 3, q * 7, z * 5)) * 7); const g = b.geo(bulk(0.0165), 1.1); k.form(g, KIND.fur);
   // coat: every hair lies back along the body
   const tints = [c, dull(c, 0.72), tinge(c, chest, 0.7), tinge(c, '#ffffff', 0.12)], front = hz + 0.12, tailZ = -0.62 * L;
   if (coat) k.form(comb(g, 6400, 0.0062, tints, ([x, q, z], n) => { if (z > front || o.tailC && z < tailZ || q > hy + 0.115 && z > hz - 0.16) return null; const neck = z > 0.2 * L && z < hz - 0.02, tail = z < tailZ; return [Math.sin(q * 30 + z * 9) * 0.12, -0.42, -1, coat * 0.8 * (z > hz - 0.02 ? 0.4 : tail ? ((o.tailW || 0) > 0.1 ? 2.1 : 0.7) : neck ? 1.35 : 1)]; }, 0.2), KIND.fur);
   if (o.mane) k.form(hair(g, PLANT(2600), 0.0075, [o.mane, dull(o.mane, 0.7), tinge(o.mane, c, 0.4)], ([x, q, z]) => q > y + 0.13 && Math.abs(x) < 0.075 && z < hz - (o.hump ? 0 : 0.13) && z > (o.hump ? -0.5 : 0) * L ? [x * 3, o.hump ? 0.75 : 0.4, -1, o.hump ? 0.15 : 0.12] : null, 4, 0.2), KIND.fur);
+  if (o.horse) k.form(hair(g, PLANT(5200), 0.008, [o.mane || '#15100e', dull(o.mane || '#241a14', 0.7)], ([x, q, z], n) => { const t = (z - 0.34 * L) / (hz - 0.34 * L); return Math.abs(x) < 0.06 && t > -0.1 && t < 1.15 && n[1] - n[2] > 0.4 && q > y + 0.12 + t * 0.15 ? [(hash(z * 90) - 0.25) * 1.3, 0.2, -0.75, 0.17] : null; }, 6, 0.25), KIND.hair);
   for (const s of SIDES) {
     k.kind = KIND.eye; k.add(ball(0.0215, 2), tinge(o.eye || '#a8742c', '#1c0f08', 0.55), [s * 0.075, hy + 0.041, hz + 0.09]).add(ball(0.0125, 1), '#0c0808', [s * 0.0845, hy + 0.042, hz + 0.1005]); k.kind = KIND.fur;
     k.add(new THREE.SphereGeometry(0.0245, few(12), few(7), 0, 6.283, 0, 1.571), dark, [s * 0.075, hy + 0.041, hz + 0.09], [-0.12, 0, s * -0.42], [1.05, 1, 1.05]).add(new THREE.SphereGeometry(0.0238, few(12), few(7), 0, 6.283, 0, 1.571), dark, [s * 0.075, hy + 0.041, hz + 0.09], [3.5, 0, s * 0.42], [1.05, 1, 1.05]);
@@ -827,7 +826,7 @@ function treant(old) {
   const bark = old ? '#4f463a' : '#64503a', dark = dull(bark, 0.5), leaf = old ? ['#8a7a34', '#a5682c', '#6b7a34'] : ['#5f8a3a', '#7da84a', '#4a6e30'], k = new Kit(), c = new Clay(bark, 0.07), grain = (x, y, z) => Math.sin(Math.atan2(x, z) * 13 + noise(x * 5, y * 3, z * 5) * 6) * 0.012 + noise(x * 16, y * 5, z * 16) * 0.012;
   c.limb([[0, 0.72, 0, 0.21], [0, 1.05, 0.01, 0.25], [0, 1.4, 0, 0.27], [0, 1.7, -0.03, 0.2]]).both(s => { c.limb([[s * 0.14, 1.5, 0, 0.15], [s * 0.33, 1.46, 0, 0.11]]).limb([[s * 0.08, 1.75, -0.04, 0.1], [s * 0.2, 1.98, -0.08, 0.06], [s * 0.36, 2.18, -0.05, 0.03]]).limb([[s * 0.02, 1.8, -0.05, 0.08], [s * 0.04, 2.1, -0.1, 0.05], [-s * 0.06, 2.32, -0.02, 0.022]]).limb([[s * 0.02, 1.56, 0.22, 0.035], [s * 0.13, 1.59, 0.2, 0.04], [s * 0.2, 1.55, 0.12, 0.03]], { k: 0.03 }).cut([s * 0.092, 1.49, 0.24], [0.05, 0.034, 0.07], { k: 0.015, c: '#1a120c' }); });
   c.limb([[0, 1.5, 0.25, 0.035], [0, 1.38, 0.3, 0.05]], { k: 0.03 }).cut([0, 1.24, 0.27], [0.12, 0.028, 0.09], { k: 0.015, c: '#1a120c' }).stain([0, 0.75, 0.1], [0.3, 0.12, 0.3], '#5f7a34', { soft: 0.12, much: 0.7 }).stain([-0.15, 1.65, 0], [0.18, 0.12, 0.3], '#5f7a34', { soft: 0.1, much: 0.7 }); c.rough = grain; const g = c.geo(bulk(0.032), 1.3); k.form(g, KIND.wood);
-  for (const s of SIDES) k.lit(ball(0.02, 1), old ? '#ffb545' : '#d8ff8a', [s * 0.092, 1.488, 0.245]); k.form(hair(g, PLANT(old ? 420 : 640), 0.085, leaf, ([x, y, z], n) => y > 1.74 ? [n[0], n[1] * 0.6 + 0.2, n[2], 0.17] : null), KIND.leaf); for (const [x, y, z, r, i] of [[0, 2.25, -0.05, 0.36, 1], [0.34, 2.12, -0.02, 0.26, 2], [-0.34, 2.12, -0.04, 0.26, 3], [0.02, 2.05, -0.3, 0.27, 4]]) k.add(leafage(r, old ? 70 : 110, 0.15, i), leaf[i % 3], [x, y, z]); k.form(hair(g, PLANT(140), 0.02, ['#6f8a3c', '#8a9a4a'], ([x, y, z], n) => y > 0.8 && y < 1.2 && z > -0.1 ? [n[0] * 0.3, -1, n[2] * 0.3, 0.24] : null, 6), KIND.leaf);
+  for (const s of SIDES) k.lit(ball(0.02, 1), old ? '#ffb545' : '#d8ff8a', [s * 0.092, 1.488, 0.245]); k.form(hair(g, PLANT(old ? 1100 : 1700), 0.04, leaf, ([x, y, z], n) => y > 1.74 ? [n[0], n[1] * 0.6 + 0.2, n[2], 0.17] : null), KIND.leaf); for (const [x, y, z, r, i] of [[0, 2.25, -0.05, 0.36, 1], [0.34, 2.12, -0.02, 0.26, 2], [-0.34, 2.12, -0.04, 0.26, 3], [0.02, 2.05, -0.3, 0.27, 4]]) k.add(leafage(r, old ? 70 : 110, 0.15, i), leaf[i % 3], [x, y, z]); k.form(hair(g, PLANT(140), 0.02, ['#6f8a3c', '#8a9a4a'], ([x, y, z], n) => y > 0.8 && y < 1.2 && z > -0.1 ? [n[0] * 0.3, -1, n[2] * 0.3, 0.24] : null, 6), KIND.leaf);
   const limb = s => { const m = new Kit(), a = new Clay(bark, 0.04).limb([[0, 0.0, 0, 0.1], [s * 0.05, -0.3, 0.02, 0.075], [s * 0.02, -0.62, 0.1, 0.095]]).limb([[s * 0.03, -0.16, 0, 0.05], [s * 0.18, -0.02, -0.06, 0.018]]); for (let i = -1; i <= 1; i++) a.limb([[s * 0.02 + i * 0.045, -0.64, 0.12, 0.042], [s * 0.02 + i * 0.075, -0.78, 0.16, 0.03], [s * 0.02 + i * 0.07, -0.89, 0.1, 0.02]], { k: 0.02 }); a.rough = grain; const q = a.geo(bulk(0.028), 1.2); m.form(q, KIND.wood).form(hair(q, PLANT(60), 0.07, leaf, ([x, y], n) => y > -0.2 ? [n[0], n[1] + 0.3, n[2], 0.13] : null, 3), KIND.leaf); return at(m.mesh(), s * 0.42, 1.46, 0); };
   const l = limb(-1), arm = limb(1); l.rotation.set(-0.3, 0, -0.12); arm.rotation.x = -0.9;
   const legs = SIDES.map(s => { const m = new Kit(), a = new Clay(bark, 0.05).limb([[0, 0.1, 0, 0.13], [0, -0.3, 0.02, 0.1], [0, -0.6, 0, 0.12]]); for (const [x, z] of [[-0.12, 0.13], [0.02, 0.2], [0.14, 0.1], [-0.08, -0.14], [0.1, -0.13]]) a.limb([[x * 0.4, -0.58, z * 0.4, 0.06], [x, -0.71, z, 0.035], [x * 1.5, -0.74, z * 1.5, 0.018]], { k: 0.03 }); a.rough = grain; m.form(a.geo(bulk(0.03), 1.2), KIND.wood); return at(m.mesh(), s * 0.14, 0.76, 0); });
@@ -863,7 +862,7 @@ const CREEP = {
   outcast: () => person({ ...P.elf, cloth: '#5a2f3b', cape: '#2e1a24', hair: '#3a3340', skin: '#c9b0a6', eyes: '#ff6f9c', hold: spear('#c9ced2', 1.2) }),
   oathless: () => person({ ...P.human, cloth: '#2f3138', helm: '#54575f', plate: '#54575f', trim: '#7d7f86', eyes: '#ff5d47', skin: '#77706a', hold: sword }),
   aldous: () => person({ ...P.human, cloth: '#241f2b', helm: '#3d3a46', plate: '#6b6474', plume: '#d8453c', cape: '#7a1f27', eyes: '#ff5d47', skin: '#6d6663', hold: sword }),
-  imp: () => person({ ...P.veil, skin: '#d0572f', cloth: '#6e2a22', cape: null, hold: k => k.lit(ball(0.085, 2), '#ffb84d', [0, -0.6, 0.06]).lit(cone(0.055, 0.17, 8), '#ff8a2a', [0, -0.6, 0.17], [1.571, 0, 0]) }),
+  imp: () => person({ ...P.veil, face: 'goblin', skin: '#d0572f', cloth: '#6e2a22', cape: null, hold: k => k.lit(ball(0.085, 2), '#ffb84d', [0, -0.6, 0.06]).lit(cone(0.055, 0.17, 8), '#ff8a2a', [0, -0.6, 0.17], [1.571, 0, 0]) }),
   ithrune: () => snake({ a: '#4b3a78', b: '#6a56a0', fin: '#7fe0c8', crown: '#9cf5e0' }),
   grull: () => person({ ...P.ogre, twin: true, wide: 1.7, skin: '#7b8581', sleeve: '#7b8581', legs: '#6c7b72', cloth: '#5a2a24', plate: IRON, horns: BONE, eyes: '#ffcf5a', cape: '#3a2a22', hold: club }),
   azhgar: tyrant,
@@ -916,7 +915,7 @@ const CREEP = {
   },
   droplet: () => { const k = new Kit(KIND.eye), c = new Clay('#64851f', 0.06).blob([0, 0.22, 0], [0.32, 0.22, 0.32]).blob([0, 0.42, 0], [0.17, 0.2, 0.17]).blob([0, 0.62, -0.03], [0.05, 0.09, 0.05]).stain([0, 0.05, 0], [0.5, 0.1, 0.5], '#38500f', { soft: 0.1 }); k.form(c.geo(bulk(0.026), 1.2), KIND.eye); return { root: group(k.mesh()) }; },
   moth: () => { const b = flyer({ beats: 4, fur: '#b8a878', wing: '#8fae4a', moth: true, eye: '#ffb03a' }), k = new Kit(); for (const s of SIDES) { curl(k, [[s * 0.05, 0.24, 0.42, 0.014], [s * 0.14, 0.42, 0.52, 0.011], [s * 0.26, 0.5, 0.6, 0.003]], '#d8c08a', 5); for (let i = 1; i < 4; i++) k.add(cone(0.012, 0.09, 4), '#d8c08a', [s * (0.05 + i * 0.045), 0.27 + i * 0.065, 0.43 + i * 0.04], [0.9, 0, -s * 1.2]); } k.lit(ball(0.085, 1), '#c8ff5a', [0, -0.06, -0.2], [0, 0, 0], [1, 0.9, 1.5]); b.root.add(k.mesh()); return b; },
-  homunculus: () => { const p = person({ skin: '#8fb06a', sleeve: '#8fb06a', cloth: '#6a5a40', trim: '#b8683a', legs: '#7a9a58', boots: '#7a9a58', bracer: '#b8683a', ears: true, wide: 0.9, dome: 1.12, eyes: '#ffe04a', hold: k => { for (let i = -1; i <= 1; i++) curl(k, [[i * 0.025, -0.46, 0.03, 0.018], [i * 0.04, -0.55, 0.1, 0.014], [i * 0.045, -0.6, 0.2, 0.003]], '#e8dcc0', 5); } }), k = new Kit(); flask(k, [0, 1.02, -0.27], 1.9, ACID); k.add(ring(0.17, 0.02, 20), '#5e4430', [0, 1.16, -0.1], [1.571, 0, 0], [1, 1.25, 1]); p.root.add(k.mesh()); return p; },
+  homunculus: () => { const p = person({ skin: '#8fb06a', sleeve: '#8fb06a', cloth: '#6a5a40', trim: '#b8683a', legs: '#7a9a58', boots: '#7a9a58', bracer: '#b8683a', ears: true, face: 'goblin', wide: 0.9, dome: 1.12, eyes: '#ffe04a', hold: k => { for (let i = -1; i <= 1; i++) curl(k, [[i * 0.025, -0.46, 0.03, 0.018], [i * 0.04, -0.55, 0.1, 0.014], [i * 0.045, -0.6, 0.2, 0.003]], '#e8dcc0', 5); } }), k = new Kit(); flask(k, [0, 1.02, -0.27], 1.9, ACID); k.add(ring(0.17, 0.02, 20), '#5e4430', [0, 1.16, -0.1], [1.571, 0, 0], [1, 1.25, 1]); p.root.add(k.mesh()); return p; },
   adept: () => mask(person({ ...P.mage, cloth: '#3a4a46', hood: '#2c3a38', cape: '#24302e', hair: null, hold: vialInHand('#c86aff') }), { eyes: '#ffb03a', color: '#d8ccb0' }),
   golem: () => { flesh = KIND.metal; const p = person({ skin: '#4f9a86', cloth: '#4f7a6c', sleeve: '#4f7a6c', trim: '#e9b949', helm: '#b8683a', plate: '#b8683a', bracer: '#b8683a', boots: '#7a4630', fringe: '#7a4630', eyes: '#d8ff4a', plain: true, wide: 1.4 }), k = new Kit(); flesh = KIND.skin; k.lit(ball(0.1, 2), ACID, [0, 1.24, 0.215], [0, 0, 0], [1, 1, 0.5]).add(ring(0.105, 0.025, 18), BRASS, [0, 1.24, 0.225]); for (const s of SIDES) { k.add(cyl(0.05, 0.06, 0.46, 9), '#b8683a', [s * 0.14, 1.52, -0.2]).add(ring(0.055, 0.016, 12), BRASS, [s * 0.14, 1.74, -0.2], [1.571, 0, 0]).lit(cyl(0.038, 0.038, 0.02, 8), '#ffb03a', [s * 0.14, 1.75, -0.2]); } p.root.add(k.mesh()); return p; },
   azoth: () => { const p = person({ ...P.mage, skin: '#c9b8a0', cloth: '#3a2a4a', cape: '#1f4644', plate: '#b8683a', trim: '#e9b949', beard: '#e4e0d2', hair: '#e4e0d2', eyes: '#d8ff4a', hold: k => { k.add(cyl(0.025, 0.035, 1.6, 8), VERD, [0, -0.46, 0.3], [1.571, 0, 0]).lit(ball(0.12, 2), ACID, [0, -0.46, 1.16]); around(4, (x, z) => curl(k, [[x * 0.03, -0.46 + z * 0.03, 1, 0.018], [x * 0.15, -0.46 + z * 0.15, 1.12, 0.016], [x * 0.09, -0.46 + z * 0.09, 1.32, 0.004]], '#caa85a', 5)); } }), k = new Kit(); k.add(cyl(0.38, 0.4, 0.03, 24), '#24302e', [0, 1.945, -0.02], [-0.08, 0, 0]).add(lathe([[0.22, 0], [0.19, 0.2], [0.12, 0.42], [0.1, 0.44], [0, 0.45]], 14), '#24302e', [0, 1.94, -0.03], [-0.14, 0, 0]).add(ring(0.22, 0.025, 22), '#caa85a', [0, 1.975, -0.03], [1.45, 0, 0]).lit(gem(0.055), ACID, [0, 2, 0.19]); for (const s of SIDES) flask(k, [s * 0.2, 0.68, 0.15], 0.75, s > 0 ? '#ffb03a' : '#c86aff'); p.root.add(fitHead(k).mesh()); return p; },
@@ -965,24 +964,27 @@ export function refine(v, type, near, clan) {
 }
 
 /* ---------- scenery ---------- */
-const only = (k, shade) => k.mesh(plantMat, shade).children[0].geometry;
+const only = (k, shade) => k.mesh(plantMat, shade).children[0].geometry, cutout = g => { g.userData.cut = true; return g; };
+const sown = (k, g, c, p, r, s) => { const was = k.kind; k.kind = KIND.frond; k.add(g, c, p, r, s); k.kind = was; return k; };
 // Tropical trees. Each returns one geometry, drawn many times.
 export const makeTree = (t, lite) => { // spreading rain tree, or a bare twisted one in the veil lands
   const k = new Kit(), bark = t.trunk;
   k.add(loft([[0, -0.1, 0, 0.2, 0.2], [0, 0.08, 0, 0.13, 0.13], [0.03, 0.5, 0.02, 0.095, 0.1], [-0.02, 0.95, 0, 0.09, 0.085], [0, 1.2, 0.02, 0.06, 0.06]], 9, 2), bark); if (!lite) around(4, (x, z) => k.add(loft([[x * 0.26, -0.06, z * 0.26, 0.02, 0.02], [x * 0.13, 0.03, z * 0.13, 0.04, 0.05], [x * 0.05, 0.22, z * 0.05, 0.03, 0.03]], 5, 2), bark));
   const top = [];
   around(5, (x, z, a, i) => { const r = 0.42 + hash(i + 3) * 0.3, y = 1.42 + hash(i + 8) * 0.4; k.add(loft([[0, 0.85 + i * 0.06, 0, 0.055, 0.055], [x * r * 0.5, 1.2 + i * 0.04, z * r * 0.5, 0.035, 0.035], [x * r, y, z * r, 0.014, 0.014]], lite ? 4 : 6, lite ? 1 : 2), bark); top.push([x * r, y, z * r]); }, 0.4);
-  if (t.dead) top.forEach(([x, y, z], i) => { for (let j = 0; j < (fine < 0.7 ? 1 : 3); j++) { const a = i * 2 + j * 2.1; k.add(loft([[x * (0.6 + j * 0.15), y - 0.24 + j * 0.08, z * (0.6 + j * 0.15), 0.02, 0.02], [x + Math.sin(a) * 0.16, y + 0.1, z + Math.cos(a) * 0.16, 0.012, 0.012], [x + Math.sin(a) * 0.3, y + 0.36, z + Math.cos(a) * 0.28, 0.003, 0.003]], 4, 2), bark); } if (i % 2) k.add(leafage(0.2, 16, 0.13, i), t.leaf2, [x, y + 0.12, z]); });
-  else { top.forEach(([x, y, z], i) => k.add(leafage(0.48 + hash(i) * 0.12, lite ? 34 : 190, lite ? 0.32 : 0.135, i * 3 + 1, 0.6), i % 2 ? t.leaf2 : t.leaf, [x, y + 0.08, z])); k.add(leafage(0.56, lite ? 40 : 230, lite ? 0.32 : 0.135, 31, 0.6), t.leaf, [0, 1.85, 0]); }
-  return only(k, 1);
+  if (t.dead) top.forEach(([x, y, z], i) => { for (let j = 0; j < (fine < 0.7 ? 1 : 3); j++) { const a = i * 2 + j * 2.1; k.add(loft([[x * (0.6 + j * 0.15), y - 0.24 + j * 0.08, z * (0.6 + j * 0.15), 0.02, 0.02], [x + Math.sin(a) * 0.16, y + 0.1, z + Math.cos(a) * 0.16, 0.012, 0.012], [x + Math.sin(a) * 0.3, y + 0.36, z + Math.cos(a) * 0.28, 0.003, 0.003]], 4, 2), bark); } if (i % 2) sown(k, twigs(0.14, 6, 0.26, 3, i), t.leaf2, [x, y + 0.08, z]); });
+  else { const kind = t.leafy ?? [0, 3]; top.forEach(([x, y, z], i) => sown(k, twigs(0.4 + hash(i) * 0.1, lite ? 9 : 22, lite ? 0.62 : 0.46, kind, i * 3 + 1, 0.6), i % 2 ? t.leaf2 : t.leaf, [x, y + 0.04, z])); sown(k, twigs(0.46, lite ? 12 : 26, lite ? 0.62 : 0.48, kind, 31, 0.6), t.leaf, [0, 1.8, 0]); }
+  return cutout(only(k, 1));
 };
 export const makePalm = t => { // coconut palm
   const k = new Kit(), H = 2.35, bend = y => 0.42 * (y / H) ** 1.8; k.add(loft([[0, -0.1, 0, 0.15, 0.15], [0, 0.12, 0, 0.088, 0.088], [bend(1), 1, 0, 0.062, 0.062], [bend(1.8), 1.8, 0, 0.055, 0.055], [bend(H), H, 0, 0.062, 0.062]], 8, 3), '#7d6b55');
   for (let i = 0; i < 5; i++) { const y = 0.4 + i * 0.38; k.add(new THREE.TorusGeometry(0.066, 0.009, 3, 6), '#5d4d3c', [bend(y), y, 0], [1.571, 0, 0]); }
-  around(12, (x, z, a, i) => k.add(frond(1.12 + hash(i) * 0.2, 0.42 + (i % 3) * 0.24, 11, 0.26), i % 3 === 2 ? t.leaf2 : t.leaf, [bend(H), H + 0.04, 0], [0, a, 0])); around(5, (x, z) => k.add(new THREE.IcosahedronGeometry(0.075, 0), '#6b7a35', [bend(H) + x * 0.1, H - 0.07, z * 0.1])); return only(k, 0.8);
+  around(12, (x, z, a, i) => sown(k, plume(1.2 + hash(i) * 0.25, 0.42 + (i % 3) * 0.24, 0.17), i % 3 === 2 ? t.leaf2 : t.leaf, [bend(H), H + 0.04, 0], [0, a, 0])); around(5, (x, z) => k.add(new THREE.IcosahedronGeometry(0.075, 0), '#6b7a35', [bend(H) + x * 0.1, H - 0.07, z * 0.1])); return cutout(only(k, 0.8));
 };
 export const makeBanana = t => { const k = new Kit().add(loft([[0, 0, 0, 0.07, 0.07], [0, 0.5, 0, 0.045, 0.045], [0, 0.8, 0, 0.02, 0.02]], 7, 2), '#8a8a4a'); around(7, (x, z, a, i) => k.add(frond(0.85 + hash(i) * 0.25, 0.3 + (i % 3) * 0.2, 6, 0.17, true), i % 2 ? t.leaf2 : t.leaf, [0, 0.62 + i * 0.02, 0], [0, a, 0])); return only(k, 0.5); };
-export const makeRock = c => { const k = new Kit(KIND.stone); return only(k.add(boulder(0.62, 3, 4), c, [0, 0.14, 0], [0.3, 0.5, 0], [1.05, 0.78, 0.9]).add(boulder(0.36, 7, 3), c, [0.5, 0.06, 0.25], [1, 0, 0]).add(boulder(0.24, 9, 2), c, [-0.42, 0.04, 0.3]), 0.5); };
+const scan = (name, c, o = {}) => real(name, LOD(), c, o); // a scanned rock, stump or animal
+export const makeRock = (c, i = 0) => only(new Kit(KIND.stone).form(scan('rock-' + i, tinge(c, '#8a8478', 0.35)), KIND.stone, [0, -0.08, 0]).form(scan('rock-' + (i + 1) % 4, tinge(c, '#8a8478', 0.35)), KIND.stone, [0.62, -0.05, 0.3], [0, 2, 0], 0.4), 0.5);
+export const makeStump = t => only(new Kit(KIND.wood).form(scan('stump', tinge(t.trunk, '#8a7258', 0.5)), KIND.wood, [0, -0.05, 0]), 0.3);
 export const makePebble = (c, d = 1) => only(new Kit(KIND.stone).add(boulder(0.6, 5, d), c, [0, 0.12, 0], [0.3, 0.5, 0], [1.1, 0.7, 0.9]), 0.4);
 export const makeTuft = (t, n = 13) => { // a clump of soft grass: dark at the root like the ground, light at the tips
   const k = new Kit(KIND.leaf); around(n, (x, z, a, i) => {
@@ -991,7 +993,10 @@ export const makeTuft = (t, n = 13) => { // a clump of soft grass: dark at the r
     g.setAttribute('position', new THREE.Float32BufferAttribute([...A, ...B, ...D, ...A, ...D, ...C1, ...C1, ...D, ...T], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(9).fill([x * 0.18, 0.98, z * 0.18]).flat(), 3));
     g.setAttribute('tint', new THREE.Float32BufferAttribute([0.72, 0.72, 1.15, 0.72, 1.15, 1.15, 1.15, 1.15, 1.75], 1)); k.add(g, t.grass[i % 3]); }); return only(k);
 };
-export const makeBush = t => { const k = new Kit(KIND.leaf); for (const [x, z, r, i] of [[0, 0, 0.42, 1], [0.38, 0.12, 0.3, 5], [-0.3, 0.2, 0.32, 9]]) k.add(leafage(r, t.dead ? 26 : 130, 0.112, i, 0.75), i % 4 === 1 ? t.leaf : t.leaf2, [x, r * 0.62, z]); return only(k, 0.5); };
+export const makeBush = t => { // a low shrub with ferns at its foot
+  const k = new Kit(KIND.leaf); for (const [x, z, r, i] of [[0, 0, 0.36, 1], [0.38, 0.12, 0.26, 5], [-0.3, 0.2, 0.28, 9]]) sown(k, twigs(r, t.dead ? 7 : 20, 0.36, i === 5 ? 1 : [0, 3], i, 0.8, 0.5), i % 4 === 1 ? t.leaf : t.leaf2, [x, r * 0.55, z]);
+  if (!t.dead) for (const [x, z] of [[0.7, 0.5], [-0.65, -0.35]]) around(8, (a, b, q, i) => sown(k, plume(0.5 + hash(i) * 0.2, 0.3 + (i % 3) * 0.18, 0.13), i % 2 ? t.leaf : t.leaf2, [x, 0.02, z], [0, q, 0])); return cutout(only(k, 0.5));
+};
 export const makeLog = t => { // fallen trunk with shelf mushrooms
   const k = new Kit(KIND.wood).add(loft([[0, 0.2, -1.15, 0.2, 0.2], [0.05, 0.22, -0.4, 0.22, 0.2], [0, 0.2, 0.5, 0.18, 0.19], [0.04, 0.18, 1.2, 0.15, 0.16]], 10, 2), t.trunk).add(cyl(0.05, 0.075, 0.5, 6), t.trunk, [0.2, 0.42, 0.1], [0, 0, -0.7]);
   for (let i = 0; i < 6; i++) k.add(ball(0.09 + hash(i) * 0.07, 1), i % 2 ? '#d9b98a' : '#b98452', [(i % 2 ? 1 : -1) * 0.17, 0.22 + hash(i + 3) * 0.12, -0.9 + i * 0.34], [0, 0, 0], [1, 0.35, 0.9]); return only(k, 0.3);

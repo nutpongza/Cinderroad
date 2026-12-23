@@ -55,7 +55,7 @@ float ripples(vec2 p){ float s = 0.; for (int i = 0; i < 2; i++) { vec2 q = p * 
   float d = length(f - vec2(r - .5, fract(r * 9.) - .5) * .4); s += sin((d - t * .5) * 42.) * smoothstep(.09, 0., abs(d - t * .5)) * (1. - t); } return s; }
 `;
 // The photographs arrive a moment after the game; until then every surface has a plain grey one.
-export const LAYERS = 16;
+export const LAYERS = 19;
 const stack = (px, n, layers, mips = true) => { const t = new THREE.DataArrayTexture(px, n, n, layers); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mips; t.anisotropy = 4; t.needsUpdate = true; return t; };
 { const px = new Uint8Array(LAYERS * 4).map((_, i) => i % 4 === 3 ? 255 : 128); air.uPhoto.value = stack(px, 1, LAYERS, false); air.uRelief.value = stack(px.slice(), 1, LAYERS, false); }
 export async function loadPhotos(find = id => document.getElementById(id)?.textContent.trim()) {
@@ -89,32 +89,37 @@ const both = []; let detailed = true;
 const tuned = m => { (m.defines ??= {}).FINE = ''; both.push(m); return m; };
 export function setFine(on) { if (on === detailed) return; detailed = on; for (const m of both) { if (on) m.defines.FINE = ''; else delete m.defines.FINE; m.needsUpdate = true; } }
 // Kinds of surface, stored per vertex.
-export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9, eye: 10, hair: 11, hide: 12 }; // hide: leather. Each number is also the number of its photograph
+export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9, eye: 10, hair: 11, hide: 12, face: 16, wear: 17, frond: 18 }; // hide: leather. Each number is also the number of its photograph
 
 // Status looks for creeps. Same shader, different settings, so switching one is only a change of material.
 export const MODE = { none: 0, hit: 1, burn: 2, frost: 3, curse: 4, stun: 5, die: 6 };
 // crowd: drawn in batches by crowd.js, which sends each copy's look as [mode, how far gone, edge colour]. dying: may dissolve. Only that one may drop pixels, because phones draw everything else much faster without it.
-function sculpted(o, rim, sway = 0, crowd = false, dying = false) {
+function sculpted(o, rim, sway = 0, crowd = false, dying = false, cut = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, ...o });
   m.onBeforeCompile = s => {
     uniforms(s); if (crowd) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color; vLook = vec3(mod(instanceColor.x, 8.), instanceColor.yz);\n#endif').replace('#include <common>', '#include <common>\nvarying vec3 vLook;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 bent = position;\n#ifdef USE_INSTANCING_COLOR\nbend(bent, objectNormal, instanceColor.x);\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = bent;'); if (crowd) bending(s);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind, vBig; varying vec3 vObj, vObjN; uniform float uTime, uRain;\n' + NOISE)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = kind; vObj = position; vObjN = normal; vBig = fbm(position * 2.2);${sway ? `
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying vec2 vSpot; varying float vKind, vBig; varying vec3 vObj, vObjN; uniform float uTime, uRain;\n' + NOISE)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = kind; vSpot = uv; vObj = position; vObjN = normal; vBig = fbm(position * 2.2);${sway ? `
         #ifdef USE_INSTANCING
         { float ph = instanceMatrix[3].x * .4 + instanceMatrix[3].z * .3, hh = max(position.y, 0.), g = ${sway.toFixed(3)} * (1. + uRain * 1.6) * hh * min(hh, 2.);
           transformed.x += (sin(uTime * 1.3 + ph) + sin(uTime * 3.1 + ph * 2.7) * .35) * g; transformed.z += cos(uTime * 1.1 + ph) * g * .6; }
         #endif` : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind, vBig; varying vec3 vObj, vObjN;' + (crowd ? 'varying vec3 vLook;' : '') + '\n' + LIB)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSpot; varying float vKind, vBig; varying vec3 vObj, vObjN;' + (crowd ? 'varying vec3 vLook;' : '') + '\n' + LIB)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { int k = int(vKind + .5); vec3 p = vObj, tone, slope; float px = length(fwidth(p)), big = BIG, v = big - .5, soak = 1., rough;
+        { int k = int(vKind + .5); bool face = k == 16, worn = k == 17, frond = k == 18; if (frond) k = 5; if (face) k = 4; if (worn) k = 0; vec3 p = vObj, tone, slope; float px = length(fwidth(p)), big = BIG, v = big - .5, soak = 1., rough;
           // size of the photograph, how much of its colour, relief and roughness to use, and the plain roughness
           float size = k == 0 ? 3.1 : k == 1 ? 1.1 : k == 2 ? .62 : k == 3 ? 1.1 : k == 4 ? 2.6 : k == 5 ? 1.2 : k == 6 || k == 11 ? 2.2 : k == 7 ? 1.6 : k == 8 ? 1.4 : k == 9 ? 2.4 : 1.8;
           float much = k == 4 ? .35 : k == 0 ? .7 : k == 1 ? .34 : k == 5 ? .5 : k == 8 ? .6 : k == 10 ? 0. : k == 6 || k == 11 ? .6 : k == 2 ? 1.25 : .9, deep = k == 4 ? .35 : k == 1 ? .4 : k == 5 || k == 10 ? 0. : k == 2 ? 1.7 : k == 9 ? 1.1 : .9, dull = k == 1 ? .4 : k == 4 ? .52 : k == 7 ? .4 : k == 8 ? .52 : k == 9 ? .5 : k == 10 ? .06 : k == 12 ? .58 : k == 6 || k == 11 ? .68 : .88;
           photo(p, normalize(vObjN + 1e-5), float(k), size, tone, slope, rough);
+          if (face) { tone = texture(uPhoto, vec3(vSpot, 16.)).rgb * 2.; much = 1.; }
+          ${cut ? `if (frond) { float a = texture(uRelief, vec3(vSpot, 18.)).b; vec2 sz = fwidth(vSpot) * 512.; if (a < .5 - .32 * clamp(log2(max(max(sz.x, sz.y), 1.)) * .4, 0., 1.)) discard; tone = texture(uPhoto, vec3(vSpot, 18.)).rgb * 2.; much = 1.; dull = .62; }` : ''}
+          if (worn) tone *= texture(uPhoto, vec3(vSpot, 17.)).rgb * 2.;
           if (k == 5) normal = normalize(vNormal);
           if (k == 6 || k == 11) normal = normalize(mix(normal, normalize(vNormal), .7));
           #ifdef FINE
           normal = bump2(normal, -vViewPosition, dot(slope, dFdx(p)), dot(slope, dFdy(p)), deep * .8);
+          if (worn) { vec3 e = -vViewPosition, q0 = dFdx(e), q1 = dFdy(e); vec2 s0 = dFdx(vSpot), s1 = dFdy(vSpot); vec3 a = cross(q1, normal), b = cross(normal, q0), T = a * s0.x + b * s1.x, B = -(a * s0.y + b * s1.y); float m = max(dot(T, T), dot(B, B)); vec2 f = (texture(uRelief, vec3(vSpot, 17.)).xy * 2. - 1.) * 1.3 * (m > 0. ? inversesqrt(m) : 0.); normal = normalize(normal + (T * f.x + B * f.y) * (gl_FrontFacing ? 1. : -1.)); }
+          if (face) normal = bump(normal, -vViewPosition, texture(uRelief, vec3(vSpot, 16.)).r, .0035 * keep(px, 90.));
           #endif
           diffuseColor.rgb *= max(mix(vec3(1.), tone, much), .05); roughnessFactor = clamp(dull + (rough - .5) * .7, .05, 1.);
           vec3 up = inverseTransformDirection(normal, viewMatrix); float top = clamp(up.y, 0., 1.);
@@ -130,7 +135,7 @@ function sculpted(o, rim, sway = 0, crowd = false, dying = false) {
           diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .38 * top * (.5 + big));
           diffuseColor.rgb *= 1. - uWet * .32 * soak; roughnessFactor = mix(roughnessFactor, .2, uWet * (.35 + .4 * top) * (k == 6 || k == 11 ? .5 : 1.));
         }`)
-      .replace('#include <opaque_fragment>', `int kd = int(vKind + .5); { float edge = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+      .replace('#include <opaque_fragment>', `int kd = int(vKind + .5); if (kd == 16) kd = 4; else if (kd == 17) kd = 0; else if (kd == 18) kd = 5; { float edge = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
           if (kd == 4) outgoingLight += diffuseColor.rgb * vec3(.42, .13, .07) * (.25 + edge * edge * .5) * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .35 + .04); // light that has gone through thin skin
           #if NUM_DIR_LIGHTS > 0
           if (kd == 5) { vec3 L = directionalLights[0].direction; outgoingLight += diffuseColor.rgb * directionalLights[0].color * vec3(.9, 1., .35) * pow(max(dot(normalize(-vViewPosition), L), 0.), 3.) * .12; } // sun through leaves
@@ -147,11 +152,13 @@ ${crowd ? `        if (vLook.x > .5) { int k = int(vLook.x + .5); float lum = do
 ` : ''}
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `sculpt${rim}/${sway}/${crowd}/${dying}`;
+  m.customProgramCacheKey = () => `sculpt${rim}/${sway}/${crowd}/${dying}/${cut}`;
   return tuned(m);
 }
 export const solidMat = sculpted({}, 1.2);
 export const plantMat = sculpted({}, 0.8, 0.012);
+export const leafMat = sculpted({}, 0.8, 0.012, false, false, true); // plants with leaves cut out of a photograph; apart from the rest because cutting costs phones speed
+export const leafShadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); leafShadow.onBeforeCompile = s => { s.uniforms.uRelief = air.uRelief; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying vec3 vCut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = vec3(uv, kind);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform mediump sampler2DArray uRelief;').replace('#include <map_fragment>', '#include <map_fragment>\nif (vCut.z > 17.5 && texture(uRelief, vec3(vCut.xy, 18.)).b < .4) discard;'); }; leafShadow.customProgramCacheKey = () => 'leaf-shadow';
 export const ghostMat = sculpted({ transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, 5);
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 glowMat.onBeforeCompile = s => { // hot in the middle, deeper colour towards the edge, so lamps and orbs look round
@@ -215,9 +222,8 @@ waterMat.onBeforeCompile = s => {
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aBank; varying float vBank; varying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBank = aBank; vW = position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBank; varying vec3 vW;\n' + LIB)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec3 p = vec3(vW.x, vW.z - uTime * .9, uTime * .35); float w = gf(p * vec3(1.5, .7, 1.)) + gn(p * vec3(5., 2.4, 2.)) * .22, foam = smoothstep(.8, 1.06, vBank + (gn(p * vec3(3., 1.6, 1.)) - .5) * .5);
-        float streak = smoothstep(.72, .86, gn(vec3(vW.x * 3.2, (vW.z - uTime * 1.6) * .55, 2.)));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .3, .17), smoothstep(.45, 1., vBank) * .6 + uWet * .25); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .82), foam * .6 + streak * .16);
+      { vec3 p = vec3(vW.x, vW.z - uTime * .9, uTime * .35); float w = gf(p * vec3(1.5, .7, 1.)) + gn(p * vec3(5., 2.4, 2.)) * .22, foam = .6 * smoothstep(.93, 1.12, vBank + (gn(p * vec3(3., 1.6, 1.)) - .5) * .5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.34, .3, .17), smoothstep(.45, 1., vBank) * .6 + uWet * .25); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.82, .86, .82), foam * .6);
         diffuseColor.a = mix(.95, .62, smoothstep(.6, 1.05, vBank)) + foam * .2; roughnessFactor = mix(.07, .6, foam);
         normal = bump(normal, -vViewPosition, w + (uRain > .05 ? ripples(vW.xz) * .35 * uRain * keep(length(fwidth(vW.xz)), 9.) : 0.), .13); }`);
 };

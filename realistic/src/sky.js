@@ -75,10 +75,10 @@ export class Sky {
   makeMist() { // soft banks of haze lying over the land
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
     for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 4 + i % 7 * 5, x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r, q = g.createRadialGradient(x, y, 0, x, y, 28); q.addColorStop(0, 'rgba(255,255,255,0.13)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
-    this.mistMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, fog: false, opacity: 0 }); this.mist = new THREE.Group();
+    this.mistMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, depthTest: false, fog: false, opacity: 0 }); this.mist = new THREE.Group();
     this.mistMat.onBeforeCompile = s => { // thin over the board, so the fight is always clear; full in the hills around it
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMist;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMist = (modelMatrix * vec4(position, 1.)).xz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMist;').replace('#include <opaque_fragment>', 'diffuseColor.a *= mix(.2, 1., smoothstep(0., 9., max(abs(vMist.x) - 20., abs(vMist.y) - 12.)));\n#include <opaque_fragment>');
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMist; varying vec3 vLow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMist = (modelMatrix * vec4(position, 1.)).xz; vLow = cameraPosition - (modelMatrix * vec4(position, 1.)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMist; varying vec3 vLow;').replace('#include <opaque_fragment>', 'diffuseColor.a *= smoothstep(.03, .3, normalize(vLow).y) * mix(.2, 1., smoothstep(0., 9., max(abs(vMist.x) - 20., abs(vMist.y) - 12.)));\n#include <opaque_fragment>');
     };
     for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(34, 19).rotateX(-1.571), this.mistMat); m.position.set((i * 17 % 60) - 30, 0.7 + i % 4 * 0.75, (i * 11 % 40) - 23); m.userData.v = 0.25 + i % 4 * 0.12; m.renderOrder = 5; this.mist.add(m); }
     this.scene.add(this.mist);
