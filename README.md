@@ -9,6 +9,7 @@ A 3D tower defence game with an original fantasy setting: four clans, six towers
 - `src/finish.js`: contact shadows and colour grade added to the picture on High
 - `src/surface.js`: the shaders that give stone, wood, skin, metal, ground and water their detail, wetness and dust
 - `src/sky.js`: time of day and weather (light, sky, fog, rain, dust, mist, fireflies)
+- `src/crowd.js`: draws towers and creeps in batches, one call per shape, which is what keeps phones smooth
 - `src/battle.js`, `src/fx.js`: what each weapon and monster looks like in action, and the effects engine behind it
 - `src/shop.js`, `src/icons.js`: the peddler's shop, the bag, dragging items, and the item pictures
 - `src/main.js`, `src/style.css`, `src/page.html`: interface
@@ -18,6 +19,10 @@ After editing `src`, run `npm install` once, then `npm run build` to regenerate 
 `npm run balance` plays simulated games with a simple bot and prints how far each clan gets on each map.
 
 The graphics level (Low, Medium, High) is on the title screen and in the help window. Phones start on Low; computers start on High and step down by themselves if the game runs slowly. The levels are in `QUALITY` in `src/view.js`.
+
+If a device still cannot keep up, `watch()` in `src/main.js` lowers the resolution a little before it lowers the level. The iPhone SE 2 (375 by 667 points) is the phone the game is laid out and budgeted for.
+
+From wave 3 each clan is attacked by the armies of the other three. `RIVALS` in `src/data.js` says who comes instead of whom; a stand-in copies the numbers of the creep it replaces, so the waves stay equally hard.
 
 To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cells and an optional river. The bridges, scenery and title-screen preview follow from it.
 

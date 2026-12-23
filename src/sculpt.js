@@ -6,6 +6,19 @@ const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 const rgb = {}, col = c => rgb[c] ??= (q => [q.r, q.g, q.b])(new THREE.Color(c));
 export const noise = (x, y, z) => Math.sin(x * 1.7 + Math.sin(y * 2.3 + z)) * Math.sin(y * 1.9 + Math.sin(z * 2.1 + x)) * Math.sin(z * 1.6 + Math.sin(x * 2.7 + y));
 
+// Sculpting a whole body takes longer than one frame. bySteps() runs a builder until its time is up, and picks it up again on
+// the next call: finished pieces are remembered in order, so the builder simply runs through them again. Returns null until done.
+const LATER = Symbol('later'); let job = null;
+export function bySteps(store, ms, make) {
+  job = { list: store, i: 0, made: 0, until: performance.now() + ms };
+  try { return make(); } catch (e) { if (e !== LATER) throw e; return null; } finally { job = null; }
+}
+function piece(make) {
+  if (!job) return make(); if (job.i < job.list.length) return job.list[job.i++];
+  if (job.made && performance.now() > job.until) throw LATER;
+  job.made++; job.i++; const g = make(); job.list.push(g); return g;
+}
+
 export class Clay {
   // melt: how far lumps flow into each other. color: starting colour.
   constructor(color, melt = 0.04) { this.c = color; this.k = melt; this.list = []; this.rough = null; }
@@ -52,7 +65,8 @@ export class Clay {
   slope(x, y, z) { const e = this.h * 0.8, a = this.at(x + e, y, z) - this.at(x - e, y, z), b = this.at(x, y + e, z) - this.at(x, y - e, z), c = this.at(x, y, z + e) - this.at(x, y, z - e), l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l]; }
 
   // h: size of one facet. dark: strength of the shadow in creases.
-  geo(h, dark = 1) {
+  geo(h, dark = 1) { const done = piece(() => [this.skin(h, dark), this.f, this.n, this.o]); [, this.f, this.n, this.o] = done; this.h = h; return done[0]; }
+  skin(h, dark) {
     this.bake(h); const { f: F, n: [nx, ny, nz], o: O, cc: C } = this, sx = nx, sy = nx * ny, cell = new Int32Array(F.length).fill(-1), pos = [], nor = [], paint = [], idx = [], E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]], off = [0, 1, sx, sx + 1, sy, sy + 1, sy + sx, sy + sx + 1];
     for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {
       const i = x + y * sx + z * sy; let m = 0; for (let j = 0; j < 8; j++) if (F[i + off[j]] < 0) m |= 1 << j; if (!m || m === 255) continue;
@@ -84,7 +98,8 @@ export class Clay {
 }
 
 // Single hairs planted on a surface. grow(p, n) returns [x, y, z, length] for a hair, or nothing where it is bald.
-export function hair(geo, count, wide, color, grow, seed = 1) {
+export const hair = (...a) => piece(() => fur(...a));
+function fur(geo, count, wide, color, grow, seed = 1) {
   const P = geo.attributes.position, M = geo.attributes.normal, pos = [], nor = [], paint = [], rnd = i => { const v = Math.sin(i * 91.7 + seed * 13.1) * 43758.5453; return v - Math.floor(v); }, list = Array.isArray(color) ? color.map(col) : [col(color)];
   for (let i = 0; i < count; i++) {
     const v = Math.floor(rnd(i) * P.count), p = [P.getX(v), P.getY(v), P.getZ(v)], n = [M.getX(v), M.getY(v), M.getZ(v)], g = grow(p, n, rnd(i + 0.5)); if (!g) continue;

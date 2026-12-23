@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, earlyHp, CREEPS, WAVES, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, earlyHp, CREEPS, WAVES, rivalOf, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -121,10 +121,10 @@ export class Game {
   }
   goEndless() { if (this.phase !== 'won') return; this.endless = true; this.phase = 'build'; this.recalc(); }
   // What the next (or current) round is: a wave number, and a mini boss when one is due.
-  miniDue() { const m = MINIS[this.minis]; return m && this.wave === m[0] ? m[1] : null; }
+  miniDue() { const m = MINIS[this.minis]; return m && this.wave === m[0] ? rivalOf(this.clan, m[1]) : null; }
   get round() { const mini = this.phase === 'build' ? this.miniDue() : this.mini; return { mini, n: this.wave + (this.phase === 'build' && !mini ? 1 : 0) }; }
   get weather() { return weatherAt(this.round.n); }
-  roundList() { const r = this.round; return r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id); }
+  roundList() { const r = this.round; return r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id, this.clan); }
   grip(c) { return c.b.boss && !c.b.minion ? 0.5 : 1; }
   hold(c) { return this.grip(c) * (1 - (c.b.resist || 0)); } // how much of a slow, root or stun works. Ordinary bosses shrug off half of slows and stuns; bosses that call helpers do not
   gearUnlocked(id) { return this.wave - (this.phase === 'wave' && !this.mini) >= GEAR[id].wave; } // counts finished waves
@@ -251,7 +251,7 @@ export class Game {
     if (c.b.minion && (c.callT -= dt) <= 0) { // the final boss keeps calling, even while stunned
       c.callT += SUMMON.every;
       const size = c.b.mini ? SUMMON.miniSize : SUMMON.size;
-      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < size; i++) this.queue.push({ type: c.b.minion, at: this.time + (g * size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
+      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < size; i++) this.queue.push({ type: rivalOf(this.clan, c.b.minion), at: this.time + (g * size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
       this.emit('summon', { creep: c });
     }
     if (c.stunT > 0) return;
@@ -347,7 +347,7 @@ export class Game {
     c.dead = true; t.kills++; this.kills++;
     const val = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + (WEATHER[this.weather].coin || 0) + t.stats.greed)));
     this.drops.push({ id: this.uid++, x: c.x, z: c.z, val, age: 0, big: !!c.b.boss });
-    if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn('spiderling', c.d - i * 0.35, c.path);
+    if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn(c.b.brood || 'spiderling', c.d - i * 0.35, c.path);
     this.emit('die', { creep: c });
     if (c.b.boss) this.loot(c);
   }

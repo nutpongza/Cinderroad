@@ -5,13 +5,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { COLS, ROWS, CELL, cellX, cellZ, CLANS, MINIS, WAVES, waveList } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, CLANS, CREEPS, comingUp } from './data.js';
 import { getMap, pathAt } from './sim.js';
-import { air, solidMat, plantMat, groundMat, roadMat, waterMat, lavaMat } from './surface.js';
+import { Crowd } from './crowd.js';
+import { air, setFine, crowdMats, solidMat, plantMat, groundMat, roadMat, waterMat, lavaMat } from './surface.js';
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
 import { Battle } from './battle.js';
-import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
+import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
@@ -43,8 +44,8 @@ export class View {
     o.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     o.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     Object.assign(o, { enableDamping: true, dampingFactor: 0.12, minDistance: 14, maxDistance: 125, minPolarAngle: 0.25, maxPolarAngle: 1.2, screenSpacePanning: false });
-    this.world = new THREE.Group(); this.units = new THREE.Group(); this.fx = new THREE.Group();
-    this.scene.add(this.world, this.units, this.fx);
+    this.world = new THREE.Group(); this.crowd = new Crowd(); this.units = this.crowd.units; this.fx = new THREE.Group(); // units are drawn by the crowd, in batches
+    this.scene.add(this.world, this.crowd.root, this.fx); this.tick = 0; this.sharp = 1;
     this.towers = new Map(); this.creeps = new Map(); this.shots = new Map();
     this.parts = []; this.time = 0; this.shake = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -53,26 +54,37 @@ export class View {
   }
   // Changing the level rebuilds the world, because scenery and models have fewer parts on the lower ones.
   setQuality(id) {
-    const q = this.quality = QUALITY[id]; this.level = id; setDetail(q.detail); air.uFine.value = q.fine; this.battle.fx.setLevel(q);
-    const sh = this.sky.sun.shadow; sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null;
+    const q = this.quality = QUALITY[id]; this.level = id; this.crowd.clear(); setDetail(q.detail); setFine(!!q.fine); this.prime(); this.battle.fx.setLevel(q);
+    const sh = this.sky.sun.shadow; sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null; this.tick = 0;
     this.composer?.passes.forEach(p => p.dispose?.()); this.composer?.dispose(); this.composer = null;
     if (q.glow) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1) }));
       this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(this.finish = new Finish(this.camera)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.4, 1.05)); this.composer.addPass(new OutputPass());
     }
     this.resize();
-    for (const m of [this.towers, this.creeps]) { for (const v of m.values()) drop(v.root); m.clear(); } // drawn again from the rules next frame
+    for (const m of [this.towers, this.creeps]) { for (const v of m.values()) v.root.removeFromParent(); m.clear(); } this.battle.clear(); // drawn again from the rules next frame
     if (this.clan) { const { clan, map, shown } = this; this.clan = null; this.setWorld(clan, map.id); if (shown) this.reset(shown); }
   }
+  prime() { // draws one empty copy with every batch material, so their shaders are ready before the first fight
+    this.primer?.removeFromParent(); const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['kind', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));
+    this.primer = new THREE.Group(); this.primed = 0; for (const mat of crowdMats()) { const m = new THREE.InstancedMesh(g, mat, 1); m.setMatrixAt(0, M.identity()); m.setColorAt(0, C.setRGB(0, 0, 0)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.primer.add(m); }
+    for (const mat of [solidMat, this.rockMat, this.tarMat]) { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.primer.add(m); } this.scene.add(this.primer);
+  }
+  sharpness(k) { this.sharp = k; this.resize(); } // share of the level's resolution; lowered by main.js when a device cannot keep up
   resize() {
-    const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio, this.quality?.dpr || 1);
+    const w = innerWidth, h = innerHeight, r = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, this.quality?.dpr || 1) * this.sharp);
     this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(r); this.composer?.setSize(w, h);
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    const tall = w < h * 0.75, turned = this.tall !== undefined && this.tall !== tall; this.tall = tall;
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (turned) this.home();
   }
   home() { // frame the whole board whatever the window shape
+    if (this.tall) { // upright phones look along the road, from the gate towards the cave, which makes everything nearly twice as large
+      const d = Math.max(56, 54 / this.camera.aspect); this.sky.push = Math.max(0, d - 60); this.sky.apply();
+      this.controls.target.set(-2.7, 0, 0); this.camera.position.set(-2.7 + d * 0.5, d * 0.88, 0); this.controls.update(); return;
+    }
     const far = Math.max(0, 80 / this.camera.aspect - 60); this.sky.push = far; this.sky.apply();
-    const a = this.camera.aspect, d = Math.min(120, Math.max(48, 80 / a));
-    this.controls.target.set(a > 1.05 ? -1.8 : 0, 0, 1.5); this.camera.position.set(a > 1.05 ? -1.8 : 0, d * 0.8, d * 0.62); this.controls.update();
+    const a = this.camera.aspect, low = innerHeight < 480, d = Math.min(120, Math.max(low ? 54 : 48, 80 / a)), x = low ? -4.5 : a > 1.05 ? -1.8 : 0; // on a phone held sideways the left panel is large
+    this.controls.target.set(x, 0, 1.5); this.camera.position.set(x, d * 0.8, d * 0.62); this.controls.update();
   }
 
   /* ---------- pooled instances ---------- */
@@ -169,9 +181,9 @@ export class View {
   }
   // Clears all units; on the title screen the clan's towers are put on show.
   reset(show) {
-    for (const v of this.towers.values()) drop(v.root); for (const m of [this.towers, this.creeps, this.shots]) { for (const o of m.values()) (o.root || o).removeFromParent(); m.clear(); }
+    for (const m of [this.towers, this.creeps, this.shots]) { for (const o of m.values()) (o.root || o).removeFromParent(); m.clear(); }
     this.battle.clear(); this.parts = []; this.select(null); this.setGhost(null);
-    drop(this.stage); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
+    this.stage?.removeFromParent(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
     if (show) {
       this.stage = new THREE.Group();
       CLANS[show].towers.forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
@@ -204,8 +216,8 @@ export class View {
     r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); const n = Math.round(px * d); cv.width = cv.height = n; cv.getContext('2d').drawImage(r.domElement, 0, r.domElement.height - n, n, n, 0, 0, n, n); return cv.toDataURL('image/jpeg', 0.9);
   }
   setGhost(type) {
-    drop(this.ghost); this.ghost = null; this.tiles.visible = !!type;
-    if (type) { this.ghost = makeTower(type, this.clan); this.ghost.visible = false; this.fx.add(this.ghost); this.ghostType = type; }
+    this.ghost?.removeFromParent(); this.ghost = null; this.tiles.visible = !!type;
+    if (type) { this.ghost = makeTower(type, this.clan, false); this.ghost.visible = false; this.fx.add(this.ghost); this.ghostType = type; }
     if (!type && !this.selected) this.range.visible = false;
   }
   moveGhost(c, r, ok, range) {
@@ -242,9 +254,12 @@ export class View {
     this.flush(this.sparks, n);
     if (this.shop) { const { who, arm } = this.shop.userData; who.rotation.y = 0.25 + Math.sin(T * 0.5) * 0.18; arm.rotation.x = -0.75 + Math.sin(T * 1.3) * 0.08; }
     if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
-    this.battle.update(dt, this.camera); this.contacts();
+    this.prepare(game); this.battle.update(dt, this.camera); this.contacts();
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
     if (this.controls.enabled) { this.controls.update(); const g = this.controls.target; g.x = Math.max(-20, Math.min(20, g.x)); g.z = Math.max(-13, Math.min(14, g.z)); g.y = 0; }
+    this.crowd.draw(); if (this.primer && this.primed++ > 3) { this.primer.removeFromParent(); this.primer = null; }
+    if (this.primer && this.primed === 2 && !this.composer) this.renderer.compile(this.scene, this.camera); // effects too, which are still hidden
+    const map = this.renderer.shadowMap; map.autoUpdate = !!this.quality.fine; if (!map.autoUpdate) map.needsUpdate = this.tick++ % 2 === 0; // shadows every other frame on Low
     let sx = 0, sy = 0; this.shake = Math.max(0, this.shake - dt); if (this.shake && !this.calm) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; }
     this.camera.position.x += sx; this.camera.position.y += sy;
     if (this.composer) { const g = this.finish.grade.uniforms, L = this.sky.now; g.sun.value.copy(L.sun); g.night.value = L.bugs; this.composer.render(dt); } else this.renderer.render(this.scene, this.camera);
@@ -264,12 +279,14 @@ export class View {
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   idle(o, T, dt) { const u = o.userData; if (u.spin) u.head.rotation.y += dt * 0.9; else u.head.rotation.y += Math.sin(T * 0.8 + o.position.x) * 0.002; if (u.bob) u.head.position.y = u.y + Math.sin(T * 2) * 0.07; if (u.arm) u.arm.rotation.x = -0.9 + Math.sin(T * 1.6 + o.position.x) * 0.06; }
   syncTowers(game, dt) {
+    const eye = this.camera.position, close = this.quality.fine ? 1 : 0.6;
     const seen = new Set();
     for (const t of game.towers) {
       seen.add(t.id);
       let v = this.towers.get(t.id);
-      if (!v) { v = { root: makeTower(t.type, game.clan), aim: 0, kick: 0, pop: 0, tier: 0 }; v.root.position.set(t.x, 0, t.z); v.root.userData.tower = t; this.units.add(v.root); this.towers.set(t.id, v); }
-      const tier = t.level - 1; if (tier !== v.tier || t.path !== v.path) { drop(v.crest); v.crest = makeCrest(tier, CLANS[game.clan].color, t.path, game.clan); v.root.add(v.crest); v.tier = tier; v.path = t.path; }
+      if (!v) { v = { root: makeTower(t.type, game.clan, false), near: false, aim: 0, kick: 0, pop: 0, tier: 0 }; v.root.position.set(t.x, 0, t.z); v.root.userData.tower = t; this.units.add(v.root); this.towers.set(t.id, v); }
+      const tier = t.level - 1; if (tier !== v.tier || t.path !== v.path) { v.crest?.removeFromParent(); v.crest = makeCrest(tier, CLANS[game.clan].color, t.path, game.clan); v.root.add(v.crest); v.tier = tier; v.path = t.path; }
+      const far = eye.distanceTo(v.root.position) / close; if (v.near ? far > 23 : far < 19 && warmTower(t.type, game.clan, true)) refine(v, t.type, !v.near, game.clan);
       v.pop = Math.min(1, v.pop + dt * 4); v.kick = Math.max(0, v.kick - dt * 5);
       const u = v.root.userData, s = (1 + tier * 0.09) * (this.calm ? 1 : 1 - (1 - v.pop) ** 2 + Math.sin(v.pop * Math.PI) * 0.15);
       v.root.scale.setScalar(Math.max(0.01, s));
@@ -278,13 +295,16 @@ export class View {
       if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else u.head.position.y = u.y - v.kick * 0.1 + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
       this.battle.towerIdle(t, v, dt);
     }
-    for (const [id, v] of this.towers) if (!seen.has(id)) { drop(v.root); this.towers.delete(id); }
+    for (const [id, v] of this.towers) if (!seen.has(id)) { v.root.removeFromParent(); this.towers.delete(id); }
+  }
+  // Makes shapes before they are needed, a few milliseconds per frame, so nothing has to be built in the middle of a fight.
+  prepare(game) {
+    if (!this.clan) return;
+    for (const t of CLANS[this.clan].towers) if (!warmTower(t, this.clan)) return;
+    if (game) for (const t of comingUp(game)) if (!warm(t)) return;
   }
   syncCreeps(game, live, dt) {
     let spare = 1; const eye = this.camera.position, close = this.quality.fine ? 1 : 0.6; // at most one new shape is built per frame
-    if (game.phase === 'build' && live && (this.warmT = (this.warmT || 0) + dt) > 0.35) { // the next round's shapes are made during the rest, one at a time
-      this.warmT = 0; const n = game.wave + 1; if (n <= WAVES.length || game.endless) for (const t of [...waveList(n, game.map.id).map(g => g[0]), ...MINIS.filter(m => m[0] === game.wave).map(m => m[1])]) if (warm(t)) break;
-    }
     const seen = new Set(); let bars = 0; const T = game.time;
     for (const c of game.creeps) {
       if (c.dead) continue; seen.add(c.id);
@@ -292,11 +312,12 @@ export class View {
       if (!v) { v = makeCreep(c.type); v.type = c.type; v.flinch = 0; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); if (!this.quality.fine) for (const l of [...(v.legs || []), ...(v.segs || []).filter((_, i) => i % 3)]) l.traverse(m => { m.castShadow = false; }); }
       const moving = c.stunT > 0 ? 0 : 1, w = c.d * 3.4 / Math.sqrt(c.b.size), y = c.b.air ? 3 + Math.sin(T * 3 + c.id) * 0.2 : v.float ? 0.12 + Math.sin(T * 3 + c.id) * 0.1 : Math.abs(Math.sin(w)) * 0.06 * moving;
       v.root.position.set(c.x, y, c.z);
-      const far = Math.hypot(eye.x - c.x, eye.y - y, eye.z - c.z) / Math.sqrt(c.b.size) / close; if (v.near ? far > 23 : far < 19 && (!warm(v.type, true) || spare-- > 0)) refine(v, v.type, !v.near);
+      const far = Math.hypot(eye.x - c.x, eye.y - y, eye.z - c.z) / Math.sqrt(c.b.size) / close; if (v.near ? far > 23 : far < 19 && spare > 0 && (warm(v.type, true) || spare-- < 0)) refine(v, v.type, !v.near);
       let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - v.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.root.rotation.y += d * (live ? 0.2 : 0);
       v.flinch = Math.max(0, v.flinch - 0.12); const q = c.b.size * (1 + v.flinch * 0.08); v.root.scale.set(q, c.b.size * (1 - v.flinch * 0.08), q);
       v.legs?.forEach((l, i) => { if (v.crawl) l.rotation.z = Math.sin(w * 2 + i * 1.7) * 0.22; else l.rotation.x = Math.sin(w + (i % 2) * Math.PI) * 0.65; });
       v.wings?.forEach((l, i) => { l.rotation.z = (i ? 1 : -1) * Math.sin(T * 13 + c.id) * 0.65; });
+      v.wheels?.forEach(l => { l.rotation.x = c.d * v.roll; });
       v.segs?.forEach((l, i) => { l.position.x = Math.sin(w * 0.8 - i * 0.75) * 0.2 * Math.min(1, i * 0.5 + 0.3); });
       const top = y + c.b.size * (v.wings ? 0.7 : v.float || v.arm ? 1.95 : 1.5) + 0.15, wide = c.b.boss ? 3 : 1.05, tall = c.b.boss ? 0.28 : 0.15, k = Math.max(0, c.hp / c.max);
       if ((k < 1 || c.b.boss) && bars < 199) {

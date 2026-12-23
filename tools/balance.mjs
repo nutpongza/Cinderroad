@@ -9,7 +9,7 @@ let samples, cells;
 function useMap(id) {
   if (process.argv[5]) MAPS[id].hp *= +process.argv[5];
   if (process.argv[7]) MAPS[id].crowd = +process.argv[7];
-  if (process.argv[6]) for (const b of ['gorrund', 'aldous', MAPS[id].boss]) CREEPS[b].hp *= +process.argv[6];
+  if (process.argv[6]) for (const b of ['gorrund', 'odo', 'aldous', 'ysmere', MAPS[id].boss]) CREEPS[b].hp *= +process.argv[6];
   const m = getMap(id); samples = []; cells = [];
   for (const { pts } of m.paths) for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k < L; k += 0.5) samples.push([a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L]); }
   for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (m.buildable(c, r)) cells.push([c, r]);

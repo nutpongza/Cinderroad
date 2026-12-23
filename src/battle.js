@@ -1,6 +1,6 @@
 // What every weapon and monster looks like in action. Listens to events from the rules and plays effects from fx.js.
 import { CLANS } from './data.js';
-import { air, LOOKS } from './surface.js';
+import { air, MODE } from './surface.js';
 
 const R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a), TAU = Math.PI * 2;
 const pick = list => list[Math.floor(Math.random() * list.length)];
@@ -22,11 +22,15 @@ const SHOTS = {
   hex: { shot: null, trail: '#a050f0', w: 0.3, hit: 'hex', c: '#b56bff', lit: 'glow', 1: { trail: '#8fdcff', hit: 'ice', c: '#a8e6ff' } },
 };
 const styleOf = t => { const s = SHOTS[t.type] || SHOTS.crossbow; return t.path === null ? s : { ...s, ...s[t.path] }; };
-const SPIRIT = new Set(['ghost', 'vorrakh', 'stag', 'ithrune', 'wyrm']), DARK = new Set(['spider', 'spiderling', 'skitter', 'outcast', 'oathless', 'aldous', 'bat', 'raven']);
-const HEAVY = new Set(['boar', 'raider', 'greymaw', 'gorrund', 'grull', 'azhgar', 'aldous', 'stag', 'oathless', 'ram']);
-const BEAST = new Set(['rat', 'wolf', 'boar', 'runner', 'ram']), BUG = new Set(['spider', 'spiderling', 'skitter', 'scorpion']), PLATE = new Set(['oathless', 'raider', 'ram', 'scorpion']), BIRD = new Set(['raven', 'bat']);
+const SPIRIT = new Set(['ghost', 'lantern', 'moonling', 'vorrakh', 'stag', 'ithrune', 'wyrm']), DARK = new Set(['acolyte', 'boneguard', 'spider', 'spiderling', 'skitter', 'outcast', 'oathless', 'aldous', 'bat', 'raven']);
+const HEAVY = new Set(['treant', 'cart', 'boulder', 'charger', 'courier', 'boneguard', 'boar', 'raider', 'greymaw', 'gorrund', 'grull', 'azhgar', 'aldous', 'stag', 'oathless', 'ram']);
+const BEAST = new Set(['charger', 'courier', 'rat', 'wolf', 'boar', 'runner', 'ram']), BUG = new Set(['spider', 'spiderling', 'skitter', 'scorpion']), PLATE = new Set(['levy', 'oathless', 'raider', 'ram', 'scorpion']), BIRD = new Set(['hawk', 'raven', 'bat']);
 const VINE = new Set(['thorn']), GOO = new Set(['tar']); // what slowed a monster decides how it looks; anything else is ice
 
+const LEAFY = new Set(['treant', 'sprite']), WOODEN = new Set(['cart', 'levy', 'treant']), STONY = new Set(['boulder']), BONY = new Set(['boneguard']);
+const EDGE = { '#ff9a4a': 0, '#9cf5e0': 1, '#c08cff': 2 };
+
+const kind = c => c.b.look || c.type; // foes that stand in for another creep can have their own trail and way to die
 export class Battle {
   constructor(view, fx) { this.view = view; this.fx = fx; this.dead = []; this.budget = 0; }
   clear() { this.rally = this.night = 0; for (const d of this.dead) d.v.root.removeFromParent(); this.dead.length = 0; this.fx.clear(); }
@@ -162,10 +166,9 @@ export class Battle {
   }
   look(v, name) { // change the surface of every part at once
     if (v.now === name) return; v.now = name;
-    if (!v.skin) { v.skin = []; v.root.traverse(m => { if (m.isMesh && LOOKS.has(m.material)) v.skin.push([m, m.material]); }); }
-    for (const [m, base] of v.skin) m.material = name ? LOOKS.get(base)[name] : base;
+    v.root.userData.look = name ? [MODE[name], 0, 0] : null;
   }
-  edge(c) { return c.burnT > 0 || c.type === 'imp' || c.type === 'azhgar' ? '#ff9a4a' : SPIRIT.has(c.type) ? '#9cf5e0' : DARK.has(c.type) ? '#c08cff' : '#ff9a4a'; }
+  edge(c) { return c.burnT > 0 || kind(c) === 'imp' || kind(c) === 'azhgar' ? '#ff9a4a' : SPIRIT.has(kind(c)) ? '#9cf5e0' : DARK.has(kind(c)) ? '#c08cff' : '#ff9a4a'; }
   status(c, v, y, dt, step) {
     const f = this.fx, T = this.view.time, s = c.b.size, h = y + s * (v.wings ? 0.4 : v.float || v.arm ? 1.75 : 1.15), mid = y + s * 0.6, g = c.b.air ? null : 0.125;
     v.flash = Math.max(0, (v.flash || 0) - dt);
@@ -180,7 +183,7 @@ export class Battle {
     }
     if (c.stunT > 0 && this.often(dt, 7)) { const a = R(TAU); f.ribbon([[c.x + Math.cos(a) * 0.5 * s, y + 0.1, c.z + Math.sin(a) * 0.5 * s], [c.x + R(-0.2, 0.2), mid, c.z + R(-0.2, 0.2)], [c.x - Math.cos(a) * 0.4 * s, h, c.z - Math.sin(a) * 0.4 * s]], '#ffe98a', 0.05, 0.12, { jag: 0.18 }); }
     const low = c.hp / c.max; // wounds: badly hurt monsters trail smoke or spirit light; bosses rage from half health
-    if (!c.b.boss && low < 0.35 && this.often(dt, 5)) f.puff(SPIRIT.has(c.type) ? 'soul' : 'smoke', c.x - c.dx * 0.3, mid, c.z - c.dz * 0.3, { vy: 0.6, size: 0.17 * s, grow: 2, life: 0.6, color: SPIRIT.has(c.type) ? '#a8f5e6' : '#4a2c28', alpha: 0.5 });
+    if (!c.b.boss && low < 0.35 && this.often(dt, 5)) f.puff(SPIRIT.has(kind(c)) ? 'soul' : 'smoke', c.x - c.dx * 0.3, mid, c.z - c.dz * 0.3, { vy: 0.6, size: 0.17 * s, grow: 2, life: 0.6, color: SPIRIT.has(kind(c)) ? '#a8f5e6' : '#4a2c28', alpha: 0.5 });
     if (c.b.boss && low < 0.5) {
       const e = this.edge(c), beat = 0.5 + 0.5 * Math.sin(T * 7);
       if (!v.rage) { v.rage = 1; this.view.shake = 0.45; for (let i = 0; i < 2; i++) f.after(i * 0.16, () => f.mark('wave', c.x, c.z, 2.6 + i * 1.6, e, 0.7, { from: 0.15, y: 0.4 })); f.mark('crack', c.x, c.z, 1.3 * s, e, 3, { glow: 0, from: 0.5 }); this.flash(c.x, mid, c.z, e, 1.1 * s, 0.3); this.sparks(c.x, mid, c.z, e, 22, 7); }
@@ -190,23 +193,29 @@ export class Battle {
     if (c.fearT > 0 && this.often(dt, 9)) f.puff('soul', c.x, h, c.z, { vx: -c.dx, vz: -c.dz, vy: 1, size: 0.32, grow: 1.3, life: 0.6, color: '#a070ff', alpha: 0.7, glow: 0.5 });
     if (c.b.regen && c.hp < c.max && c.burnT <= 0 && this.often(dt, 3)) f.puff('star', c.x + R(-0.4, 0.4) * s, mid, c.z + R(-0.4, 0.4) * s, { vy: 1.1, size: 0.2, grow: 0.4, life: 0.8, color: '#8fff9a', glow: 1 });
     // footsteps
-    const n = Math.floor(step / Math.PI); if (g && !v.float && n !== v.stepped) { const first = v.stepped === undefined; v.stepped = n; if (!first && c.stunT <= 0 && (HEAVY.has(c.type) || c.haste > 1 || this.often(1, 0.25))) this.step(c, n % 2 ? 1 : -1, s); }
+    const n = Math.floor(step / Math.PI); if (g && !v.float && n !== v.stepped) { const first = v.stepped === undefined; v.stepped = n; if (!first && c.stunT <= 0 && (HEAVY.has(kind(c)) || c.haste > 1 || this.often(1, 0.25))) this.step(c, n % 2 ? 1 : -1, s); }
     this.aura(c, v, y, dt, s, h, mid);
   }
   step(c, side, s) {
     const f = this.fx, x = c.x - c.dz * side * 0.2 * s, z = c.z + c.dx * side * 0.2 * s, big = s > 1.8;
     if (air.uRain.value > 0.5) { f.mark('ripple', x, z, 0.35 * s, '#b8ccd4', 0.45, { from: 0.4, glow: 0.4, alpha: 0.55 }); if (big) this.ringOf(5, x, z, 0.2, (a, b, q) => f.puff('drop', a, 0.1, b, { vx: Math.cos(q) * 1.4, vz: Math.sin(q) * 1.4, vy: 2, g: 10, size: 0.09, life: 0.4, color: '#c8dce4', glow: 0.2 })); }
     else for (let i = f.many(big ? 4 : 1); i-- > 0;) f.puff('smoke', x + R(-0.15, 0.15) * s, 0.12, z + R(-0.15, 0.15) * s, { vx: R(-0.5, 0.5) * s, vz: R(-0.5, 0.5) * s, vy: 0.35, drag: 2, size: 0.13 * s, grow: 2.4, life: R(0.4, 0.8), color: '#a89070', alpha: 0.4 });
-    if (c.type === 'azhgar') { f.mark('scorch', x, z, 0.75, '#ff6a1a', 2.4, { glow: 0 }); this.flames(x, 0.1, z, 2, 0.35, '#ff7a22', 0.15); }
-    if (c.type === 'grull') f.mark('crack', x, z, 1.1, '#c98a50', 1.6, { glow: 0, from: 0.8 });
+    if (kind(c) === 'azhgar') { f.mark('scorch', x, z, 0.75, '#ff6a1a', 2.4, { glow: 0 }); this.flames(x, 0.1, z, 2, 0.35, '#ff7a22', 0.15); }
+    if (kind(c) === 'grull') f.mark('crack', x, z, 1.1, '#c98a50', 1.6, { glow: 0, from: 0.8 });
   }
   aura(c, v, y, dt, s, h, mid) { // what follows each kind of monster around
-    const f = this.fx, t = c.type, at = (sp = 0.4) => [c.x + R(-sp, sp) * s, c.z + R(-sp, sp) * s], rise = (kind, rate, o, sp) => { if (this.often(dt, rate)) { const [x, z] = at(sp); f.puff(kind, x, y + R(0.2, 1) * s, z, { vy: R(0.5, 1.2), life: R(0.6, 1.1), ...o }); } };
-    if ((t === 'runner' || t === 'ram' || c.haste > 1) && c.stunT <= 0 && this.often(dt, t === 'runner' ? 16 : 9)) { // speed lines
+    const f = this.fx, t = kind(c), at = (sp = 0.4) => [c.x + R(-sp, sp) * s, c.z + R(-sp, sp) * s], rise = (kind, rate, o, sp) => { if (this.often(dt, rate)) { const [x, z] = at(sp); f.puff(kind, x, y + R(0.2, 1) * s, z, { vy: R(0.5, 1.2), life: R(0.6, 1.1), ...o }); } };
+    if ((t === 'runner' || t === 'courier' || t === 'ram' || c.haste > 1) && c.stunT <= 0 && this.often(dt, t === 'runner' ? 16 : 9)) { // speed lines
       const o = R(-0.32, 0.32) * s, L = (t === 'runner' ? 1.9 : 1.3) * s, x = c.x - c.dz * o - c.dx * 0.3, z = c.z + c.dx * o - c.dz * 0.3, q = y + R(0.25, 0.95) * s; f.ribbon([[x, q, z], [x - c.dx * L * 0.5, q, z - c.dz * L * 0.5], [x - c.dx * L, q + 0.05, z - c.dz * L]], t === 'ram' ? '#bfe6ff' : '#ff9a4a', 0.05 * s, 0.2, { taper: 1, alpha: 0.8 });
     }
     if (t === 'runner') rise('flame', 5, { vx: -c.dx, vz: -c.dz, vy: 0.5, size: 0.17, grow: 0.4, life: 0.4, color: '#ff8a2a', glow: 0.9 }, 0.2);
     else if (t === 'ghost') rise('smoke', 5, { vx: -c.dx, vz: -c.dz, size: 0.24, grow: 1.8, color: '#a8dcea', alpha: 0.3, glow: 0.4 }, 0.15);
+    else if (t === 'lantern') rise('soul', 3, { size: 0.2, grow: 0.7, color: '#c9a6ff', alpha: 0.7, glow: 0.8 }, 0.2);
+    else if (t === 'moonling') rise('star', 3, { size: 0.17, grow: 0.3, color: '#bfe0ff', glow: 1 }, 0.3);
+    else if (t === 'sprite' || t === 'treant') rise('leaf', t === 'treant' ? 2 : 0.8, { vy: 0.1, g: 0.6, size: 0.14, grow: 1, life: 1.2, color: '#7da84a', spin: 3 }, 0.4);
+    else if (t === 'acolyte') rise('smoke', 2, { size: 0.2, grow: 2, color: '#4a3466', alpha: 0.4 });
+    else if (t === 'bogshaman') rise('soul', 2, { size: 0.18, grow: 0.7, color: '#9be07a', alpha: 0.7, glow: 0.6 }, 0.4);
+    else if ((t === 'cart' || t === 'boulder') && c.stunT <= 0) rise('smoke', 4, { vx: -c.dx, vz: -c.dz, vy: 0.3, size: 0.2, grow: 2, color: '#a89070', alpha: 0.35 }, 0.4);
     else if (t === 'imp') rise('flame', 6, { size: 0.17, grow: 0.5, color: '#ff8a2a', glow: 0.9 }, 0.2);
     else if (t === 'stag') rise('smoke', 3, { size: 0.2, grow: 2, color: '#7fae4a', alpha: 0.3 });
     else if (t === 'outcast') rise('star', 1.6, { size: 0.15, grow: 0.3, color: '#ff7ab0', glow: 1 });
@@ -233,15 +242,17 @@ export class Battle {
     const c = e.creep, f = this.fx, s = c.b.size, y = y0(c), edge = this.edge(c), hot = c.burnT > 0;
     if (v) { this.view.creeps.delete(c.id); v.root.traverse(m => { m.castShadow = false; }); this.dead.push({ v, t: 0, life: c.b.boss ? 1.7 : 0.55, edge, side: R() < 0.5 ? -1 : 1, air: c.b.air, y: v.root.position.y, ry: v.root.rotation.y }); }
     if (c.b.boss) return this.fall(c, s, edge);
-    if (SPIRIT.has(c.type)) for (let i = f.many(3); i-- > 0;) f.puff('soul', c.x + R(-0.2, 0.2), y, c.z, { vy: R(1.4, 2.6), vx: R(-0.5, 0.5), size: 0.32 * s, grow: 0.6, life: 0.9, color: '#a8f5e6', alpha: 0.8, glow: 0.7 });
+    if (SPIRIT.has(kind(c))) for (let i = f.many(3); i-- > 0;) f.puff('soul', c.x + R(-0.2, 0.2), y, c.z, { vy: R(1.4, 2.6), vx: R(-0.5, 0.5), size: 0.32 * s, grow: 0.6, life: 0.9, color: '#a8f5e6', alpha: 0.8, glow: 0.7 });
     if (c.slowT > 0 && !hot) { this.debris(c.x, y, c.z, '#cdefff', 7, 0.11 * s, 2.6, 4); this.flash(c.x, y, c.z, '#c8efff', 0.7 * s); return; } // frozen foes shatter
     if (hot) { this.flames(c.x, y - 0.2, c.z, 5, 0.42 * s); f.mark('scorch', c.x, c.z, 0.7 * s, '#ff6a1a', 1.6, { glow: 0 }); }
     // what is left behind depends on what it was made of
-    if (BUG.has(c.type)) { if (!c.b.air) f.mark('splash', c.x, c.z, 0.75 * s, c.type === 'scorpion' ? '#7fa82a' : '#6a8f2a', 2.6, { glow: 0.1, from: 0.4 }); this.ringOf(5, c.x, c.z, 0.1, (a, b, q) => f.puff('drop', a, y, b, { vx: Math.cos(q) * 2.2, vz: Math.sin(q) * 2.2, vy: R(2, 3.6), g: 11, size: 0.11 * s, life: 0.6, color: '#a4d63a', glow: 0.3 })); }
-    if (PLATE.has(c.type)) this.debris(c.x, y, c.z, '#8a8f96', 6, 0.13 * s, 3, 5, { flat: 0.25 });
-    if (BIRD.has(c.type)) for (let i = f.many(8); i-- > 0;) f.puff('leaf', c.x + R(-0.4, 0.4), y, c.z + R(-0.4, 0.4), { vx: R(-1.6, 1.6), vz: R(-1.6, 1.6), vy: R(0, 1.6), g: 2.2, drag: 1.6, size: 0.13, grow: 1, life: R(0.9, 1.5), color: c.type === 'bat' ? '#5a3f4d' : '#30323f', spin: R(-5, 5) });
-    if (BEAST.has(c.type)) this.debris(c.x, y, c.z, c.type === 'runner' ? '#d8562a' : '#7b6a5d', 5, 0.07 * s, 2.4, 3.5, { flat: 0.3, long: 2 });
-    this.sparks(c.x, y, c.z, edge, 6, 3.4); this.smoke(c.x, y - 0.2, c.z, DARK.has(c.type) ? '#3a2c48' : '#8a7a68', 3, 0.3 * s, 1);
+    if (BUG.has(kind(c))) { if (!c.b.air) f.mark('splash', c.x, c.z, 0.75 * s, kind(c) === 'scorpion' ? '#7fa82a' : '#6a8f2a', 2.6, { glow: 0.1, from: 0.4 }); this.ringOf(5, c.x, c.z, 0.1, (a, b, q) => f.puff('drop', a, y, b, { vx: Math.cos(q) * 2.2, vz: Math.sin(q) * 2.2, vy: R(2, 3.6), g: 11, size: 0.11 * s, life: 0.6, color: '#a4d63a', glow: 0.3 })); }
+    if (PLATE.has(kind(c))) this.debris(c.x, y, c.z, '#8a8f96', 6, 0.13 * s, 3, 5, { flat: 0.25 });
+    if (BIRD.has(kind(c))) for (let i = f.many(8); i-- > 0;) f.puff('leaf', c.x + R(-0.4, 0.4), y, c.z + R(-0.4, 0.4), { vx: R(-1.6, 1.6), vz: R(-1.6, 1.6), vy: R(0, 1.6), g: 2.2, drag: 1.6, size: 0.13, grow: 1, life: R(0.9, 1.5), color: kind(c) === 'bat' ? '#5a3f4d' : '#30323f', spin: R(-5, 5) });
+    const k = kind(c); if (WOODEN.has(k)) this.debris(c.x, y, c.z, '#6b4a2f', 7, 0.13 * s, 3, 5, { flat: 0.3, long: 2.4 }); if (STONY.has(k)) this.debris(c.x, y, c.z, '#7a746a', 9, 0.17 * s, 3, 5); if (BONY.has(k)) this.debris(c.x, y, c.z, '#d3c7a4', 7, 0.1 * s, 3, 5, { flat: 0.6, long: 2.2 });
+    if (LEAFY.has(k)) for (let i = f.many(9); i-- > 0;) f.puff('leaf', c.x + R(-0.4, 0.4), y + R(0, 0.6), c.z + R(-0.4, 0.4), { vx: R(-1.4, 1.4), vz: R(-1.4, 1.4), vy: R(0.4, 2), g: 2.2, drag: 1.4, size: 0.16, grow: 1, life: R(0.9, 1.5), color: i % 2 ? '#7da84a' : '#4f7a34', spin: R(-5, 5) });
+    if (BEAST.has(k)) this.debris(c.x, y, c.z, kind(c) === 'runner' ? '#d8562a' : '#7b6a5d', 5, 0.07 * s, 2.4, 3.5, { flat: 0.3, long: 2 });
+    this.sparks(c.x, y, c.z, edge, 6, 3.4); this.smoke(c.x, y - 0.2, c.z, DARK.has(kind(c)) ? '#3a2c48' : '#8a7a68', 3, 0.3 * s, 1);
   }
   fall(c, s, edge) { // a boss dies in stages
     const f = this.fx, { x, z } = c; this.view.shake = 0.7; this.flash(x, s * 0.7, z, '#ffffff', s * 1.3, 0.16); f.light(x, 3, z, edge, 80);
@@ -291,9 +302,9 @@ export class Battle {
   update(dt, camera) {
     this.budget = Math.ceil(12 * this.fx.density); this.rally = Math.max(0, (this.rally || 0) - dt);
     this.dead = this.dead.filter(d => {
-      d.t += dt; const k = d.t / d.life; if (k >= 1) { d.v.root.removeFromParent(); return false; }
-      const list = d.stage === (d.stage = Math.min(9, Math.floor(k * 10))); if (!list) { if (!d.v.skin) this.look(d.v, 'hit'); for (const [m, base] of d.v.skin) m.material = LOOKS.get(base).die[d.edge][d.stage]; d.v.now = 'die'; if (k > 0.35) d.v.root.traverse(m => { if (m.isMesh && !m.castShadow && m.material.type === 'MeshBasicMaterial') m.visible = false; }); }
-      const r = d.v.root; if (d.air) { d.y = Math.max(0.3, d.y - dt * 5); r.rotation.z += dt * 4 * d.side; } else r.rotation.z = d.side * Math.min(1, k * 1.6) * 0.75; r.position.y = d.y - (d.air ? 0 : k * k * 0.2); return true;
+      d.t += dt; const k = d.t / d.life, r = d.v.root; if (k >= 1) { r.removeFromParent(); return false; }
+      r.userData.look = [MODE.die, 0.12 + k * 0.8, EDGE[d.edge]]; if (k > 0.35 && !d.dim) { d.dim = true; r.traverse(m => { if (m.isMesh && m.material.type === 'MeshBasicMaterial') m.visible = false; }); }
+      if (d.air) { d.y = Math.max(0.3, d.y - dt * 5); r.rotation.z += dt * 4 * d.side; } else r.rotation.z = d.side * Math.min(1, k * 1.6) * 0.75; r.position.y = d.y - (d.air ? 0 : k * k * 0.2); return true;
     });
     this.fx.update(dt, camera);
   }

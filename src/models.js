@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Clay, hair, noise } from './sculpt.js';
+import { Clay, hair, noise, bySteps } from './sculpt.js';
 import { solidMat, plantMat, ghostMat, glowMat, KIND } from './surface.js';
 
 let fine = 1; // graphics level: 1 is full detail
@@ -16,7 +16,7 @@ const cap = (r, l, n = 9) => new THREE.CapsuleGeometry(r, l, fine < 0.7 ? 1 : 3,
 const gem = r => new THREE.OctahedronGeometry(r);
 const lathe = (pts, n = 14) => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), few(n)); // points run bottom to top
 // A smooth body drawn through cross-sections: each row is [x, y, z, half width, half depth].
-export function setDetail(k) { fine = k; for (const c in cache) { cache[c].root.traverse(m => m.geometry?.dispose()); delete cache[c]; } } // fewer sides on lower graphics levels
+export function setDetail(k) { fine = k; for (const c in cache) { cache[c].root.traverse(m => m.geometry?.dispose()); delete cache[c]; } parts.clear(); } // fewer sides on lower graphics levels
 function loft(rows, n = 14, cuts = 3) {
   n = Math.max(4, Math.round(n * fine)); cuts = fine < 0.7 ? Math.min(2, cuts) : cuts;
   const R = [], V3 = THREE.Vector3, get = i => rows[Math.max(0, Math.min(rows.length - 1, i))];
@@ -79,13 +79,15 @@ function kindOf(color) { // guesses what a colour is made of; the sets above set
   return kinds[color] = METAL.has(color) ? KIND.metal : SKIN.has(color) ? KIND.skin : ROCK.has(color) ? KIND.stone : ['#ddd5c0', '#d9d0bb', '#efe6cf', '#e8dcc0', '#e8e2d0'].includes(color) ? KIND.bone : h.h > 0.18 && h.h < 0.44 && h.s > 0.15 ? KIND.leaf : h.h > 0.03 && h.h < 0.13 && h.s > 0.14 && h.s < 0.52 && h.l < 0.62 ? KIND.wood : h.s < 0.15 && h.l > 0.3 ? KIND.stone : KIND.cloth;
 }
 const iron = c => (METAL.add(c), c); // a shade that should look like metal
+const whole = g => { if (!g.index) { const n = g.attributes.position.count, a = n > 65535 ? new Uint32Array(n) : new Uint16Array(n); for (let i = 0; i < n; i++) a[i] = i; g.setIndex(new THREE.BufferAttribute(a, 1)); } return g; };
 // Collects coloured shapes, then merges them into one solid mesh and one glowing mesh.
 class Kit {
   solid = []; glow = [];
   constructor(kind = null) { this.kind = kind; } // set to make every shape the same kind of surface
   add(geo, color, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], glow = false) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(), q = geo.parameters || {};
-    if (q.radialSegments <= 6 || q.detail === 0) g.computeVertexNormals(); // few-sided shapes keep crisp facets
+    const q = geo.parameters || {}, crisp = q.radialSegments <= 6 || q.detail === 0, g = crisp && geo.index ? geo.toNonIndexed() : geo.clone(); // corners are shared between triangles, which is much less work to draw
+    if (crisp) g.computeVertexNormals(); // few-sided shapes keep crisp facets
+    whole(g);
     g.deleteAttribute('uv');
     g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...(typeof s === 'number' ? [s, s, s] : s))));
     const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3), N = g.attributes.normal, T = g.attributes.tint, tag = this.kind ?? kindOf(color);
@@ -98,7 +100,7 @@ class Kit {
   lit(geo, color, p, r, s) { return this.add(geo, color, p, r, s, true); }
   // Sculpted shapes and hairs bring their own colours (paint).
   form(geo, kind, p = [0, 0, 0], r = [0, 0, 0], s = 1) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...(typeof s === 'number' ? [s, s, s] : s))));
+    const g = whole(geo.clone()), n = g.attributes.position.count; g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...(typeof s === 'number' ? [s, s, s] : s))));
     g.setAttribute('color', g.attributes.paint); g.deleteAttribute('paint'); g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(n).fill(kind), 1)); this.solid.push(g); return this;
   }
   join(o, p = [0, 0, 0], s = 1, r = [0, 0, 0]) { // moves another kit's shapes into this one
@@ -500,18 +502,18 @@ function hawkBody() {
 export const makeArrow = heavy => { const L = heavy ? 0.62 : 0.9, w = heavy ? 0.03 : 0.017, k = new Kit().add(cyl(w, w, L, 6), '#7a5638', [0, 0, 0], [1.571, 0, 0]).add(cone(w * 2.6, 0.17, 4), '#cdd3d8', [0, 0, L / 2 + 0.07], [1.571, 0, 0], [1, 1, 0.5]); for (let i = 0; i < 3; i++) k.add(box(0.008, 0.09, 0.2), heavy ? '#b0452f' : '#e8e2d0', [Math.sin(i * 2.094) * 0.045, Math.cos(i * 2.094) * 0.045, -L / 2 + 0.1], [0, 0, -i * 2.094]); return k.mesh().children[0].geometry; };
 // The hawk in flight, used as a projectile.
 export const makeHawkShot = () => { const k = new Kit(KIND.fur), b = new Clay('#7d5836', 0.04).blob([0, 0, 0], [0.105, 0.1, 0.24]).limb([[0, 0.02, 0.18, 0.08], [0, 0.04, 0.3, 0.07]]).limb([[0, 0.04, 0.36, 0.034], [0, 0.03, 0.42, 0.022], [0, 0.0, 0.44, 0.008]], { k: 0.012, c: '#c79a35' }).stain([0, -0.1, 0.05], [0.09, 0.07, 0.2], '#dccaa4', { soft: 0.04 }); k.form(b.geo(bulk(0.024), 1.1), KIND.fur); const q = (L, w, c, p, r) => k.add(loft([[0, 0, 0, w * 0.4, 0.005], [0, 0, -L * 0.4, w, 0.006], [0, 0, -L, w * 0.25, 0.002]], 5, 1), c, p, r); for (let i = -2; i <= 2; i++) q(0.34, 0.036, i % 2 ? '#5e4028' : '#8a6440', [i * 0.02, 0, -0.18], [0, -i * 0.14, 0]); for (const s of SIDES) { k.add(cap(0.028, 0.5, 6), '#6b4a2e', [s * 0.33, 0.09, 0.08], [0, 0, s * -1.35]); for (let i = 0; i < 11; i++) q(0.3 + Math.sin(i * 0.3) * 0.1, 0.038, i % 2 ? '#5a3d26' : '#74522f', [s * (0.08 + i * 0.05), 0.04 + i * 0.011, 0.1], [0, -s * (i / 10) ** 2 * 0.9, 0]); } return k.mesh().children[0].geometry; };
-export function makeTower(type, clan) {
-  const k = new Kit(); BASE[clan](k);
-  const [h, y] = TOWER[type](k);
-  fuse(h.root, h.arm ? [h.arm] : []);
-  const head = group(h.root); head.position.y = y; if (h.scale) head.scale.setScalar(h.scale);
-  const root = group(k.mesh(solidMat, 0.7), head);
-  root.userData = { head, arm: h.arm, spin: h.spin, bob: h.bob, y, muzzle: y + (h.arm ? 1 : 0.4) };
-  return root;
+const tower = (type, clan, near) => prime(`${clan}/${type}`, near, () => {
+  const k = new Kit(); BASE[clan](k); const [h, y] = TOWER[type](k); fuse(h.root, h.arm ? [h.arm] : []);
+  const head = group(h.root); head.position.y = y; if (h.scale) head.scale.setScalar(h.scale); return { root: group(k.mesh(solidMat, 0.7), head), head, h, y };
+});
+export function makeTower(type, clan, near = true) { // copies share their shapes, so never dispose of them one by one
+  const { root: src, h, y } = tower(type, clan, near), root = src.clone(), head = root.children[1], who = head.children[0], arm = h.arm && who.children[h.root.children.indexOf(h.arm)];
+  root.userData = { head, arm, spin: h.spin, bob: h.bob, y, muzzle: y + (h.arm ? 1 : 0.4) }; return root;
 }
 // What a tower gains with each level: corner posts with lamps and banners, then a carved plinth, finials and a floating crown.
 const POST = { elf: ['#7a6048', '#d9c27a'], human: ['#a9a291', '#e9b949'], ogre: ['#7d5a3a', '#d9d0bb'], veil: ['#453c54', '#6b6474'] };
-export function makeCrest(tier, color, path, clan) {
+export const makeCrest = (tier, color, path, clan) => { const o = prime(`crest/${tier}/${path}/${clan}`, false, () => ({ root: crest(tier, color, path, clan) })).root.clone(); o.traverse(m => { m.userData = { crest: true }; }); return o; };
+function crest(tier, color, path, clan) {
   const k = new Kit(), n = tier > 1 ? 4 : 0, [post, cap2] = POST[clan], tall = tier > 1 ? 1.25 : 0.86;
   if (tier) around(4, (x, z, a, i) => {
     const X = x * 1.08, Z = z * 1.08; k.add(lathe([[0.12, 0], [0.12, 0.07], [0.07, 0.12], [0.055, tall - 0.1], [0.085, tall - 0.05], [0.085, tall]], 9), post, [X, 0, Z]).add(ring(0.066, 0.014, 14), cap2, [X, tall * 0.55, Z], [1.571, 0, 0]);
@@ -532,10 +534,11 @@ function beast(o) {
   if (o.hump) b.blob([0, y + 0.2, 0.24 * L], [0.13, 0.15 * o.hump, 0.27]); b.stain([0, y - 0.24, 0], [0.26, 0.14, 0.8 * L], tinge(chest, '#ffffff', 0.12), { soft: 0.12, much: 0.8 }).stain([0, y + 0.3, -0.1], [0.12, 0.12, 0.7 * L], dark, { soft: 0.12, much: 0.7 });
   b.limb([[0, y + 0.08, 0.38 * L, 0.185 * (o.antler ? 0.8 : 1)], [0, (y + hy) / 2 + 0.05, 0.5 * L, 0.15 * (o.antler ? 0.72 : 1)], [0, hy + 0.0, hz - 0.08, 0.115 * (o.antler ? 0.8 : 1)]]);
   // head: skull, muzzle, jaw, cheeks, brow, ears
-  b.blob([0, hy + 0.035, hz - 0.01], [0.105, 0.1, 0.135], { k: 0.04 }).limb([[0, hy + 0.0, hz + 0.08, 0.072 * mw], [0, hy - 0.035, hz + 0.08 + 0.24 * m, 0.05 * mw]], { k: 0.04 }).limb([[0, hy - 0.07, hz + 0.03, 0.055 * mw], [0, hy - 0.095, hz + 0.06 + 0.22 * m, 0.03 * mw]], { k: 0.02, c: tinge(c, o.snout || c, 0.6) });
-  b.both(s => b.blob([s * 0.066, hy - 0.02, hz + 0.02], [0.05, 0.07, 0.085], { k: 0.03 }).limb([[s * 0.035, hy + 0.082, hz + 0.105, 0.02], [s * 0.088, hy + 0.076, hz + 0.055, 0.02]], { k: 0.02 }).cut([s * 0.085, hy + 0.043, hz + 0.115], [0.03, 0.02, 0.03], { k: 0.014, c: '#15100e' }).stain([s * 0.055 * mw, hy - 0.071, hz + 0.05 + 0.15 * m], [0.03, 0.006, 0.15 * m], '#1a1010', { soft: 0.01, rot: [0.1, 0, 0] }));
+  if (o.horse) b.blob([0, hy + 0.03, hz], [0.1, 0.11, 0.14], { k: 0.04 }).limb([[0, hy + 0.01, hz + 0.05, 0.088], [0, hy - 0.12, hz + 0.24, 0.066], [0, hy - 0.205, hz + 0.36, 0.064]], { k: 0.04 }).both(s => b.blob([s * 0.05, hy - 0.07, hz + 0.03], [0.045, 0.1, 0.1], { k: 0.03 })).stain([0, hy - 0.23, hz + 0.42], [0.1, 0.09, 0.08], o.snout, { soft: 0.05 }).both(s => b.cut([s * 0.045, hy - 0.185, hz + 0.41], [0.014, 0.012, 0.022], { k: 0.008, c: '#0f0a08' }));
+  else   b.blob([0, hy + 0.035, hz - 0.01], [0.105, 0.1, 0.135], { k: 0.04 }).limb([[0, hy + 0.0, hz + 0.08, 0.072 * mw], [0, hy - 0.035, hz + 0.08 + 0.24 * m, 0.05 * mw]], { k: 0.04 }).limb([[0, hy - 0.07, hz + 0.03, 0.055 * mw], [0, hy - 0.095, hz + 0.06 + 0.22 * m, 0.03 * mw]], { k: 0.02, c: tinge(c, o.snout || c, 0.6) });
+  b.both(s => b.blob([s * 0.066, hy - 0.02, hz + 0.02], [0.05, 0.07, 0.085], { k: 0.03 }).limb([[s * 0.035, hy + 0.082, hz + 0.105, 0.02], [s * 0.088, hy + 0.076, hz + 0.055, 0.02]], { k: 0.02 }).cut([s * 0.085, hy + 0.043, hz + 0.115], [0.03, 0.02, 0.03], { k: 0.014, c: '#15100e' }).stain([s * 0.055 * mw, hy - 0.071, hz + 0.05 + 0.15 * m], o.horse ? [0.001, 0.001, 0.001] : [0.03, 0.006, 0.15 * m], '#1a1010', { soft: 0.01, rot: [0.1, 0, 0] }));
   const ear = o.ear || 0.2; b.both(s => b.blob([s * 0.09, hy + 0.09 + ear * 0.42, hz - 0.065], [0.04 + ear * 0.06, ear * 0.62, 0.024], { k: 0.022, rot: [-0.25, s * 0.5, -s * (o.tusk || o.antler ? 0.75 : 0.22)] }).cut([s * 0.092, hy + 0.1 + ear * 0.42, hz - 0.035], [0.022 + ear * 0.04, ear * 0.45, 0.016], { k: 0.012, c: tinge(c, '#6a3c38', 0.6), rot: [-0.25, s * 0.5, -s * (o.tusk || o.antler ? 0.75 : 0.22)] }));
-  const nz = hz + 0.1 + 0.27 * m; if (o.tusk) b.blob([0, hy - 0.04, nz + 0.005], [0.06 * mw, 0.05 * mw, 0.022], { k: 0.012, c: o.snout || '#8a6458' }).both(s => b.cut([s * 0.022, hy - 0.04, nz + 0.03], [0.012, 0.015, 0.02], { k: 0.006, c: '#1a0e0c' })); else b.blob([0, hy - 0.022, nz], [0.03 * mw, 0.022 * mw, 0.022], { k: 0.012, c: '#141010' });
+  const nz = hz + 0.1 + 0.27 * m; if (o.tusk) b.blob([0, hy - 0.04, nz + 0.005], [0.06 * mw, 0.05 * mw, 0.022], { k: 0.012, c: o.snout || '#8a6458' }).both(s => b.cut([s * 0.022, hy - 0.04, nz + 0.03], [0.012, 0.015, 0.02], { k: 0.006, c: '#1a0e0c' })); else if (!o.horse) b.blob([0, hy - 0.022, nz], [0.03 * mw, 0.022 * mw, 0.022], { k: 0.012, c: '#141010' });
   { const T = o.tail || 0.6, W = (o.tailW || 0.07) * 0.62, z = -0.56 * L; b.limb([[0, y + 0.1, z, W], [0, y + 0.03, z - T * 0.32, W], [0, y - T * 0.2, z - T * 0.65, W * 0.8], [0, y - T * 0.3, z - T * 0.98, W * 0.35]], { c: o.tailC || c, k: 0.03 }); }
   b.rough = (x, q, z) => noise(x * 12, q * 12, z * 12) * 0.004; const g = b.geo(bulk(0.0215), 1.1); k.form(g, coat > 0.03 ? KIND.fur : KIND.fur);
   // coat: every hair lies back along the body
@@ -565,10 +568,10 @@ function antler(k, s, y, z, col, m) {
 }
 function flyer(o) {
   const k = new Kit(KIND.fur), b = new Clay(o.fur, 0.045), bird = o.beak; b.blob([0, 0, 0.02], [0.135, 0.14, 0.27]).blob([0, -0.03, 0.14], [0.115, 0.115, 0.13]).limb([[0, 0.03, 0.2, 0.1], [0, 0.085, 0.36, 0.085]]).blob([0, 0.1, 0.4], [0.092, 0.09, 0.11]);
-  if (bird) b.limb([[0, 0.095, 0.47, 0.046], [0, 0.09, 0.57, 0.034], [0, 0.065, 0.66, 0.02], [0, 0.035, 0.7, 0.005]], { k: 0.014, c: '#1c1a1a' }).limb([[0, 0.06, 0.47, 0.03], [0, 0.045, 0.62, 0.012]], { k: 0.008, c: '#141212' });
+  if (bird) b.limb([[0, 0.095, 0.47, 0.046], [0, 0.09, 0.57, 0.034], [0, 0.065, 0.66, 0.02], [0, 0.035, 0.7, 0.005]], { k: 0.014, c: o.bill || '#1c1a1a' }).limb([[0, 0.06, 0.47, 0.03], [0, 0.045, 0.62, 0.012]], { k: 0.008, c: dull(o.bill || '#1c1a1a', 0.75) });
   else b.limb([[0, 0.075, 0.44, 0.055], [0, 0.06, 0.53, 0.038]], { k: 0.03, c: '#6a4650' }).blob([0, 0.1, 0.545], [0.02, 0.032, 0.012], { k: 0.01, c: '#7c5058' }).both(s => b.blob([s * 0.085, 0.24, 0.37], [0.055, 0.12, 0.02], { k: 0.02, rot: [-0.1, s * 0.4, -s * 0.3] }).cut([s * 0.088, 0.25, 0.392], [0.036, 0.09, 0.016], { k: 0.01, c: '#8a5862', rot: [-0.1, s * 0.4, -s * 0.3] })).cut([0, 0.035, 0.55], [0.034, 0.018, 0.03], { k: 0.01, c: '#3a1218' });
-  b.both(s => b.cut([s * 0.075, 0.13, 0.47], [0.02, 0.016, 0.02], { k: 0.01, c: '#120c0c' })); const g = b.geo(bulk(0.018), 1.1); k.form(g, KIND.fur).form(hair(g, PLANT(1500), bird ? 0.02 : 0.009, [o.fur, dull(o.fur, 0.65), tinge(o.fur, o.wing, 0.7)], ([x, y, z], n) => z < (bird ? 0.46 : 0.42) && y < 0.2 ? [n[0] * 0.4, n[1] * 0.4 - 0.1, -1, bird ? 0.085 : 0.065] : null), KIND.fur);
-  for (const s of SIDES) { k.add(ball(0.016, 1), '#160e0c', [s * 0.074, 0.13, 0.463]).lit(ring(0.0095, 0.0036, 9), '#ff5d47', [s * 0.081, 0.131, 0.473], [0, s * 0.8, 0]); if (!bird) k.add(cone(0.007, 0.036, 5), '#e6dcc0', [s * 0.016, 0.035, 0.56], [3.14, 0, 0]); k.add(cap(0.012, 0.08, 6), bird ? '#1c1a1a' : o.fur, [s * 0.055, -0.14, -0.08], [0.9, 0, 0]); for (let i = -1; i <= 1; i++) k.add(cone(0.007, 0.06, 5), '#141010', [s * 0.055 + i * 0.016, -0.175, -0.03], [2.1, 0, i * 0.3]); }
+  if (o.bald) b.stain([0, 0.1, 0.36], [0.14, 0.14, 0.13], o.bald, { soft: 0.03 }); b.both(s => b.cut([s * 0.075, 0.13, 0.47], [0.02, 0.016, 0.02], { k: 0.01, c: '#120c0c' })); const g = b.geo(bulk(0.018), 1.1); k.form(g, KIND.fur).form(hair(g, PLANT(1500), bird ? 0.02 : 0.009, [o.fur, dull(o.fur, 0.65), tinge(o.fur, o.wing, 0.7)], ([x, y, z], n) => z < (o.bald ? 0.22 : bird ? 0.46 : 0.42) && y < 0.2 ? [n[0] * 0.4, n[1] * 0.4 - 0.1, -1, bird ? 0.085 : 0.065] : null), KIND.fur);
+  for (const s of SIDES) { k.add(ball(0.016, 1), '#160e0c', [s * 0.074, 0.13, 0.463]).lit(ring(0.0095, 0.0036, 9), o.eye || '#ff5d47', [s * 0.081, 0.131, 0.473], [0, s * 0.8, 0]); if (!bird) k.add(cone(0.007, 0.036, 5), '#e6dcc0', [s * 0.016, 0.035, 0.56], [3.14, 0, 0]); k.add(cap(0.012, 0.08, 6), bird ? o.bill || '#1c1a1a' : o.fur, [s * 0.055, -0.14, -0.08], [0.9, 0, 0]); for (let i = -1; i <= 1; i++) k.add(cone(0.007, 0.06, 5), '#141010', [s * 0.055 + i * 0.016, -0.175, -0.03], [2.1, 0, i * 0.3]); }
   const quill = (w, L, wide, c, p, r) => w.add(loft([[0, 0, 0, wide * 0.4, 0.005], [0, -0.003, -L * 0.35, wide, 0.006], [0, -0.01, -L * 0.82, wide * 0.85, 0.004], [0, -0.014, -L, wide * 0.2, 0.002]], fine < 0.7 ? 4 : 6, fine < 0.7 ? 1 : 2), c, p, r);
   if (bird) for (let i = -3; i <= 3; i++) quill(k, 0.38 - Math.abs(i) * 0.025, 0.036, i % 2 ? o.fur : dull(o.fur, 0.7), [i * 0.02, 0.01 - Math.abs(i) * 0.004, -0.2], [0, -i * 0.12, 0]);
   const wings = SIDES.map(s => {
@@ -596,7 +599,7 @@ function crawler(o) {
     const p = new Clay(o.shell, 0.018); p.both(s => p.limb([[s * 0.17, 0.42, 0.38, 0.05], [s * 0.38, 0.45, 0.5, 0.055], [s * 0.4, 0.42, 0.68, 0.058]], { c: s2 }).blob([s * 0.38, 0.42, 0.84], [0.12, 0.085, 0.14]).limb([[s * 0.46, 0.42, 0.93, 0.05], [s * 0.49, 0.42, 1.09, 0.036], [s * 0.4, 0.42, 1.24, 0.014]], { k: 0.02 }).limb([[s * 0.3, 0.42, 0.93, 0.042], [s * 0.25, 0.42, 1.08, 0.03], [s * 0.33, 0.42, 1.22, 0.013]], { k: 0.012, c: s2 })); p.rough = b.rough; k.form(p.geo(bulk(0.021), 1.1), KIND.shell);
   }
   const lc = o.legC || s2, legs = []; for (const s of SIDES) for (let i = 0; i < 4; i++) {
-    const a = (i - 1.5) * 0.5, m = new Kit(KIND.shell), c = new Clay(lc, 0.01).limb([[0, 0, 0, 0.036], [s * 0.2, 0.17, 0, 0.042], [s * 0.4, 0.265, 0, 0.026]]).limb([[s * 0.42, 0.27, 0, 0.031], [s * 0.52, 0.17, 0, 0.026], [s * 0.565, -0.02, 0, 0.0175]], { c: tinge(lc, dark, 0.4) }).limb([[s * 0.567, -0.02, 0, 0.021], [s * 0.6, -0.2, 0, 0.0175], [s * 0.625, -0.345, 0, 0.012]], { c: dark }), w = c.geo(bulk(0.0215)); m.form(w, KIND.shell);
+    const a = (i - 1.5) * 0.5, m = new Kit(KIND.shell), c = new Clay(lc, 0.01).limb([[0, 0, 0, 0.036], [s * 0.2, 0.17, 0, 0.042], [s * 0.4, 0.265, 0, 0.026]]).limb([[s * 0.42, 0.27, 0, 0.031], [s * 0.52, 0.17, 0, 0.026], [s * 0.565, -0.02, 0, 0.02]], { c: tinge(lc, dark, 0.4) }).limb([[s * 0.567, -0.02, 0, 0.021], [s * 0.6, -0.2, 0, 0.02], [s * 0.625, -0.345, 0, 0.017]], { c: dark }), w = c.geo(bulk(0.0215)); m.form(w, KIND.shell);
     m.form(hair(w, PLANT(sting ? 60 : 170), 0.005, [dark, '#8a7a70'], (p, n) => p[1] > -0.25 ? [n[0], n[1], n[2], 0.05] : null, i), KIND.fur); legs.push(at(m.mesh(), s * 0.15, 0.36, 0.05 - (i - 1) * 0.14)); legs.at(-1).rotation.y = s * a;
   }
   return { root: group(k.mesh(), ...legs), legs, crawl: true };
@@ -640,6 +643,28 @@ function spectre(o) {
   if (o.heart) { const r = new Clay('#cfc4a6', 0.01); for (let i = 0; i < 4; i++) r.both(s => r.limb([[s * 0.02, 1.06 - i * 0.075, 0.185, 0.012], [s * 0.1, 1.05 - i * 0.075, 0.165, 0.012], [s * 0.15, 1.02 - i * 0.075, 0.09, 0.009]])); r.limb([[0, 1.07, 0.185, 0.016], [0, 0.82, 0.19, 0.012]]); k.form(r.geo(bulk(0.0145)), KIND.bone).lit(ball(0.05, 1), o.heart, [0, 0.94, 0.165]); }
   return { root: group(k.mesh(stagLord ? solidMat : ghostMat)), float: true };
 }
+const leafWings = k => { for (const s of SIDES) for (const [a, L, y] of [[0.5, 0.62, 1.32], [-0.35, 0.44, 1.2]]) k.add(loft([[0, 0, 0, 0.02, 0.006], [s * L * 0.4, 0, -0.04, 0.012, 0.11], [s * L * 0.75, 0, -0.1, 0.012, 0.085], [s * L, 0, -0.18, 0.004, 0.006]], 6, 2), a > 0 ? '#7da84a' : '#5f8a3a', [s * 0.05, y, -0.15], [0, 0, s * a]); };
+const bloom = (k, r, c) => { for (const [n, q, t] of [[7, 1, 0.5], [5, 0.62, 0.95]]) around(n, (x, z, a) => k.add(loft([[0, 0, 0, r * 0.1, 0.012], [0, 0, r * 0.7 * q, r * 0.36 * q, 0.014], [0, 0, r * 1.5 * q, r * 0.05, 0.005]], 6, 2), q < 1 ? tinge(c, '#ffffff', 0.3) : c, [0, 0.8, -0.44], [-t, a, 0].map((v, i) => i === 1 ? a : v)), q); k.lit(ball(r * 0.24, 1), '#ffe9a0', [0, 0.86, -0.44]); };
+// A round shield on the left arm.
+const shielded = (p, c, r) => { const k = new Kit().add(cyl(r, r, 0.045, 22), c, [0, 0, 0], [1.571, 0, 0]).add(ring(r, 0.026, 24), '#7d7f86').add(ball(r * 0.26, 1), '#7d7f86', [0, 0, 0.025]); for (let i = 0; i < 6; i++) k.add(ball(0.015, 0), '#c9ced2', [Math.cos(i * 1.047) * r * 0.75, Math.sin(i * 1.047) * r * 0.75, 0.03]); p.root.add(at(k.mesh(), -0.33, 0.9, 0.31)); return p; };
+const halberd = k => { grip(k, -0.15, 0.25, 0.031); k.add(cyl(0.024, 0.03, 1.9, 9), '#5e432b', [0, -0.46, 0.4], [1.571, 0, 0]).add(cone(0.035, 0.34, 6), '#c9ced2', [0, -0.46, 1.5], [1.571, 0, 0]).add(cyl(0.042, 0.042, 0.24, 9), '#7f909b', [0, -0.46, 1.18], [1.571, 0, 0]).add(cone(0.035, 0.24, 6), '#a9b0b5', [0, -0.61, 1.18], [3.14, 0, 0]).add(loft([[0, -0.43, 1.18, 0.022, 0.06], [0, -0.3, 1.18, 0.014, 0.12], [0, -0.2, 1.18, 0.002, 0.2]], 12, 3), '#a9b0b5'); };
+// War horse: the four-legged body with a long head, a saddle cloth and, for the heavy ones, plates.
+const horse = o => { const b = beast({ coat: 0.022, horse: true, neck: 0.5, leg: 0.74, long: 1.12, hoof: '#1f1814', blunt: true, ear: 0.13, tail: 0.75, tailW: 0.12, tailC: o.mane, eye: '#5a3a20', snout: dull(o.fur, 0.6), chest: tinge(o.fur, '#ffffff', 0.12), ...o }), k = new Kit(), L = 1.12, y = (o.leg || 0.74) + 0.22, f = o.bulk || 1, hz = 0.62 * L + 0.1, hy = y + 0.5;
+  if (o.cloth) { const c = new Clay(o.cloth, 0.02).blob([0, y + 0.03, -0.08], [0.225 * f, 0.285 * f, 0.36]).limb([[0, y + 0.02, -0.42, 0.205 * f], [0, y + 0.02, -0.5, 0.18 * f]]).cut([0, y - 0.33, -0.1], [0.4, 0.2, 0.8], { k: 0.01 }).stain([0, y - 0.12, -0.1], [0.4, 0.028, 0.8], '#e9b949', { soft: 0.006 }); c.rough = (x, q, z) => Math.sin(z * 34 + q * 6) * 0.006; k.form(c.geo(bulk(0.028)), KIND.cloth); }
+  if (o.armor) { const c = new Clay(o.armor, 0.02).limb([[0, hy + 0.05, hz + 0.05, 0.088], [0, hy - 0.08, hz + 0.24, 0.066], [0, hy - 0.12, hz + 0.3, 0.05]]).cut([0, hy - 0.14, hz + 0.1], [0.2, 0.13, 0.26], { k: 0.01, rot: [0.6, 0, 0] }).blob([0, y + 0.03, 0.42], [0.2 * f, 0.2, 0.2]).blob([0, y - 0.02, 0.3], [0.225 * f, 0.15, 0.2]); k.form(c.geo(bulk(0.024)), KIND.metal).add(cone(0.024, 0.2, 7), '#caa85a', [0, hy + 0.17, hz + 0.15], [0.9, 0, 0]); }
+  else k.add(ring(0.075, 0.011, 16), '#4a3222', [0, hy - 0.125, hz + 0.25], [0.6, 0, 0]).add(ring(0.115, 0.011, 16), '#4a3222', [0, hy - 0.0, hz + 0.06], [0.5, 0, 0]);
+  k.add(loft([[0, y + 0.29 * f, 0.1, 0.09, 0.03], [0, y + 0.255 * f, -0.08, 0.13, 0.03], [0, y + 0.31 * f, -0.26, 0.12, 0.035]], 10), '#5a3a26'); b.root.add(k.mesh()); return b; };
+// A walking tree: bark all over, roots for toes, a face in the trunk and a crown of leaves.
+function treant(old) {
+  const bark = old ? '#4f463a' : '#64503a', dark = dull(bark, 0.5), leaf = old ? ['#8a7a34', '#a5682c', '#6b7a34'] : ['#5f8a3a', '#7da84a', '#4a6e30'], k = new Kit(), c = new Clay(bark, 0.07), grain = (x, y, z) => Math.sin(Math.atan2(x, z) * 13 + noise(x * 5, y * 3, z * 5) * 6) * 0.012 + noise(x * 16, y * 5, z * 16) * 0.012;
+  c.limb([[0, 0.72, 0, 0.21], [0, 1.05, 0.01, 0.25], [0, 1.4, 0, 0.27], [0, 1.7, -0.03, 0.2]]).both(s => { c.limb([[s * 0.14, 1.5, 0, 0.15], [s * 0.33, 1.46, 0, 0.11]]).limb([[s * 0.08, 1.75, -0.04, 0.1], [s * 0.2, 1.98, -0.08, 0.06], [s * 0.36, 2.18, -0.05, 0.03]]).limb([[s * 0.02, 1.8, -0.05, 0.08], [s * 0.04, 2.1, -0.1, 0.05], [-s * 0.06, 2.32, -0.02, 0.022]]).limb([[s * 0.02, 1.56, 0.22, 0.035], [s * 0.13, 1.59, 0.2, 0.04], [s * 0.2, 1.55, 0.12, 0.03]], { k: 0.03 }).cut([s * 0.092, 1.49, 0.24], [0.05, 0.034, 0.07], { k: 0.015, c: '#1a120c' }); });
+  c.limb([[0, 1.5, 0.25, 0.035], [0, 1.38, 0.3, 0.05]], { k: 0.03 }).cut([0, 1.24, 0.27], [0.12, 0.028, 0.09], { k: 0.015, c: '#1a120c' }).stain([0, 0.75, 0.1], [0.3, 0.12, 0.3], '#5f7a34', { soft: 0.12, much: 0.7 }).stain([-0.15, 1.65, 0], [0.18, 0.12, 0.3], '#5f7a34', { soft: 0.1, much: 0.7 }); c.rough = grain; const g = c.geo(bulk(0.032), 1.3); k.form(g, KIND.wood);
+  for (const s of SIDES) k.lit(ball(0.02, 1), old ? '#ffb545' : '#d8ff8a', [s * 0.092, 1.488, 0.245]); k.form(hair(g, PLANT(old ? 420 : 640), 0.085, leaf, ([x, y, z], n) => y > 1.74 ? [n[0], n[1] * 0.6 + 0.2, n[2], 0.17] : null), KIND.leaf); for (const [x, y, z, r, i] of [[0, 2.25, -0.05, 0.36, 1], [0.34, 2.12, -0.02, 0.26, 2], [-0.34, 2.12, -0.04, 0.26, 3], [0.02, 2.05, -0.3, 0.27, 4]]) k.add(leafage(r, old ? 70 : 110, 0.15, i), leaf[i % 3], [x, y, z]); k.form(hair(g, PLANT(140), 0.02, ['#6f8a3c', '#8a9a4a'], ([x, y, z], n) => y > 0.8 && y < 1.2 && z > -0.1 ? [n[0] * 0.3, -1, n[2] * 0.3, 0.24] : null, 6), KIND.leaf);
+  const limb = s => { const m = new Kit(), a = new Clay(bark, 0.04).limb([[0, 0.0, 0, 0.1], [s * 0.05, -0.3, 0.02, 0.075], [s * 0.02, -0.62, 0.1, 0.095]]).limb([[s * 0.03, -0.16, 0, 0.05], [s * 0.18, -0.02, -0.06, 0.018]]); for (let i = -1; i <= 1; i++) a.limb([[s * 0.02 + i * 0.045, -0.64, 0.12, 0.042], [s * 0.02 + i * 0.075, -0.78, 0.16, 0.03], [s * 0.02 + i * 0.07, -0.89, 0.1, 0.02]], { k: 0.02 }); a.rough = grain; const q = a.geo(bulk(0.028), 1.2); m.form(q, KIND.wood).form(hair(q, PLANT(60), 0.07, leaf, ([x, y], n) => y > -0.2 ? [n[0], n[1] + 0.3, n[2], 0.13] : null, 3), KIND.leaf); return at(m.mesh(), s * 0.42, 1.46, 0); };
+  const l = limb(-1), arm = limb(1); l.rotation.set(-0.3, 0, -0.12); arm.rotation.x = -0.9;
+  const legs = SIDES.map(s => { const m = new Kit(), a = new Clay(bark, 0.05).limb([[0, 0.1, 0, 0.13], [0, -0.3, 0.02, 0.1], [0, -0.6, 0, 0.12]]); for (const [x, z] of [[-0.12, 0.13], [0.02, 0.2], [0.14, 0.1], [-0.08, -0.14], [0.1, -0.13]]) a.limb([[x * 0.4, -0.58, z * 0.4, 0.06], [x, -0.71, z, 0.035], [x * 1.5, -0.74, z * 1.5, 0.018]], { k: 0.03 }); a.rough = grain; m.form(a.geo(bulk(0.03), 1.2), KIND.wood); return at(m.mesh(), s * 0.14, 0.76, 0); });
+  return { root: group(k.mesh(), l, arm, ...legs), legs, arm };
+}
 const CREEP = {
   rat: () => beast({ fur: '#6e5f54', muzzle: [0.85, 0.72], coat: 0.055, bulk: 1.05, stout: 0.8, leg: 0.22, ear: 0.16, tail: 0.95, tailW: 0.05, tailC: '#c98f86', snout: '#c98f86', eye: '#ff6a4d' }),
   wolf: () => beast({ coat: 0.1, fur: '#6b6a68', chest: '#8f969c', leg: 0.55, long: 1.1, tail: 0.75, tailW: 0.13, mane: '#4d535b' }),
@@ -673,23 +698,70 @@ const CREEP = {
   ithrune: () => snake({ a: '#4b3a78', b: '#6a56a0', fin: '#7fe0c8', crown: '#9cf5e0' }),
   grull: () => person({ ...P.ogre, twin: true, wide: 1.7, skin: '#7b8581', sleeve: '#7b8581', legs: '#6c7b72', cloth: '#5a2a24', plate: IRON, horns: BONE, eyes: '#ffcf5a', cape: '#3a2a22', hold: club }),
   azhgar: tyrant,
+  // --- Elf foes
+  sprite: () => { const p = person({ ...P.elf, skin: '#c9c79a', cloth: '#5d7a35', cape: null, hair: '#8a4a24', trim: '#d9c27a', legs: '#6a5a3a', hold: k => { grip(k, -0.08, 0.1, 0.02); blade(k, 0.1, 0.55, 0.035, 0.01, '#aeb6bb'); } }), k = new Kit(KIND.leaf); leafWings(k); p.root.add(k.mesh()); return p; },
+  hawk: () => flyer({ fur: '#7d5836', wing: '#b08a5a', beak: true, eye: '#ffe45e', bill: '#3a3226' }),
+  lynx: () => { const b = beast({ coat: 0.075, fur: '#a9a79c', chest: '#e8e4d6', leg: 0.56, long: 1.05, muzzle: [0.5, 1.05], ear: 0.24, tail: 0.22, tailW: 0.12, neck: 0.18, bulk: 0.95, eye: '#8ff0d8', mane: '#d8d4c6' }), k = new Kit(), y = 0.96, z = 0.72; for (const q of SIDES) k.add(cone(0.014, 0.13, 5), '#1d1a18', [q * 0.115, y + 0.27, z - 0.12], [-0.2, 0, -q * 0.25]); k.lit(ring(0.035, 0.009, 12, 4), '#9fe0ff', [0, y + 0.115, z + 0.04], [-0.9, 0, 0.9]); b.root.add(k.mesh()); return b; },
+  treant: () => treant(), elder: () => treant(true),
+  dryad: () => spectre({ robe: '#7fb58c', eye: '#e6ff9a' }),
+  moonling: () => person({ ...P.elf, skin: '#d9d4e6', hair: '#e8ecf4', cloth: '#3f4f8a', cape: '#25305e', trim: '#dfe5e8', eyes: '#9fe0ff', hold: k => k.lit(ball(0.095, 2), '#cfe8ff', [0, -0.62, 0.06]).add(ring(0.14, 0.01, 18), '#c9ced2', [0, -0.62, 0.06], [1.2, 0.4, 0]) }),
+  thornling: () => { const c = crawler({ shell: '#54692f', shell2: '#7c7a3a', legC: '#5a4a2c', mark: '#d8577f', eye: '#ffe45e' }), k = new Kit(KIND.leaf); bloom(k, 0.17, '#d8577f'); c.root.add(k.mesh()); return c; },
+  thornbud: () => crawler({ shell: '#6f8a3c', legC: '#5a4a2c', eye: '#ffe45e' }),
+  thornqueen: () => { const c = crawler({ shell: '#3f5a2c', shell2: '#6a6a34', legC: '#4a3a24', mark: '#ffb0c8', eye: '#ffe45e' }), k = new Kit(KIND.leaf); bloom(k, 0.3, '#e0486f'); c.root.add(k.mesh()); return c; },
+  ysmere: () => { const p = person({ ...P.elf, skin: '#e2c9b4', hair: '#e8e4da', cloth: '#2c4a48', cape: '#7fa89a', plate: '#a9b0b5', trim: '#caa85a', eyes: '#9cf5e0', hold: spear('#dfe5e8', 1.8) }), k = new Kit(); around(7, (x, z, a, i) => { if (z > -0.4) k.add(cone(0.017, 0.2 + (i % 2) * 0.09, 5), '#c9ced2', [x * 0.125, 1.86, z * 0.135], [z * 0.3, 0, -x * 0.3]); }); k.add(ring(0.125, 0.013, 24), '#caa85a', [0, 1.775, 0.0], [1.45, 0, 0]); p.root.add(k.mesh()); return p; },
+  // --- Human foes
+  terrier: () => beast({ fur: '#a8794a', chest: '#e6dcc6', coat: 0.06, leg: 0.3, muzzle: [0.75, 0.95], ear: 0.15, tail: 0.32, tailW: 0.07, bulk: 0.95, eye: '#c98a3a' }),
+  hound: () => { const b = beast({ fur: '#4f4238', chest: '#8a6a48', coat: 0.03, leg: 0.6, long: 1.08, muzzle: [1.05, 1.15], ear: 0.17, tail: 0.65, tailW: 0.05, bulk: 1.02, eye: '#d8a040' }), k = new Kit(); k.add(ring(0.165, 0.03, 20), '#8e2f2b', [0, 0.95, 0.52], [0.75, 0, 0]); around(9, (x, z) => k.add(cone(0.017, 0.075, 6), '#8d949a', [x * 0.19, 0.95 - z * 0.13, 0.52 + z * 0.14], [1.571 * z, 0, -1.571 * x])); k.add(ring(0.205, 0.02, 22), '#4a3222', [0, 0.82, 0.12], [0, 0, 0], [0.95, 1.22, 2.4]); b.root.add(k.mesh()); return b; },
+  falcon: () => flyer({ fur: '#5b5f6b', wing: '#8d8f98', beak: true, eye: '#ffcf5a', bill: '#c79a45' }),
+  dove: () => flyer({ fur: '#a7abb5', wing: '#d9dce2', beak: true, eye: '#ff8a5a', bill: '#6a5a58' }),
+  levy: () => shielded(person({ ...P.human, plate: null, cloth: '#7a5a34', sleeve: '#8a7a5c', trim: '#6a5236', helm: '#7f909b', boots: '#4a3626', bracer: '#5a3f28', eyes: null, hold: spear('#c9ced2', 1.4) }), '#8e2f2b', 0.34),
+  halberd: () => person({ ...P.human, wide: 1.3, cloth: '#35507a', sleeve: '#35507a', trim: '#e9b949', plume: '#e9b949', hold: halberd }),
+  bray: () => shielded(person({ ...P.human, wide: 1.25, cloth: '#2f5a3a', helm: '#7f909b', plate: '#7f909b', plume: '#dfe5e8', cape: '#2f5a3a', hold: sword }), '#2f5a3a', 0.36),
+  odo: () => person({ ...P.human, wide: 1.28, cloth: '#7a1f27', helm: '#caa85a', plate: '#caa85a', trim: '#dfe5e8', plume: '#d8453c', cape: '#8e2f2b', hold: halberd }),
+  charger: () => horse({ fur: '#6b4630', mane: '#2a1c14' }), courier: () => horse({ fur: '#b8aa94', mane: '#e8e2d0', leg: 0.8, bulk: 0.86, cloth: '#e9b949' }),
+  destrier: () => horse({ fur: '#4a4440', mane: '#1f1a18', bulk: 1.12, cloth: '#8e2f2b', armor: '#7f909b' }),
+  cart: () => { // a roofed ram on wheels
+    const k = new Kit(); for (const q of SIDES) { k.add(box(0.09, 0.1, 1.5), '#5e432b', [q * 0.32, 0.4, 0]); for (let i = 0; i < 6; i++) k.add(box(0.05, 0.52, 0.225), i % 2 ? '#8a6b4c' : '#74563a', [q * (0.36 - 0.0), 0.68, -0.6 + i * 0.24], [0, 0, q * 0.06]); for (let i = 0; i < 6; i++) k.add(box(0.5, 0.045, 0.25), i % 2 ? '#6b4a2f' : '#7d5a3a', [q * 0.2, 1.05, -0.625 + i * 0.25], [0, 0, -q * 0.62]); k.add(box(0.52, 0.05, 0.07), '#54575f', [q * 0.2, 1.075, 0.5], [0, 0, -q * 0.62]).add(box(0.52, 0.05, 0.07), '#54575f', [q * 0.2, 1.075, -0.5], [0, 0, -q * 0.62]); }
+    k.add(cyl(0.1, 0.1, 1.7, 12), '#5e432b', [0, 0.62, 0.22], [1.571, 0, 0]).add(ring(0.105, 0.022, 14), '#54575f', [0, 0.62, 0.75]).add(lathe([[0.13, 0], [0.15, 0.08], [0.13, 0.2], [0.05, 0.34], [0, 0.36]], 12), '#54575f', [0, 0.62, 0.98], [1.571, 0, 0]).add(box(0.03, 0.42, 0.3), '#b23a34', [0, 1.42, -0.5]).add(cyl(0.018, 0.018, 0.6, 6), '#5e432b', [0, 1.4, -0.34]);
+    const wheels = [[-1, 0.48], [1, 0.48], [-1, -0.48], [1, -0.48]].map(([q, z]) => { const w = new Kit(); w.add(ring(0.245, 0.04, 22), '#6b4a2f', [0, 0, 0], [0, 1.571, 0]).add(ring(0.28, 0.014, 22), '#54575f', [0, 0, 0], [0, 1.571, 0], [1, 1, 2.6]).add(cyl(0.065, 0.065, 0.13, 10), '#4a3222', [0, 0, 0], [0, 0, 1.571]); for (let i = 0; i < 4; i++) w.add(box(0.035, 0.48, 0.045), '#7d5a3a', [0, 0, 0], [i * 0.785, 0, 0]); return at(w.mesh(), q * 0.45, 0.3, z); });
+    return { root: group(k.mesh(), ...wheels), wheels, roll: 1 / 0.33 }; },
+  // --- Ogre foes
+  runt: () => person({ ...P.ogre, skin: '#8f9a5a', sleeve: '#8f9a5a', cloth: '#6a4128', bald: true, hold: k => k.add(lathe([[0.035, -0.12], [0.04, 0.1], [0.075, 0.42], [0.06, 0.52], [0, 0.54]], 9), '#6d4c30', [0, -0.46, 0], [1.571, 0, 0]) }),
+  vulture: () => flyer({ fur: '#352c28', wing: '#5a4a3e', beak: true, eye: '#ffb545', bill: '#cdbf98', bald: '#b57a6a' }),
+  hyena: () => beast({ fur: '#8a7350', chest: '#5a4630', coat: 0.07, leg: 0.52, long: 0.98, muzzle: [0.85, 1.3], ear: 0.19, tail: 0.42, tailW: 0.09, mane: '#3a2c20', hump: 0.75, neck: 0.24, bulk: 1.02, eye: '#ffb545' }),
+  boulder: () => { // rolls down the road, iron-bound and spiked
+    const k = new Kit(); k.add(boulder(0.54, 5, 3), '#77736b').add(ring(0.55, 0.045, 26), '#4b4e55').add(ring(0.55, 0.045, 26), '#4b4e55', [0, 0, 0], [0, 1.571, 0]); for (let i = 0; i < 16; i++) { const y = 1 - 2 * (i + 0.5) / 16, a = i * 2.4, r = Math.sqrt(1 - y * y), v = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v)); k.add(cone(0.062, 0.26, 8), i % 3 ? '#7d848a' : BONE, v.clone().multiplyScalar(0.62).toArray(), [e.x, e.y, e.z]); }
+    const w = at(k.mesh(), 0, 0.62, 0); return { root: group(w), wheels: [w], roll: 1 / 0.62 }; },
+  bogshaman: () => person({ ...P.ogre, skin: '#5f7a5c', sleeve: '#5f7a5c', cloth: '#4a5a2c', cape: '#3a4a2a', beard: '#a8b07a', horns: BONE, eyes: '#c4ff5e', hold: staff('#b8ff6a') }),
+  mire: () => person({ ...P.ogre, skin: '#6a7f74', sleeve: '#6a7f74', cloth: '#5a3a5a', cape: '#2f3f38', beard: '#d8d4b8', horns: '#c8bfa8', eyes: '#c4ff5e', plate: '#54575f', hold: staff('#b8ff6a') }),
+  // --- Devil & Ghost foes
+  lantern: () => { const h = new Kit().add(lathe([[0.36, 0.24], [0.26, 0.4], [0.06, 0.54]], 8), '#352c40').add(lathe([[0.1, -0.5], [0.29, -0.38], [0.32, -0.3]], 8), '#352c40').add(ring(0.08, 0.022, 12), '#caa85a', [0, 0.62, 0]); around(6, (x, z) => h.add(cyl(0.017, 0.017, 0.58, 5), '#352c40', [x * 0.3, -0.02, z * 0.3])); const q = new Kit(); bareSkull(q, { eyes: '#c9a6ff' }, 0); h.join(q, [0, 0.02, 0], 0.92); h.lit(ball(0.085, 1), '#b58cf0', [0, -0.27, 0]).form(hair(new Clay('#4a3a66', 0.02).blob([0, -0.42, 0], [0.24, 0.05, 0.24]).geo(bulk(0.03)), PLANT(150), 0.035, ['#4a3a66', '#352c40'], (p, n) => [n[0] * 0.3, -1, n[2] * 0.3 - 0.5, 0.5]), KIND.cloth); return { root: group(h.mesh()) }; },
+  acolyte: () => person({ ...P.veil, skin: '#b9a6b8', horns: null, cloth: '#4a2f66', hood: '#3a2452', cape: '#2a1a3e', eyes: '#d8b0ff', hold: k => k.add(cyl(0.03, 0.035, 0.22, 9), '#e8dfca', [0, -0.5, 0.06], [0.9, 0, 0]).lit(cone(0.035, 0.13, 8), '#c9a6ff', [0, -0.42, 0.2], [0.9, 0, 0]) }),
+  boneguard: () => shielded(person({ ...P.human, skin: BONE, sleeve: '#3a3440', cloth: '#3a2a4f', trim: '#7d7f86', helm: '#5d5a58', plate: '#5d5a58', bracer: '#5d5a58', legs: '#4a4450', eyes: '#c9a6ff', hold: sword }), '#3a2a4f', 0.3),
+  tormentor: () => person({ ...P.veil, wide: 1.3, skin: '#8f3a4a', sleeve: '#8f3a4a', cloth: '#2a2233', horns: '#1f1826', plate: '#3d3a46', cape: null, hold: axe }),
   vorrakh: () => spectre({ robe: '#3b3a4c', eye: '#9cf5e0', antler: '#e8e2d0', heart: '#9cf5e0' }),
 };
 // Models are cloned from a cached original, so geometry is shared.
 const cache = {};
-export const FAR = 0.6; // a creep seen from the usual height needs far fewer facets than one seen up close
-const prime = (type, near) => {
-  const key = near ? type : type + '~'; if (cache[key]) return cache[key];
-  const keep = fine; if (!near) fine *= FAR; try { const c = CREEP[type](); fuse(c.root, [...(c.legs || []), ...(c.wings || []), ...(c.segs || []), c.arm]); return cache[key] = c; } finally { fine = keep; }
+const parts = new Map(); // half-finished shapes
+const FAR = 0.6; // a unit seen from the usual height needs far fewer facets than one seen up close
+const prime = (key, near, make) => {
+  if (!near) key += '~'; if (cache[key]) return cache[key];
+  const keep = fine; if (!near) fine *= FAR; try { const list = parts.get(key), done = pace || list ? bySteps(list || [], pace || 1e9, make) : make(); if (done) { cache[key] = done; parts.delete(key); } return done; } finally { fine = keep; }
 };
-export const warm = (type, near) => !cache[near ? type : type + '~'] && !!prime(type, near); // builds ahead of time; true when there was something to do
+const creep = (type, near) => prime(type, near, () => { const c = CREEP[type](); fuse(c.root, [...(c.legs || []), ...(c.wings || []), ...(c.segs || []), ...(c.wheels || []), c.arm]); return c; });
+// Build ahead of time, for about ms milliseconds at a go; true once the shape is ready.
+let pace = 0;
+const ahead = (key, ms, make) => { if (cache[key]) return true; if (!parts.has(key)) parts.set(key, []); pace = ms; try { return !!make(); } finally { pace = 0; } };
+export const warm = (type, near, ms = 3) => ahead(near ? type : type + '~', ms, () => creep(type, near));
+export const warmTower = (type, clan, near, ms = 3) => ahead(`${clan}/${type}${near ? '' : '~'}`, ms, () => tower(type, clan, near));
 export function makeCreep(type, near) {
-  const src = prime(type, near), root = src.root.clone(), find = list => list?.map(o => root.children[src.root.children.indexOf(o)]);
-  return { root, near, legs: find(src.legs), wings: find(src.wings), segs: find(src.segs), crawl: src.crawl, float: src.float, arm: src.arm && root.children[src.root.children.indexOf(src.arm)] };
+  const src = creep(type, near), root = src.root.clone(), find = list => list?.map(o => root.children[src.root.children.indexOf(o)]);
+  return { root, near, legs: find(src.legs), wings: find(src.wings), segs: find(src.segs), wheels: find(src.wheels), roll: src.roll, crawl: src.crawl, float: src.float, arm: src.arm && root.children[src.root.children.indexOf(src.arm)] };
 }
-// Swaps a walking creep between its near and far shapes without disturbing its pose.
-export function refine(v, type, near) {
-  const from = [], to = []; prime(type, near).root.traverse(m => m.isMesh && from.push(m)); v.root.traverse(m => m.isMesh && !m.userData.extra && to.push(m)); if (from.length === to.length) to.forEach((m, i) => { m.geometry = from[i].geometry; }); v.near = near;
+// Swaps a unit between its near and far shapes without disturbing its pose. clan is given for towers.
+export function refine(v, type, near, clan) {
+  const from = [], to = []; (clan ? tower(type, clan, near) : creep(type, near)).root.traverse(m => m.isMesh && from.push(m)); v.root.traverse(m => m.isMesh && !m.userData.crest && to.push(m)); if (from.length === to.length) to.forEach((m, i) => { m.geometry = from[i].geometry; }); v.near = near;
 }
 
 /* ---------- scenery ---------- */

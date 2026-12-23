@@ -60,9 +60,10 @@ function start(save) {
 }
 
 /* ---------- interface ---------- */
+$('#next').addEventListener('click', () => $('#next').classList.toggle('open')); $('#next').addEventListener('keydown', e => { if (e.key === 'Enter') $('#next').classList.toggle('open'); });
 let toastT; function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3200); }
 function floatText(x, y, z, text, cls) { if ($('#floats').childElementCount > 40) return; const [l, t] = view.project(x, y, z), s = document.createElement('span'); s.textContent = text; s.className = cls; s.style.left = l + 'px'; s.style.top = t + 'px'; s.onanimationend = () => s.remove(); $('#floats').append(s); }
-function traits(b) { return [b.boss && 'Boss', b.air && 'Flying', b.armor >= 0.25 && 'Armoured', b.ward >= 0.25 && 'Warded', b.tag].filter(Boolean).join(', '); }
+function traits(b) { return [b.from && CLANS[b.from].name, b.boss && 'Boss', b.air && 'Flying', b.armor >= 0.25 && 'Armoured', b.ward >= 0.25 && 'Warded', b.tag].filter(Boolean).join(', '); }
 function setPlacing(id) {
   placing = placing === id ? null : id; if (placing) { openShop(false); picked = null; slotOpen = null; view.select(null); }
   view.setGhost(placing); if (placing && hover) ghostAt(...hover); rev = -1;
@@ -118,7 +119,8 @@ function panel(t) {
   <button class="sell" data-act="sell" data-key="sell">Sell for ${price(game.sellValue(t))}</button>`;
 }
 let under = 0;
-function tick() { // cheap per-frame text updates
+let ticked = 0;
+function tick() { ticked = 0; // text updates, about ten times a second
   const set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
   set($('#coins'), String(game.coins)); set($('#lives'), String(game.lives));
   $('#gate').classList.toggle('low', game.lives <= 5);
@@ -148,7 +150,7 @@ const ACT = {
   buyItem: id => { if (game.buyItem(id)) talk = say('buy'); else { talk = say('poor'); toast('Not enough coins', true); } rev = -1; },
   sellItem: i => { if (game.sellItem(+i)) { talk = say('sell'); arm(null); } },
   level: i => { if (!game.levelUp(picked, +i)) toast('Not enough coins', true); },
-  quality: id => { gfx = id; chosen = true; store.set(GFX, id); view.setQuality(id); gfxButtons(); },
+  quality: id => { gfx = id; chosen = true; store.set(GFX, id); view.sharp = 1; stuck = false; was = 0; view.setQuality(id); gfxButtons(); },
   power: () => { game.usePower(); }, endless: () => { game.goEndless(); store.set(SAVE, game.serialize()); rest = REST; $('#dialog').hidden = true; toast('Endless mode: hold on as long as you can'); },
   mode: i => game.setMode(picked, +i), sell: () => { const t = picked; pick(null); game.sell(t); },
   go: () => { if (game.startWave()) { paused = false; rest = null; buttons(); } }, pause: () => { paused = !paused; buttons(); },
@@ -249,18 +251,25 @@ function events() {
   game.events.length = 0;
 }
 const STEP = 1 / 60;
-function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP) { game.update(STEP); acc -= STEP; } } events();
+function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP - 1e-6) { game.update(STEP); acc -= STEP; } } events();
   if (rest !== null && !paused && game.phase === 'build' && $('#dialog').hidden && (rest -= dt) <= 0) { rest = null; game.startWave(); events(); }
-  if (game.rev !== rev && !drag.active) render(); tick(); }
+  if (game.rev !== rev && !drag.active) { render(); tick(); } else if ((ticked += dt) > 0.09) tick(); }
 let then = performance.now();
-// Steps the graphics down if the first seconds are slow and the player has not chosen a level.
-let slow = 0, seen = 0;
+// Keeps the game smooth. First it lowers the resolution a little, and checks that this helped; then, unless the player picked a level, it steps the level down.
+let slow = 0, seen = 0, sum = 0, was = 0, stuck = false;
 function watch(ms) {
-  if (chosen || gfx === 'low' || document.hidden || ms > 400) return;
-  seen++; if (ms > 34) slow++; if (seen < 150) return;
-  if (slow > 75) { gfx = gfx === 'high' ? 'medium' : 'low'; view.setQuality(gfx); gfxButtons(); } slow = seen = 0;
+  if (stuck || document.hidden || ms > 400) return;
+  seen++; sum += ms; if (ms > 21) slow++; if (seen < 90) return;
+  const mean = sum / seen, late = slow > 40; slow = seen = sum = 0;
+  if (was) { if (mean > was * 0.94) { view.sharpness(was0); if (chosen || gfx === 'low') stuck = true; else lower(); was = 0; return; } was = 0; } // no gain: the picture was not the problem (or the phone is saving power)
+  if (!late) return;
+  if (view.sharp > 0.75) { was = mean; was0 = view.sharp; view.sharpness(view.sharp * 0.87); } else if (!chosen && gfx !== 'low') lower(); else stuck = true;
 }
-function frame(now) { watch(now - then); const dt = Math.min(0.1, (now - then) / 1000); then = now; advance(dt); view.draw(game, paused && game ? 0 : dt, !paused); if (view.thunder && !paused) play({ t: 'thunder' }); setRain(game && !paused ? air.uRain.value : 0); requestAnimationFrame(frame); }
+let was0 = 1;
+function lower() { gfx = gfx === 'high' ? 'medium' : 'low'; view.sharp = 1; view.setQuality(gfx); gfxButtons(); }
+// Screens tick at an even pace even when the clock says 16 then 17 ms; following the jitter would make walkers stutter.
+const even = ms => { const n = Math.round(ms / (1000 / 60)); return n && Math.abs(ms - n * 1000 / 60) < 3.5 ? n * 1000 / 60 : ms; };
+function frame(now) { watch(now - then); const dt = Math.min(0.1, even(now - then) / 1000); then = now; advance(dt); view.draw(game, paused && game ? 0 : dt, !paused); if (view.thunder && !paused) play({ t: 'thunder' }); setRain(game && !paused ? air.uRain.value : 0); requestAnimationFrame(frame); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && game && (game.phase === 'wave' || rest !== null)) { paused = true; buttons(); } });
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);

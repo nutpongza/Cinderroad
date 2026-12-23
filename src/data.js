@@ -200,6 +200,39 @@ export const CREEPS = {
   azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 90, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
+// Each clan is attacked by the other three. A foe fills the role of one of the creeps above ('as': same health, speed and
+// resistances, so every line-up is equally hard) but belongs to a clan and looks the part. 'look' picks its trail and how it dies.
+const HOME = { boar: 'ogre', raider: 'ogre', ram: 'ogre', greymaw: 'ogre', gorrund: 'ogre', outcast: 'elf', stag: 'elf', serpent: 'elf', oathless: 'human', aldous: 'human', spider: 'veil', spiderling: 'veil', skitter: 'veil', bat: 'veil', ghost: 'veil', imp: 'veil', runner: 'veil' };
+for (const id in HOME) CREEPS[id].from = HOME[id];
+const foe = (id, as, from, name, look, more) => { CREEPS[id] = { ...CREEPS[as], name, as, from, look, ...more }; };
+// Elf
+foe('sprite', 'rat', 'elf', 'Thorn Sprites', 'sprite'); foe('hawk', 'raven', 'elf', 'Silverbough Hawks', 'hawk'); foe('lynx', 'wolf', 'elf', 'Moon Lynxes', 'wolf');
+foe('treant', 'raider', 'elf', 'Bark Wardens', 'treant'); foe('dryad', 'ghost', 'elf', 'Grove Spirits', 'ghost'); foe('moonling', 'imp', 'elf', 'Moonfire Adepts', 'moonling');
+foe('thornbud', 'spiderling', 'elf', 'Thornbuds', 'spiderling'); foe('thornling', 'spider', 'elf', 'Thorn Crawlers', 'spider', { brood: 'thornbud' });
+foe('thornqueen', 'skitter', 'elf', 'The Briar Mother', 'skitter', { brood: 'thornbud' }); foe('elder', 'greymaw', 'elf', 'Old Hollowroot', 'treant');
+foe('ysmere', 'aldous', 'elf', 'Ysmere of the Silver Thorn', 'outcast');
+// Human
+foe('terrier', 'rat', 'human', 'Camp Terriers', 'rat'); foe('levy', 'boar', 'human', 'Shield Levies', 'levy'); foe('falcon', 'raven', 'human', 'Hunting Falcons', 'hawk');
+foe('dove', 'bat', 'human', 'War Pigeons', 'hawk'); foe('hound', 'wolf', 'human', 'War Hounds', 'wolf'); foe('halberd', 'raider', 'human', 'Hold Halberdiers', 'oathless'); foe('charger', 'stag', 'human', 'Riderless Chargers', 'charger');
+foe('courier', 'runner', 'human', 'Courier Steeds', 'courier'); foe('destrier', 'ram', 'human', 'Barded Destriers', 'ram'); foe('cart', 'scorpion', 'human', 'Siege Carts', 'cart');
+foe('bray', 'greymaw', 'human', 'Ser Bray of the Ford', 'oathless'); foe('odo', 'gorrund', 'human', 'Marshal Odo Hartwell', 'aldous');
+// Ogre
+foe('runt', 'rat', 'ogre', 'Mudtooth Runts', 'runt'); foe('vulture', 'raven', 'ogre', 'Bone Vultures', 'raven'); foe('hyena', 'wolf', 'ogre', 'Camp Hyenas', 'wolf');
+foe('boulder', 'scorpion', 'ogre', 'Spiked Boulders', 'boulder'); foe('bogshaman', 'serpent', 'ogre', 'Bog Shamans', 'bogshaman'); foe('mire', 'wyrm', 'ogre', 'Old Mother Mire', 'bogshaman');
+// Devil & Ghost
+foe('lantern', 'raven', 'veil', 'Grave Lanterns', 'lantern'); foe('acolyte', 'outcast', 'veil', 'Hollow Acolytes', 'acolyte'); foe('boneguard', 'oathless', 'veil', 'Bone Guards', 'boneguard');
+foe('tormentor', 'raider', 'veil', 'Chain Tormentors', 'boneguard');
+
+// Who comes instead of whom, by the clan that is defending. Used from this wave on; the first waves are the wild animals of the road.
+export const RIVALS_FROM = 3;
+export const RIVALS = {
+  elf: { rat: 'runt', raven: 'lantern', wolf: 'hound', stag: 'charger', outcast: 'acolyte', scorpion: 'boulder', serpent: 'bogshaman', wyrm: 'mire' },
+  human: { rat: 'sprite', raven: 'hawk', wolf: 'lynx', greymaw: 'elder', spider: 'thornling', raider: 'treant', oathless: 'boneguard', scorpion: 'boulder', aldous: 'ysmere' },
+  ogre: { rat: 'terrier', boar: 'levy', raven: 'falcon', wolf: 'hound', greymaw: 'bray', raider: 'tormentor', scorpion: 'cart', ram: 'destrier', gorrund: 'odo' },
+  veil: { rat: 'runt', boar: 'levy', raven: 'vulture', wolf: 'hyena', spider: 'thornling', raider: 'halberd', ghost: 'dryad', bat: 'dove', imp: 'moonling', runner: 'courier', scorpion: 'cart', skitter: 'thornqueen', serpent: 'bogshaman' },
+};
+export const rivalOf = (clan, type) => RIVALS[clan]?.[type] || type;
+
 // The final boss calls this many groups of helpers, this often (seconds). They enter at the start of the road
 // (gap seconds apart, with pause seconds between groups) and move this much faster than usual.
 export const SUMMON = { groups: 2, size: 5, miniSize: 3, gap: 0.45, pause: 2, every: 20, haste: 1.45 };
@@ -249,12 +282,18 @@ export const waveCoin = n => 7 + 0.9 * n;
 export const waveBonus = n => 20 + 5 * n;
 
 // Endless mode: waves past 30 reuse waves 11-30 with growing numbers and health.
-export function waveList(n, map) {
+export function waveList(n, map, clan) {
   const past = Math.max(0, n - WAVES.length), base = past ? WAVES[10 + (past - 1) % 20] : WAVES[n - 1];
-  return base.map(([t, c, gap]) => t === 'final' ? [MAPS[map].boss, 1, gap] : [t, CREEPS[t].boss ? c : Math.round(c * (1 + past * 0.03)), gap]);
+  return base.map(([t, c, gap]) => t === 'final' ? [MAPS[map].boss, 1, gap] : [n < RIVALS_FROM ? t : rivalOf(clan, t), CREEPS[t].boss ? c : Math.round(c * (1 + past * 0.03)), gap]);
 }
 // Mini boss rounds: the wave they follow, and who comes.
 export const MINIS = [[10, 'gorrund'], [20, 'aldous']];
+
+// Every kind of creep the next round can bring, with the helpers it calls and the brood it leaves.
+export function comingUp(game) {
+  const out = new Set(); if (game.round.n > WAVES.length && !game.endless) return out;
+  for (const [t] of game.roundList()) { out.add(t); const b = CREEPS[t]; if (b.minion) out.add(rivalOf(game.clan, b.minion)); if (b.split) out.add(b.brood || 'spiderling'); } return out;
+}
 
 // Tropical day: the look changes every few waves, in this order, and nudges the fight a little.
 // range, spd, magic, burn, bolt (lightning and beams), coin are bonuses; pace is creep speed.
