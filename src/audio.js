@@ -140,3 +140,28 @@ export function ambience(weather, rain) { // called every frame; weather is null
     const b = beds[name] ??= loop(name); if (Math.abs(b.want - v) > 0.004 || (!v && b.want)) { b.want = v; b.g.gain.setTargetAtTime(v, ctx.currentTime, 0.7); }
   }
 }
+
+// Music: three orchestra pieces (assets/music, composed by tools/music.py). Each is unpacked only when needed and thrown away afterwards, which keeps phones light.
+let song = null, coming = null, volume = 0.45; const PAD = 0.25, broken = new Set(); // seconds of the loop repeated at both ends of the file
+export const setMusic = v => { volume = v; };
+async function unpack(name) {
+  const el = document.getElementById(`music-${name}`), text = el.textContent.trim(), a = new Uint8Array(text.length * 3 / 4 | 0); let n = 0;
+  for (let i = 0; i < text.length; i += 160000) { const raw = atob(text.slice(i, i + 160000)); for (let k = 0; k < raw.length; k++) a[n++] = raw.charCodeAt(k); await new Promise(r => setTimeout(r)); } // in small bites, so no frame is late
+  const file = a.buffer.slice(0, n); try { return await new OfflineAudioContext(2, 1, 32000).decodeAudioData(file.slice(0)); } catch { return ctx.decodeAudioData(file); } // at its own 32 kHz it takes a third less memory
+}
+function hush(s, time) { s.g.gain.cancelScheduledValues(ctx.currentTime); s.g.gain.setTargetAtTime(0, ctx.currentTime, time / 3); s.src.stop(ctx.currentTime + time * 1.5); s.src.onended = () => s.g.disconnect(); }
+export function music(name, level = 1, rate = 1) { // called every frame; name is null for silence
+  if (!ctx || ctx.state !== 'running') return;
+  if (!volume) name = null;
+  if (!name) { if (song) { hush(song, 1.2); song = null; } return; }
+  if (song?.name !== name && !coming && !muted && !broken.has(name) && document.readyState !== 'loading') {
+    coming = name; unpack(name).then(b => {
+      if (coming !== name) return; if (song) hush(song, name === 'boss' ? 0.8 : 2.5);
+      const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = b; src.loop = true; src.loopStart = PAD; src.loopEnd = PAD + +document.getElementById(`music-${name}`).dataset.seconds; g.gain.value = 0; src.connect(g).connect(ctx.destination); src.start(0, PAD); song = { name, src, g, want: 0, rate: 1 };
+    }).catch(() => { broken.add(name); }).finally(() => { coming = null; });
+  }
+  if (!song) return;
+  const v = muted ? 0 : volume * level; if (v !== song.want) { song.g.gain.setTargetAtTime(v, ctx.currentTime, song.want ? 0.25 : 0.5); song.want = v; }
+  if (rate !== song.rate && song.name === name) { song.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.4); song.rate = rate; }
+}
+export const silence = hidden => { if (ctx) hidden ? ctx.suspend() : ctx.resume(); }; // while the page is out of sight

@@ -15,6 +15,7 @@ A 3D tower defence game with an original fantasy setting: six clans, six towers 
 - `src/main.js`, `src/style.css`, `src/page.html`: interface
 - `src/audio.js`: which sounds each tower, creep, power and weather makes, and how they are mixed
 - `assets/sounds`: the recordings, all CC0 (sources in `assets/sounds/CREDITS.md`). `tools/sounds.mjs` cuts them; the build puts them inside `index.html`
+- `assets/music`: the orchestra music, composed and played by `tools/music.py` (needs Python with numpy, ffmpeg and the free VSCO 2 samples; see `assets/music/CREDITS.md`). `score()` in `src/main.js` picks the piece
 
 Characters follow one anime style: `eye`, `lock` (hair and spikes), `head`, `ogreHead` and `beast` in `src/models.js` draw the faces, and `ink` adds the dark outline as part of each shape, so it costs no extra draw calls.
 

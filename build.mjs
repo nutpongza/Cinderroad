@@ -6,6 +6,7 @@ const font = p => `data:font/woff2;base64,${read(`node_modules/@fontsource/${p}-
 const css = read('src/style.css', 'utf8').replace('@grenze', font('grenze-gotisch/files/grenze-gotisch-latin-600')).replace('@sans500', font('alegreya-sans/files/alegreya-sans-latin-500')).replace('@sans700', font('alegreya-sans/files/alegreya-sans-latin-700'));
 const long = f => /^(rain|wind|night|birds|applause)\./.test(f), files = readdirSync('assets/sounds').filter(f => f.endsWith('.mp3')).sort((a, b) => long(a) - long(b)); // weather beds load last
 const sounds = Object.fromEntries(files.map(f => [f.slice(0, -4), read(`assets/sounds/${f}`).toString('base64')]));
-const html = read('src/page.html', 'utf8').replace('/*CSS*/', () => css).replace('/*SOUNDS*/', () => JSON.stringify(sounds)).replace('/*JS*/', () => js);
+const seconds = JSON.parse(read('assets/music/music.json', 'utf8')), music = Object.entries(seconds).map(([n, t]) => `<script type="text/plain" id="music-${n}" data-seconds="${t}">${read(`assets/music/${n}.mp3`).toString('base64')}</script>`).join('\n'); // after the game's own script, so the title shows before the music has arrived
+const html = read('src/page.html', 'utf8').replace('/*CSS*/', () => css).replace('/*SOUNDS*/', () => JSON.stringify(sounds)).replace('/*JS*/', () => js).replace('<!--MUSIC-->', () => music);
 writeFileSync('index.html', html);
 console.log(`index.html ${(html.length / 1024).toFixed(0)} KB`);
