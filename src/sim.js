@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, CREEPS, WAVES, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -111,7 +111,7 @@ export class Game {
     for (const c of [...this.creeps]) {
       if (c.dead || (p.stun && c.b.air)) continue;
       const k = this.grip(c);
-      if (p.stun) c.stunT = Math.max(c.stunT, p.stun * k);
+      if (p.stun) c.stunT = Math.max(c.stunT, p.stun * this.hold(c));
       if (p.fear) c.fearT = p.fear * k;
       if (p.curse && (c.curseT <= 0 || p.curse >= c.curse)) { c.curse = p.curse; c.curseT = p.time; }
       if (p.hurt) this.wound(c, waveHp(this.wave) * endlessHp(this.wave) * this.map.hp * p.hurt * (c.b.boss ? 3 : 1), this.hero);
@@ -125,7 +125,8 @@ export class Game {
   get round() { const mini = this.phase === 'build' ? this.miniDue() : this.mini; return { mini, n: this.wave + (this.phase === 'build' && !mini ? 1 : 0) }; }
   get weather() { return weatherAt(this.round.n); }
   roundList() { const r = this.round; return r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id); }
-  grip(c) { return c.b.boss && !c.b.minion ? 0.5 : 1; } // ordinary bosses shrug off half of slows and stuns; bosses that call helpers do not
+  grip(c) { return c.b.boss && !c.b.minion ? 0.5 : 1; }
+  hold(c) { return this.grip(c) * (1 - (c.b.resist || 0)); } // how much of a slow, root or stun works. Ordinary bosses shrug off half of slows and stuns; bosses that call helpers do not
   gearUnlocked(id) { return this.wave - (this.phase === 'wave' && !this.mini) >= GEAR[id].wave; } // counts finished waves
   // Why an item cannot go on a tower, in words, or null when it can. Without a slot it needs an empty one; with a slot it swaps.
   whyNot(id, t, slot = t.gear.indexOf(null)) {
@@ -152,6 +153,11 @@ export class Game {
     const all = Object.keys(GEAR).filter(id => mine.has(GEAR[id].family)), fresh = all.filter(id => !have.has(id)), list = fresh.length ? fresh : all;
     if (!list.length) return;
     const id = list[Math.floor(this.rng() * list.length)]; this.bag.push(id); this.rev++; this.emit('loot', { id, creep: c, x: c.x, z: c.z });
+  }
+  slotWait(t) { return t.gear.length > SLOTS ? null : t.level < LEVELS.length ? 'Needs level 3' : this.wave - (this.phase === 'wave' && !this.mini) < EXTRA_SLOT.wave ? `After wave ${EXTRA_SLOT.wave}` : ''; } // null: already open, '': can be bought
+  openSlot(t) {
+    if (this.slotWait(t) !== '' || !this.pay(EXTRA_SLOT.cost)) return false;
+    t.gear.push(null); t.spent += EXTRA_SLOT.cost; this.recalc(); this.emit('enhance', { tower: t }); return true;
   }
   setMode(t, m) { t.mode = m; this.rev++; }
 
@@ -208,7 +214,7 @@ export class Game {
     return true;
   }
   spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1) {
-    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp;
+    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * (b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
     const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
     this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
   }
@@ -321,10 +327,10 @@ export class Game {
     const b = t.form, s = t.stats, crit = this.rng() < s.crit;
     const block = (b.type === 'magic' ? c.b.ward : c.b.armor) * (1 - s.pen);
     const dmg = s.dmg * mult * (crit ? 2 : 1) * (1 - block) * (c.b.air ? 1 + (b.airDmg || 0) : 1) * (c.b.boss ? 1 + (b.bossDmg || 0) : 1);
-    const k = this.grip(c);
-    if (s.slow) { if (c.slowT <= 0 || s.slow * k >= c.slow) { c.slow = s.slow * k; c.slowT = 1.6; } }
+    const k = this.grip(c), h = this.hold(c);
+    if (s.slow) { if (c.slowT <= 0 || s.slow * h >= c.slow) { c.slow = s.slow * h; c.slowT = 1.6; } }
     if (s.burn) { const dps = s.dmg * mult * s.burn / 3; if (c.burnT <= 0 || dps >= c.burn) { c.burn = dps; c.burnT = 3; c.burnBy = t; } }
-    if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * k; c.stunCd = 3; }
+    if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * h; c.stunCd = 3; }
     if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c, tower: t }); }
     if (crit) this.emit('crit', { x: c.x, z: c.z, air: c.b.air, dmg });
     this.emit('hit', { creep: c, tower: t });

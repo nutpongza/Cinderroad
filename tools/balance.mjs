@@ -1,5 +1,5 @@
 // Plays whole games with a simple bot and reports how far each clan gets.
-// Usage: node tools/balance.mjs [games] [map,map] [steady|casual] [creep health factor] [boss health factor]
+// Usage: node tools/balance.mjs [games] [map,map] [steady|casual] [creep health factor] [boss health factor] [late crowd health]
 import { Game, getMap } from '../src/sim.js';
 import { MAPS, CREEPS, CLANS, TOWERS, GEAR, COLS, ROWS, cellX, cellZ, MAX_RANK, MAX_TOWERS } from '../src/data.js';
 const N = +process.argv[2] || 12;
@@ -8,6 +8,7 @@ const cover = (c, r, R) => samples.reduce((n, p) => n + (Math.hypot(p[0] - cellX
 let samples, cells;
 function useMap(id) {
   if (process.argv[5]) MAPS[id].hp *= +process.argv[5];
+  if (process.argv[7]) MAPS[id].crowd = +process.argv[7];
   if (process.argv[6]) for (const b of ['gorrund', 'aldous', MAPS[id].boss]) CREEPS[b].hp *= +process.argv[6];
   const m = getMap(id); samples = []; cells = [];
   for (const { pts } of m.paths) for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k < L; k += 0.5) samples.push([a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L]); }
@@ -17,6 +18,7 @@ function useMap(id) {
 
 function spend(g, rng, style) {
   if (style !== 'casual') for (let i = g.bag.length; i--;) { const t = g.towers.filter(t => !g.whyNot(g.bag[i], t)).sort((a, b) => b.spent - a.spent)[0]; if (t) g.equipFromBag(i, t); } // puts on what bosses dropped
+  if (style !== 'casual') for (const t of [...g.towers].sort((a, b) => b.spent - a.spent)) if (g.coins > 1000 && !t.gear.includes(null)) g.openSlot(t);
   for (let guard = 0; guard < 200; guard++) {
     const maxT = style === 'casual' ? MAX_TOWERS : Math.min(MAX_TOWERS, 4 + g.wave), roll = rng();
     if (g.towers.length < maxT && (roll < 0.5 || g.towers.length < 3)) {
@@ -40,16 +42,17 @@ function spend(g, rng, style) {
 }
 for (const map of process.argv[3]?.split(',') || Object.keys(MAPS)) for (const style of process.argv[4] ? [process.argv[4]] : ['casual', 'steady']) for (const clan in CLANS) {
   if (clan === 'elf' && (process.argv[4] || style === 'casual')) useMap(map);
-  const ends = [], lives = []; let wins = 0; const at = {};
+  const ends = [], lives = [], leak = {}; let wins = 0; const at = {};
   for (let i = 1; i <= N; i++) {
     const rng = seeded(i * 7919), g = new Game(clan, { rng, map });
     while (g.phase !== 'won' && g.phase !== 'lost') {
-      spend(g, rng, style); g.startWave();
+      spend(g, rng, style); g.startWave(); const had = g.lives;
       while (g.phase === 'wave') { g.update(1 / 20); g.events.length = 0; if (style === 'steady' && g.creeps.length > 5 || g.creeps.some(c => c.b.boss)) g.usePower(); }
+      const part = g.mini ? 'minis' : g.wave > 29 ? 'final' : g.wave > 10 ? '11-29' : '1-10'; leak[part] = (leak[part] || 0) + had - g.lives;
       if ([5, 10, 15, 20, 25].includes(g.wave)) (at[g.wave] ??= []).push(g.lives);
     }
     ends.push(g.wave); if (g.phase === 'won') { wins++; lives.push(g.lives); }
   }
   ends.sort((a, b) => a - b);
-  console.log(style.padEnd(7), clan.padEnd(6), `wins ${wins}/${N}`, 'median wave', ends[N >> 1], 'range', ends[0] + '-' + ends[N - 1], 'lives left', lives.join(',') || '-', '| avg lives at', Object.entries(at).map(([w, l]) => `${w}:${(l.reduce((a, b) => a + b) / l.length).toFixed(0)}(${l.length})`).join(' '));
+  console.log(style.padEnd(7), clan.padEnd(6), `wins ${wins}/${N}`, 'median wave', ends[N >> 1], 'range', ends[0] + '-' + ends[N - 1], 'lives left', lives.join(',') || '-', '| lives lost per game', Object.entries(leak).map(([k, v]) => `${k}:${(v / N).toFixed(1)}`).join(' '), '| avg lives at', Object.entries(at).map(([w, l]) => `${w}:${(l.reduce((a, b) => a + b) / l.length).toFixed(0)}(${l.length})`).join(' '));
 }

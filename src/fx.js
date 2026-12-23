@@ -3,8 +3,8 @@
 import * as THREE from 'three';
 import { air } from './surface.js';
 
-export const PUFF = { smoke: 0, flame: 1, glow: 2, star: 3, soul: 4, drop: 5 };
-export const MARK = { ring: 0, scorch: 1, crack: 2, sigil: 3, splat: 4, ripple: 5, slash: 6, roots: 7, glow: 8, wave: 9 };
+export const PUFF = { smoke: 0, flame: 1, glow: 2, star: 3, soul: 4, drop: 5, shade: 6, leaf: 7 };
+export const MARK = { ring: 0, scorch: 1, crack: 2, sigil: 3, splat: 4, ripple: 5, slash: 6, roots: 7, glow: 8, wave: 9, moon: 10, sun: 11, splash: 12 };
 const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), L = new THREE.Vector3();
 const rgb = {}; const col = c => rgb[c] ??= new THREE.Color(c).toArray();
 const R = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
@@ -24,6 +24,9 @@ const PUFFS = `vec4 shade(){ vec2 p = vUv; float d = length(p), age = vM.y, s = 
   else if (k == 2) { a = max(0., 1. - d); a *= a; }
   else if (k == 3) { vec2 q = abs(p); float ray = max(0., 1. - q.x) * sm(.09, 0., q.y * (1. + q.x * 3.)) + max(0., 1. - q.y) * sm(.09, 0., q.x * (1. + q.y * 3.)); a = min(1., ray * .8 + pow(max(0., 1. - d * 2.4), 2.) * 1.4); c.rgb += .5 * a; }
   else if (k == 4) { float w = sin(p.y * 5. + t * 7. + s * 20.) * .16 * (1. - p.y); vec2 q = vec2(p.x + w, p.y - .35); float head = sm(.5, .1, length(q)), tail = sm(.42 * (p.y + 1.) * .6, 0., abs(q.x)) * sm(-1., .1, p.y) * step(p.y, .4); a = max(head, tail * .75); float eye = sm(.1, .05, length(vec2(abs(q.x) - .15, q.y))); c.rgb = mix(c.rgb, vec3(.02), eye * .85); }
+  else if (k == 6) { vec2 q = p * vec2(1.15, .95); q.x += sin(p.y * 4. + t * 3.) * .07 * (1. - p.y); float n = texture2D(map, vec2(p.x * .35 + s, p.y * .25 - t * .22)).r, head = sm(.62, .3, length((q - vec2(0., .3)) * vec2(1.15, 1.))), veil = sm(.62, .1, abs(q.x) + (n - .5) * .5) * sm(-1., -.05, p.y) * sm(.5, .2, p.y); a = max(head, veil * .8) * (.6 + n * .7);
+    float gape = .1 + .2 * sm(0., .35, age), eye = sm(.15, .1, length(vec2(abs(q.x) - .2 - q.y * .06, (q.y - .38) * 1.25))), jaw = sm(.03, -.02, length((q - vec2(0., .06 - gape * .4)) * vec2(1.5, .7)) - gape * .75); c.rgb = mix(c.rgb * (.55 + n), vec3(.015, 0., .03), max(eye, jaw)); c.rgb += vec3(1.3, .5, 1.8) * sm(.05, .0, length(vec2(abs(q.x) - .2, q.y - .37))); a = max(a, max(eye, jaw) * head); }
+  else if (k == 7) { float w = .34 * sin(clamp(p.y * .5 + .5, 0., 1.) * 3.1416); a = sm(w, w - .1, abs(p.x)); c.rgb *= .7 + .5 * sm(.0, .08, abs(p.x)); }
   else { a = sm(.8, .3, length(p * vec2(2.2, 1.))); c.rgb += .35 * sm(.4, 0., length(p - vec2(-.1, .3))); }
   c.a *= a * sm(-.12, .3, vH); return c; }`;
 const MARKS = `vec4 shade(){ vec2 p = vUv; float r = length(p), age = vM.y, s = vM.z, an = atan(p.y, p.x) / 6.28318; int k = int(vM.x + .5); vec4 c = vC; float n = texture2D(map, p * .45 + s * 5.).r, m = texture2D(map, vec2(an * 2., r * .3 + s)).g, a = 0.;
@@ -37,6 +40,9 @@ const MARKS = `vec4 shade(){ vec2 p = vUv; float r = length(p), age = vM.y, s = 
   else if (k == 6) { float g = fract(an + .5), sweep = sm(0., .4, age), lead = g / max(sweep, .02); float th = .34 * sin(clamp(lead, 0., 1.) * 3.1416); a = step(lead, 1.) * sm(.985, .95, r) * sm(1. - th - .08, .97, r) * (.2 + .8 * lead) * sm(age * .9, age * .9 + .35, m + .25); float edge = sm(1. - th, .97, r); a *= .06 + .94 * edge * edge * edge * (.7 + .6 * m); c.rgb = mix(c.rgb, c.rgb * 1.2 + .35, sm(.9, .96, r)); }
   else if (k == 7) { float ang = an * 9. + sin(r * 9. + s * 20.) * .35, f = abs(fract(ang) - .5) * r; float grow = sm(0., .2, age); a = sm(.07 * (1.06 - r), .02 * (1.06 - r), f) * step(r, grow) * sm(1., .8, r); a = max(a, sm(.2, .05, r) * .8); }
   else if (k == 8) { a = max(0., 1. - r); a *= a; }
+  else if (k == 10) { float cres = sm(.62, .59, r) * sm(.5, .54, length(p - vec2(.2, .1))), halo = sm(.03, .008, abs(r - .8)) + sm(.02, .005, abs(r - .9)), ph = fract(an * 12.), beads = sm(.05, .03, abs(length(vec2((ph - .5) * .42, r - .85)))) ; a = min(1., cres + halo + beads) + .14 * sm(1., .1, r); a *= sm(0., .15, age) * sm(1., .6, age); }
+  else if (k == 11) { float q = abs(fract(an * 12. + t * .06) - .5), q2 = abs(fract(an * 24. + .25 - t * .04) - .5); float ray = sm(.3 * (1.05 - r), .1 * (1.05 - r), q) * sm(.24, .3, r) * sm(1., .75, r); a = min(1., ray + sm(.12 * (1. - r), 0., q2) * sm(.4, .5, r) * sm(.8, .6, r) * .5 + sm(.03, .01, abs(r - .24)) + sm(.02, .006, abs(r - .95)) * .8) + .2 * sm(.9, 0., r); a *= sm(0., .1, age) * sm(1., .6, age); }
+  else if (k == 12) { float arm = texture2D(map, vec2(an * 4. + s, .7)).g, b = .3 + pow(max(arm, 0.), 2.) * .95; a = max(sm(b, b - .08, r), sm(.1, .05, abs(length(p - vec2(sin(s * 40.), cos(s * 40.)) * .72)))) * .9; c.rgb *= .6 + .7 * n; }
   else { float w = abs(fract(r * 3. - age * 2.4) - .5) * 2.; a = sm(.55, .95, w + (n - .5) * .3) * sm(1., .65, r) * sm(.05, .3, r) * (.6 + .4 * sin(an * 50.)); }
   c.a *= min(1., a); return c; }`;
 const RIBBONS = `vec4 shade(){ float v = abs(vUv.y), u = vUv.x; int k = int(vM.x + .5); vec4 c = vC; float a;

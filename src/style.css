@@ -45,7 +45,7 @@ kbd{font:700 14px/1 'Alegreya Sans',sans-serif;border:1px solid var(--line);bord
 dl{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between}dt{font-size:14px;color:var(--dim)}dd{font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:lining-nums tabular-nums}.note{color:var(--dim);font-size:15px}
 .attrs,.shop{display:grid;gap:5px}.attr{position:relative;overflow:hidden;display:grid;grid-template-columns:22px 1fr auto;column-gap:8px;align-items:center;padding:6px 10px 9px}.attr svg{grid-row:1/3;color:var(--clan)}.attr .price{grid-area:1/3/3/4}.attr .price svg{color:inherit}.attr span:not(.price){font-size:14px;color:var(--dim);grid-column:2}.attr em{font-style:normal;color:var(--clan)}
 .attr u{position:absolute;left:0;bottom:0;height:4px;width:calc(var(--r)*100%);background:var(--clan)}
-.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.slots button{display:grid;place-content:center;justify-items:center;text-align:center;gap:2px;padding:6px 4px;font-size:14px;line-height:1.15;min-height:84px}.slots span{color:var(--dim)}.slots i{font-style:normal;color:var(--red)}.slots .full{border-color:var(--gold)}.slots [aria-expanded=true]{border-color:var(--clan);background:#40353a}
+.slots{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}.slots button{display:grid;place-content:center;justify-items:center;text-align:center;gap:2px;padding:6px 4px;font-size:14px;line-height:1.15;min-height:84px}.slots span{color:var(--dim)}.slots i{font-style:normal;color:var(--red)}.slots .full{border-color:var(--gold)}.slots [aria-expanded=true]{border-color:var(--clan);background:#40353a}
 .shop button{display:grid;grid-template-columns:1fr auto;align-items:center;padding:5px 10px}.shop span:not(.price){font-size:14px;color:var(--dim);grid-row:2}.shop .price{grid-area:1/2/3/3}.shop button:disabled .price{color:var(--dim);font-weight:500;font-size:14px}
 .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.modes button{text-align:center;padding:4px}.sell{text-align:center}
 #about .pow{color:var(--clan)!important}
@@ -87,3 +87,8 @@ dl{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-betwe
 #panel,#shop{left:0;right:0;top:auto;bottom:0;width:auto;max-height:52%;border-radius:0}.picked #build{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#floats span{animation-duration:.6s}}
 .sell .price{vertical-align:middle}
+
+/* a wash of colour at the edges of the screen while a clan power goes off */
+#cast{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:0;background:radial-gradient(ellipse at center,transparent 45%,var(--cast));--cast:#7fb8ff99}
+#cast[data-clan=human]{--cast:#ffc84a99}#cast[data-clan=ogre]{--cast:#ff5a1a99}#cast[data-clan=veil]{--cast:#5a1aa8cc}
+#cast.on{animation:cast 1.5s ease-out}@keyframes cast{0%{opacity:0}12%{opacity:1}100%{opacity:0}}

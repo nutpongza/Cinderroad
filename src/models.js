@@ -494,6 +494,15 @@ const CREEP = {
   wolf: () => beast({ fur: '#6d747d', chest: '#8f969c', leg: 0.55, long: 1.1, tail: 0.75, tailW: 0.13, mane: '#4d535b' }),
   boar: () => beast({ fur: '#5d4333', chest: '#4a3428', leg: 0.32, tusk: true, mane: '#2f211a', snout: '#a5776a', tail: 0.3 }),
   stag: () => beast({ fur: '#77705a', chest: '#8f866c', leg: 0.8, neck: 0.55, antler: '#cfc6a8', tail: 0.2, hoof: '#2f2a24', eye: '#b7ff6a' }),
+  runner: () => { // lean hound with an ember mane and wind-cut fins
+    const b = beast({ fur: '#4a3b38', chest: '#8a4a30', leg: 0.68, long: 1.2, neck: 0.12, ear: 0.3, mane: '#d8562a', tail: 1, tailW: 0.06, tailC: '#d8562a', snout: '#2f2523', eye: '#ffd05a' }), k = new Kit();
+    for (const s of SIDES) for (let i = 0; i < 3; i++) k.lit(cone(0.03, 0.34 - i * 0.05, 4), '#ff8a3a', [s * 0.2, 1.02 - i * 0.05, 0.22 - i * 0.24], [-1.95, 0, s * 0.25], [1, 1, 0.4]);
+    b.root.add(k.mesh()); return b; },
+  ram: () => { // iron-shod ram: curled horns, a brow plate and banded flanks
+    const b = beast({ fur: '#8f877a', chest: '#a69d8c', leg: 0.46, long: 1.1, neck: 0.14, mane: '#6a6256', tail: 0.18, hoof: '#4b4e55', ear: 0.1, snout: '#4a443e', eye: '#7fe0ff' }), k = new Kit(), y = 1.0, z = 0.8;
+    for (const s of SIDES) { k.add(ring(0.17, 0.062, 22, 5.2), '#d9c9a0', [s * 0.24, y + 0.02, z - 0.1], [0.2, 1.571 - s * 0.35, -0.6]).add(cone(0.055, 0.2, 7), '#d9c9a0', [s * 0.3, y - 0.06, z + 0.09], [1.2, 0, s * -0.5]); k.lit(gem(0.05), '#7fe0ff', [s * 0.24, 0.78, 0.1], [0, 0, 0], [0.6, 1.5, 0.8]); }
+    k.add(box(0.2, 0.26, 0.05), '#5d5a58', [0, y + 0.02, z + 0.13], [-0.7, 0, 0]).add(ring(0.27, 0.035, 22), '#4b4e55', [0, 0.72, 0.12], [0, 0, 0], [0.88, 1.12, 1]).add(ring(0.24, 0.035, 22), '#4b4e55', [0, 0.72, -0.32], [0, 0, 0], [0.92, 1.12, 1]);
+    b.root.add(k.mesh()); return b; },
   greymaw: () => beast({ fur: '#5f5a58', chest: '#77706c', leg: 0.38, long: 1.05, mane: '#a7a19a', tusk: true, tail: 0.15, ear: 0.14, eye: '#ff5d47' }),
   raven: () => flyer({ fur: '#2a2c38', wing: '#393d4f', beak: true }),
   bat: () => flyer({ fur: '#5a3f4d', wing: '#7c5265' }),

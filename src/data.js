@@ -9,23 +9,23 @@ export const cellZ = r => (r - (ROWS - 1) / 2) * CELL;
 // hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers.
 export const MAPS = {
   vale: {
-    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.6, stage: [-14.2, 5.6],
+    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.6, crowd: 0.8, stage: [-14.2, 5.6],
     roads: [[[-1, 2], [6, 2], [6, 6], [2, 6], [2, 11], [9, 11], [9, 3], [14, 3], [14, 10], [18, 10], [18, 5], [21, 5]]],
     blocked: [[0, 0], [3, 0], [12, 0], [20, 1], [21, 2], [0, 4], [8, 10], [0, 9], [0, 12], [12, 13], [6, 13], [16, 1], [11, 8], [16, 13], [20, 12], [21, 9], [17, 3], [12, 5]],
   },
   bridges: {
-    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.35, stage: [-15.4, 5.4],
+    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.35, crowd: 1.5, stage: [-15.4, 5.4],
     roads: [[[-1, 2], [19, 2], [19, 6], [2, 6], [2, 11], [21, 11]]],
     blocked: [[0, 0], [5, 0], [15, 0], [21, 0], [0, 4], [21, 4], [0, 8], [21, 8], [16, 13], [4, 13], [7, 4], [16, 9]],
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.5, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.5, crowd: 0.1, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
   pass: {
-    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.0, stage: [-18.4, 5],
+    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.0, crowd: 1, stage: [-18.4, 5],
     roads: [[[-1, 4], [13, 4], [13, 10], [6, 10], [6, 1], [18, 1], [18, 7], [21, 7]]],
     blocked: [[0, 0], [3, 1], [0, 2], [2, 6], [21, 1], [20, 3], [21, 10], [0, 12], [4, 12], [20, 13], [9, 12], [10, 2], [15, 3], [8, 8], [12, 13], [19, 10], [16, 5], [4, 8]],
     river: { kind: 'lava', width: 1.7, pts: [[20, 34], [17, 19], [16, 13], [16, 9], [14.5, 7], [11.5, 7], [9.6, 6.4]] },
@@ -53,7 +53,7 @@ export const REST = 20; // seconds between rounds before the next one starts by 
 //           push = knocks foes back along the road, execute = finishes foes below this share of health
 export const TOWERS = {
   moonbow: { clan: 'elf', family: 'bow', name: 'Moonbow Archer', cost: 70, dmg: 11, rate: 1.5, range: 8, type: 'physical', attack: 'shot', air: true, note: 'Fast arrows at one target' },
-  thorn: { clan: 'elf', family: 'wild', name: 'Thorn Grove', cost: 90, dmg: 8, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, note: 'Roots slow everything nearby' },
+  thorn: { clan: 'elf', family: 'wild', name: 'Thorn Grove', cost: 90, dmg: 12, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, note: 'Roots slow everything nearby' },
   star: { clan: 'elf', family: 'magic', name: 'Starcaller', cost: 140, dmg: 24, rate: 0.75, range: 7.5, type: 'magic', attack: 'chain', chain: 3, air: true, note: 'Starlight jumps between 3 foes' },
   longwatch: { clan: 'elf', family: 'bow', name: 'Longwatch', cost: 190, dmg: 88, rate: 0.4, range: 13, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Huge range, pierces 3 foes' },
   moonwell: { clan: 'elf', family: 'wild', name: 'Moonwell', cost: 125, dmg: 20, rate: 0.85, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { crit: 0.12 }, note: 'Nearby towers gain +12% critical chance' },
@@ -125,7 +125,7 @@ export const POWERS = {
 
 export const CLANS = {
   elf: { name: 'Elf', house: 'Court of Silverbough', perk: '+10% critical chance, +8% range', style: 'Precise and long-ranged', color: '#7fd6bd', mod: { crit: 0.10, range: 0.08 } },
-  human: { name: 'Human', house: 'Free Holds of Marrowick', perk: '+15% coins from every kill', style: 'Balanced and wealthy', color: '#e9b949', mod: { coin: 0.15 } },
+  human: { name: 'Human', house: 'Free Holds of Marrowick', perk: '+30% coins from every kill', style: 'Balanced and wealthy', color: '#e9b949', mod: { coin: 0.3 } },
   ogre: { name: 'Ogre', house: 'Clan Mudtooth', perk: '+20% damage', style: 'Short reach, heavy blasts', color: '#e5733f', mod: { dmg: 0.2 } },
   veil: { name: 'Devil & Ghost', house: 'The Hollow Choir', perk: 'Ignores 30% of armour and ward', style: 'Curses and drains', color: '#b58cf0', mod: { pen: 0.3 } },
 };
@@ -135,7 +135,7 @@ for (const id in CLANS) CLANS[id].towers = Object.keys(TOWERS).filter(t => TOWER
 export const FAMILIES = {
   bow: { name: 'Bows and crossbows' }, blade: { name: 'Blades and clubs' }, siege: { name: 'Siege weapons' }, magic: { name: 'Magic weapons' }, wild: { name: 'Nature and sound' },
 };
-// Gear: three slots per tower. wave: on sale after this wave. Items with a family are special: one of each per tower.
+// Gear: three slots per tower, and a fourth to buy late in the game. wave: on sale after this wave. Items with a family are special: one of each per tower.
 // multi = extra foes, splash = wider blasts, echo = chance to attack again at once. The rest work like the tower specials above.
 export const GEAR = {
   whetstone: { name: 'Whetstone', cost: 60, wave: 0, text: '+20% damage', dmg: 0.2 },
@@ -163,6 +163,8 @@ export const GEAR = {
   heartseed: { family: 'wild', name: 'Heartseed', cost: 540, wave: 10, text: '+20% range and +35% damage', range: 0.2, dmg: 0.35 },
 };
 export const SLOTS = 3;
+// A fourth slot can be opened on a level 3 tower once this wave is over.
+export const EXTRA_SLOT = { wave: 20, cost: 500 };
 
 // hp and coin are multipliers on the wave's base values.
 export const CREEPS = {
@@ -181,18 +183,21 @@ export const CREEPS = {
   outcast: { name: 'Elf Outcasts', hp: 1, speed: 4, coin: 1.2, armor: 0, ward: 0.5, size: 1 },
   oathless: { name: 'Oathless Knights', hp: 1.8, speed: 2.6, coin: 1.7, armor: 0.55, ward: 0.1, size: 1.1 },
   imp: { name: 'Cinder Imps', hp: 0.9, speed: 3.9, coin: 1, armor: 0, ward: 0.6, size: 0.85 },
+  // resist: the share of every slow, root and stun they shake off. Slowing towers will not hold these; damage and reach will.
+  runner: { name: 'Ash Runners', hp: 0.8, speed: 5.9, coin: 1, armor: 0, ward: 0.1, resist: 0.85, size: 0.95, tag: 'Very fast, resists slows and roots' },
+  ram: { name: 'Ironhoof Rams', hp: 1.5, speed: 4.6, coin: 1.5, armor: 0.3, ward: 0, resist: 0.85, size: 1.15, tag: 'Fast, resists slows and roots' },
   // Bosses
   greymaw: { name: 'Old Greymaw', boss: true, hp: 16, speed: 2.1, coin: 14, armor: 0.1, ward: 0.1, size: 2 },
   skitter: { name: 'Queen Skitter', boss: true, hp: 18, speed: 2.2, coin: 16, armor: 0.2, ward: 0.2, split: 10, size: 2.3, tag: 'Splits' },
   wyrm: { name: 'The Drowned Wyrm', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.4, tag: 'Heals' },
   // Mini bosses: a round of their own after waves 10 and 20. They call helpers like the final bosses do.
-  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 47, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
-  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 54, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
+  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 40, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
+  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 45, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
   // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 87, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 97, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 113, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 112, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 70, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 80, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 90, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 90, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
 // The final boss calls this many groups of helpers, this often (seconds). They enter at the start of the road
@@ -211,30 +216,33 @@ export const WAVES = [
   [['ghost', 12, 0.9]],
   [['bat', 20, 0.45]],
   [['boar', 14, 0.8]],
-  [['stag', 13, 0.7]],
-  [['outcast', 14, 0.7]],
-  [['scorpion', 12, 1]],
-  [['raven', 10, 0.6], ['ghost', 8, 0.8]],
+  // From here each wave asks two things at once: tanks in front with runners behind, armour with flyers, and so on.
+  [['stag', 9, 0.7], ['boar', 6, 0.9]],
+  [['outcast', 10, 0.7], ['raven', 7, 0.6]],
+  [['runner', 14, 0.6]],
+  [['raven', 10, 0.6], ['ghost', 9, 0.8]],
   [['spider', 10, 0.7], ['skitter', 1, 1]],
-  [['oathless', 13, 0.9]],
-  [['imp', 20, 0.5]],
-  [['serpent', 12, 1]],
-  [['wolf', 14, 0.4], ['stag', 12, 0.5]],
-  [['oathless', 15, 0.8]],
-  [['bat', 24, 0.35], ['raven', 10, 0.5]],
-  [['raider', 16, 0.9]],
-  [['ghost', 14, 0.5], ['imp', 12, 0.5]],
-  [['scorpion', 12, 0.7], ['outcast', 12, 0.5]],
+  [['oathless', 9, 0.9], ['bat', 14, 0.35]],
+  [['imp', 14, 0.5], ['scorpion', 6, 1]],
+  [['serpent', 9, 1], ['stag', 8, 0.5]],
+  [['ram', 10, 0.8], ['wolf', 10, 0.4]],
+  [['oathless', 10, 0.8], ['outcast', 9, 0.6]],
+  [['bat', 20, 0.35], ['raven', 12, 0.5]],
+  [['raider', 11, 0.9], ['imp', 10, 0.45]],
+  [['ghost', 12, 0.5], ['runner', 12, 0.45]],
+  [['scorpion', 11, 0.7], ['outcast', 12, 0.5]],
   [['serpent', 8, 0.9], ['wyrm', 1, 1]],
-  [['spider', 24, 0.45]],
-  [['stag', 24, 0.4]],
-  [['raider', 10, 0.8], ['oathless', 14, 0.7]],
-  [['imp', 14, 0.4], ['ghost', 14, 0.4], ['raven', 12, 0.4]],
+  [['spider', 16, 0.45], ['raven', 10, 0.4]],
+  [['ram', 11, 0.6], ['runner', 11, 0.4]],
+  [['oathless', 12, 0.7], ['bat', 20, 0.3], ['raider', 6, 0.8]],
+  [['imp', 14, 0.4], ['ghost', 12, 0.4], ['raven', 10, 0.4], ['stag', 6, 0.4]],
   [['oathless', 8, 0.7], ['raider', 6, 0.8], ['final', 1, 2]],
 ];
 
 // Difficulty curve (n = 1..30)
 export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.055 ** (n - 1);
+// Late waves: ordinary creeps gain extra health step by step from wave 11 to 18, up to the map's 'crowd' share. Bosses and their helpers do not.
+export const crowdHp = (n, map) => 1 + MAPS[map].crowd * Math.min(1, Math.max(0, (n - 10) / 8));
 export const waveCoin = n => 7 + 0.9 * n;
 export const waveBonus = n => 20 + 5 * n;
 

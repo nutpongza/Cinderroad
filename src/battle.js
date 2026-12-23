@@ -23,11 +23,13 @@ const SHOTS = {
 };
 const styleOf = t => { const s = SHOTS[t.type] || SHOTS.crossbow; return t.path === null ? s : { ...s, ...s[t.path] }; };
 const SPIRIT = new Set(['ghost', 'vorrakh', 'stag', 'ithrune', 'wyrm']), DARK = new Set(['spider', 'spiderling', 'skitter', 'outcast', 'oathless', 'aldous', 'bat', 'raven']);
-const HEAVY = new Set(['boar', 'raider', 'greymaw', 'gorrund', 'grull', 'azhgar', 'aldous', 'stag', 'oathless']);
+const HEAVY = new Set(['boar', 'raider', 'greymaw', 'gorrund', 'grull', 'azhgar', 'aldous', 'stag', 'oathless', 'ram']);
+const BEAST = new Set(['rat', 'wolf', 'boar', 'runner', 'ram']), BUG = new Set(['spider', 'spiderling', 'skitter', 'scorpion']), PLATE = new Set(['oathless', 'raider', 'ram', 'scorpion']), BIRD = new Set(['raven', 'bat']);
+const VINE = new Set(['thorn']), GOO = new Set(['tar']); // what slowed a monster decides how it looks; anything else is ice
 
 export class Battle {
   constructor(view, fx) { this.view = view; this.fx = fx; this.dead = []; this.budget = 0; }
-  clear() { for (const d of this.dead) d.v.root.removeFromParent(); this.dead.length = 0; this.fx.clear(); }
+  clear() { this.rally = this.night = 0; for (const d of this.dead) d.v.root.removeFromParent(); this.dead.length = 0; this.fx.clear(); }
   styleOf(t) { return styleOf(t); }
   ringAt(x, z, r, c, alpha) { this.fx.mb.put(x, 0.2, z, r, colour(c), alpha, 0, 0, 0.2, 1, 0); } // for this frame only
   often(dt, rate) { return Math.random() < rate * dt * this.fx.density; }
@@ -96,7 +98,9 @@ export class Battle {
     const q = e.pts[1]; if (q) f.light(q[0], q[2] + 0.6, q[1], c, 26);
   }
   hit(e) { // single hits; blasts and beams draw their own
-    const { creep: c, tower: t } = e, a = t?.form?.attack; if (!a || a === 'splash' || a === 'chain' || this.budget-- <= 0) return;
+    const { creep: c, tower: t } = e, a = t?.form?.attack, v = this.view.creeps.get(c.id), st = t?.stats;
+    if (v && st?.slow && !(c.slowT > 0 && v.held && this.view.time - v.heldAt < 0.4)) { v.held = VINE.has(t.type) ? 'vine' : GOO.has(t.type) ? 'goo' : 'ice'; v.heldAt = this.view.time; }
+    if (v && c.b.resist && (st?.slow || st?.stun) && !(v.shook > this.view.time)) { v.shook = this.view.time + 0.7; this.shrug(c, v.held); } if (!a || a === 'splash' || a === 'chain' || this.budget-- <= 0) return;
     const y = (c.b.air ? 3 : 0.75 * c.b.size), s = styleOf(t);
     if (a === 'melee') return; if (a === 'pierce') { this.glint(c.x, y, c.z, '#eaf6ff', 0.65); return this.sparks(c.x, y, c.z, t.type === 'bone' ? '#d9c8ff' : '#d8f2ff', 4, 4); }
     if (a === 'pulse') return this.sparks(c.x, y, c.z, { thorn: '#9fd06a', moonwell: '#bfeaff', brute: '#d8b48a', drum: '#ffc27a', reaper: '#c9a6ff', banshee: '#a8f5e6' }[t.type] || '#ff6a7a', 3, 3);
@@ -138,6 +142,7 @@ export class Battle {
   land(o) { if (o.trail) { o.trail.age = 0; o.trail.life = 0.24; } }
   towerIdle(t, v, dt) { // quiet life in the towers
     const f = this.fx, y = v.root.userData.muzzle * v.root.scale.y;
+    if (this.rally > 0) { const k = Math.min(1, this.rally); f.mb.put(t.x, 0.14, t.z, 1.55 + Math.sin(this.view.time * 9 + t.id) * 0.06, colour('#ffcf6a'), 0.75 * k, 11, 0.4, 0.2, 1, 0); if (this.often(dt, 6)) { const a = R(TAU); f.puff('flame', t.x + Math.cos(a) * 0.95, 0.4, t.z + Math.sin(a) * 0.95, { vy: R(1.6, 2.6), size: 0.2, grow: 0.3, life: 0.7, color: '#ffc84a', glow: 1, tall: 1.6 }); } }
     if (t.type === 'furnace' && this.often(dt, 5)) f.puff('smoke', t.x, y + 1.1, t.z, { vy: 1.1, vx: 0.3, size: 0.22, grow: 3, life: 1.6, color: '#4a4440', alpha: 0.5 });
     if (t.type === 'wisp' && this.often(dt, 1.6)) f.puff('soul', t.x + R(-0.5, 0.5), y - 0.3, t.z + R(-0.5, 0.5), { vy: 0.6, size: 0.17, grow: 0.7, life: 1.3, color: '#7ff5dc', alpha: 0.7, glow: 0.8 });
     if (t.level > 2 && this.often(dt, 2.2)) { const a = R(TAU); f.puff('star', t.x + Math.cos(a) * 0.95, 0.4, t.z + Math.sin(a) * 0.95, { vy: R(0.7, 1.3), size: 0.2, grow: 0.4, life: 1.4, color: CLANS[this.view.clan].color, glow: 1 }); }
@@ -151,6 +156,10 @@ export class Battle {
   }
 
   /* ---------- monsters ---------- */
+  shrug(c, held) { // a slow or root breaks off a monster that resists it
+    const f = this.fx, y = 0.5 * c.b.size, col = held === 'vine' ? '#5c8f3c' : held === 'goo' ? '#2a1c16' : '#d5f3ff';
+    this.debris(c.x, y, c.z, col, 6, 0.08, 4, 3.5, { flat: held === 'vine' ? 0.2 : 0.6, long: 2 }); f.mark('ring', c.x, c.z, 0.95 * c.b.size, '#ffe2a8', 0.32, { from: 0.35, alpha: 0.9 }); this.glint(c.x, y + 0.3, c.z, '#fff0c8', 0.6);
+  }
   look(v, name) { // change the surface of every part at once
     if (v.now === name) return; v.now = name;
     if (!v.skin) { v.skin = []; v.root.traverse(m => { if (m.isMesh && LOOKS.has(m.material)) v.skin.push([m, m.material]); }); }
@@ -160,12 +169,24 @@ export class Battle {
   status(c, v, y, dt, step) {
     const f = this.fx, T = this.view.time, s = c.b.size, h = y + s * (v.wings ? 0.4 : v.float || v.arm ? 1.75 : 1.15), mid = y + s * 0.6, g = c.b.air ? null : 0.125;
     v.flash = Math.max(0, (v.flash || 0) - dt);
-    this.look(v, v.flash > 0.52 && !f.calm ? 'hit' : c.stunT > 0 ? 'stun' : c.burnT > 0 ? 'burn' : c.slowT > 0 ? 'frost' : c.curseT > 0 || c.fearT > 0 ? 'curse' : null);
-    const under = (kind, size, color, alpha, age = 0.4) => g && f.mb.put(c.x, g, c.z, size * s, colour(color), alpha, kind, age, c.id % 7 / 7, 1, 0);
+    this.look(v, v.flash > 0.52 && !f.calm ? 'hit' : c.stunT > 0 ? 'stun' : c.burnT > 0 ? 'burn' : c.slowT > 0 && !c.b.resist && (v.held || 'ice') === 'ice' ? 'frost' : c.curseT > 0 || c.fearT > 0 ? 'curse' : null);
+    const under = (kind, size, color, alpha, age = 0.4, glow = 1) => g && f.mb.put(c.x, g, c.z, size * s, colour(color), alpha, kind, age, c.id % 7 / 7, glow, 0);
     if (c.stunT > 0) for (let i = 0; i < 3; i++) { const a = T * 5 + i * TAU / 3; f.now('star', c.x + Math.cos(a) * 0.42 * s, h + 0.18 + Math.sin(a * 2) * 0.05, c.z + Math.sin(a) * 0.42 * s, 0.22 + s * 0.05, '#ffe98a', 1, 1, 0, a); }
     if (c.burnT > 0) { under(8, 1.1, '#ff6a1a', 0.55); if (this.often(dt, 9 + s * 4)) this.flames(c.x, mid - 0.15 * s, c.z, 1.4, 0.36 * s, '#ff7a22', 0.28 * s); if (this.often(dt, 3)) f.puff('smoke', c.x, h, c.z, { vy: 1.2, size: 0.2 * s, grow: 2.4, life: 0.8, color: '#3a3430', alpha: 0.45 }); }
-    if (c.slowT > 0) { under(7, 0.85, '#bfeaff', 0.65); if (this.often(dt, 2.5)) f.puff('smoke', c.x + R(-0.3, 0.3), y + 0.2, c.z + R(-0.3, 0.3), { size: 0.24 * s, grow: 2, life: 0.8, color: '#d8f2ff', alpha: 0.3 }); }
-    if (c.curseT > 0) { under(3, 0.95, '#d050ff', 0.8); if (this.often(dt, 2.5)) f.puff('soul', c.x + R(-0.3, 0.3) * s, mid, c.z, { vy: 1.3, size: 0.18, grow: 0.6, life: 0.7, color: '#c878ff', alpha: 0.8, glow: 0.7 }); }
+    if (c.slowT > 0 && !c.b.resist) {
+      if (v.held === 'vine') { under(7, 1.35, '#8fd048', 1); for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + c.id, q = 0.56 * s; f.now('leaf', c.x + Math.cos(a) * q, y + (0.28 + i % 3 * 0.14) * s, c.z + Math.sin(a) * q, 0.27 * s, i % 2 ? '#a4dc5a' : '#6aa83a', 1, 0, 0, a + Math.sin(T * 3 + i) * 0.25, 1.5); } if (this.often(dt, 2)) f.puff('leaf', c.x + R(-0.3, 0.3), mid, c.z, { vy: 0.7, g: 1.5, vx: R(-0.6, 0.6), size: 0.11, grow: 0.8, life: 0.9, color: '#8cc455', spin: 3 }); }
+      else if (v.held === 'goo') { under(4, 1.05, '#120d0b', 0.95, 0.5, 0); if (this.often(dt, 7)) f.puff('drop', c.x + R(-0.35, 0.35) * s, mid, c.z + R(-0.3, 0.3) * s, { vy: -0.2, g: 5, size: 0.12 * s, grow: 0.8, life: 0.5, color: '#1c1310' }); }
+      else { under(7, 0.85, '#bfeaff', 0.65); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + T * 0.9 + c.id; f.now('star', c.x + Math.cos(a) * 0.5 * s, y + 0.25 * s + Math.sin(T * 2 + i * 2) * 0.08, c.z + Math.sin(a) * 0.5 * s, 0.16 * s, '#d8f6ff', 0.9, 1, 0, a); } if (this.often(dt, 2.5)) f.puff('smoke', c.x + R(-0.3, 0.3), y + 0.2, c.z + R(-0.3, 0.3), { size: 0.24 * s, grow: 2, life: 0.8, color: '#d8f2ff', alpha: 0.3 }); }
+    }
+    if (c.stunT > 0 && this.often(dt, 7)) { const a = R(TAU); f.ribbon([[c.x + Math.cos(a) * 0.5 * s, y + 0.1, c.z + Math.sin(a) * 0.5 * s], [c.x + R(-0.2, 0.2), mid, c.z + R(-0.2, 0.2)], [c.x - Math.cos(a) * 0.4 * s, h, c.z - Math.sin(a) * 0.4 * s]], '#ffe98a', 0.05, 0.12, { jag: 0.18 }); }
+    const low = c.hp / c.max; // wounds: badly hurt monsters trail smoke or spirit light; bosses rage from half health
+    if (!c.b.boss && low < 0.35 && this.often(dt, 5)) f.puff(SPIRIT.has(c.type) ? 'soul' : 'smoke', c.x - c.dx * 0.3, mid, c.z - c.dz * 0.3, { vy: 0.6, size: 0.17 * s, grow: 2, life: 0.6, color: SPIRIT.has(c.type) ? '#a8f5e6' : '#4a2c28', alpha: 0.5 });
+    if (c.b.boss && low < 0.5) {
+      const e = this.edge(c), beat = 0.5 + 0.5 * Math.sin(T * 7);
+      if (!v.rage) { v.rage = 1; this.view.shake = 0.45; for (let i = 0; i < 2; i++) f.after(i * 0.16, () => f.mark('wave', c.x, c.z, 2.6 + i * 1.6, e, 0.7, { from: 0.15, y: 0.4 })); f.mark('crack', c.x, c.z, 1.3 * s, e, 3, { glow: 0, from: 0.5 }); this.flash(c.x, mid, c.z, e, 1.1 * s, 0.3); this.sparks(c.x, mid, c.z, e, 22, 7); }
+      if (g) f.mb.put(c.x, 0.126, c.z, (0.95 + beat * 0.08) * s, colour(e), 0.35 + beat * 0.35, 0, 0.1, 0.3, 1, T * 0.6); if (this.often(dt, 8)) f.puff('star', c.x + R(-0.4, 0.4) * s, y + R(0.2, 0.9) * s, c.z + R(-0.4, 0.4) * s, { vy: R(1.5, 3), size: 0.17, grow: 0.3, life: 0.8, color: e, glow: 1 });
+    }
+    if (c.curseT > 0) { under(3, 0.95, '#d050ff', 0.55); f.mb.put(c.x, h + 0.12, c.z, 0.42 * s, colour('#d878ff'), 0.95, 3, 0.4, c.id % 7 / 7, 1, T * 1.4); if (this.often(dt, 2.5)) f.puff('soul', c.x + R(-0.3, 0.3) * s, mid, c.z, { vy: 1.3, size: 0.18, grow: 0.6, life: 0.7, color: '#c878ff', alpha: 0.8, glow: 0.7 }); }
     if (c.fearT > 0 && this.often(dt, 9)) f.puff('soul', c.x, h, c.z, { vx: -c.dx, vz: -c.dz, vy: 1, size: 0.32, grow: 1.3, life: 0.6, color: '#a070ff', alpha: 0.7, glow: 0.5 });
     if (c.b.regen && c.hp < c.max && c.burnT <= 0 && this.often(dt, 3)) f.puff('star', c.x + R(-0.4, 0.4) * s, mid, c.z + R(-0.4, 0.4) * s, { vy: 1.1, size: 0.2, grow: 0.4, life: 0.8, color: '#8fff9a', glow: 1 });
     // footsteps
@@ -181,7 +202,11 @@ export class Battle {
   }
   aura(c, v, y, dt, s, h, mid) { // what follows each kind of monster around
     const f = this.fx, t = c.type, at = (sp = 0.4) => [c.x + R(-sp, sp) * s, c.z + R(-sp, sp) * s], rise = (kind, rate, o, sp) => { if (this.often(dt, rate)) { const [x, z] = at(sp); f.puff(kind, x, y + R(0.2, 1) * s, z, { vy: R(0.5, 1.2), life: R(0.6, 1.1), ...o }); } };
-    if (t === 'ghost') rise('smoke', 5, { vx: -c.dx, vz: -c.dz, size: 0.24, grow: 1.8, color: '#a8dcea', alpha: 0.3, glow: 0.4 }, 0.15);
+    if ((t === 'runner' || t === 'ram' || c.haste > 1) && c.stunT <= 0 && this.often(dt, t === 'runner' ? 16 : 9)) { // speed lines
+      const o = R(-0.32, 0.32) * s, L = (t === 'runner' ? 1.9 : 1.3) * s, x = c.x - c.dz * o - c.dx * 0.3, z = c.z + c.dx * o - c.dz * 0.3, q = y + R(0.25, 0.95) * s; f.ribbon([[x, q, z], [x - c.dx * L * 0.5, q, z - c.dz * L * 0.5], [x - c.dx * L, q + 0.05, z - c.dz * L]], t === 'ram' ? '#bfe6ff' : '#ff9a4a', 0.05 * s, 0.2, { taper: 1, alpha: 0.8 });
+    }
+    if (t === 'runner') rise('flame', 5, { vx: -c.dx, vz: -c.dz, vy: 0.5, size: 0.17, grow: 0.4, life: 0.4, color: '#ff8a2a', glow: 0.9 }, 0.2);
+    else if (t === 'ghost') rise('smoke', 5, { vx: -c.dx, vz: -c.dz, size: 0.24, grow: 1.8, color: '#a8dcea', alpha: 0.3, glow: 0.4 }, 0.15);
     else if (t === 'imp') rise('flame', 6, { size: 0.17, grow: 0.5, color: '#ff8a2a', glow: 0.9 }, 0.2);
     else if (t === 'stag') rise('smoke', 3, { size: 0.2, grow: 2, color: '#7fae4a', alpha: 0.3 });
     else if (t === 'outcast') rise('star', 1.6, { size: 0.15, grow: 0.3, color: '#ff7ab0', glow: 1 });
@@ -211,6 +236,11 @@ export class Battle {
     if (SPIRIT.has(c.type)) for (let i = f.many(3); i-- > 0;) f.puff('soul', c.x + R(-0.2, 0.2), y, c.z, { vy: R(1.4, 2.6), vx: R(-0.5, 0.5), size: 0.32 * s, grow: 0.6, life: 0.9, color: '#a8f5e6', alpha: 0.8, glow: 0.7 });
     if (c.slowT > 0 && !hot) { this.debris(c.x, y, c.z, '#cdefff', 7, 0.11 * s, 2.6, 4); this.flash(c.x, y, c.z, '#c8efff', 0.7 * s); return; } // frozen foes shatter
     if (hot) { this.flames(c.x, y - 0.2, c.z, 5, 0.42 * s); f.mark('scorch', c.x, c.z, 0.7 * s, '#ff6a1a', 1.6, { glow: 0 }); }
+    // what is left behind depends on what it was made of
+    if (BUG.has(c.type)) { if (!c.b.air) f.mark('splash', c.x, c.z, 0.75 * s, c.type === 'scorpion' ? '#7fa82a' : '#6a8f2a', 2.6, { glow: 0.1, from: 0.4 }); this.ringOf(5, c.x, c.z, 0.1, (a, b, q) => f.puff('drop', a, y, b, { vx: Math.cos(q) * 2.2, vz: Math.sin(q) * 2.2, vy: R(2, 3.6), g: 11, size: 0.11 * s, life: 0.6, color: '#a4d63a', glow: 0.3 })); }
+    if (PLATE.has(c.type)) this.debris(c.x, y, c.z, '#8a8f96', 6, 0.13 * s, 3, 5, { flat: 0.25 });
+    if (BIRD.has(c.type)) for (let i = f.many(8); i-- > 0;) f.puff('leaf', c.x + R(-0.4, 0.4), y, c.z + R(-0.4, 0.4), { vx: R(-1.6, 1.6), vz: R(-1.6, 1.6), vy: R(0, 1.6), g: 2.2, drag: 1.6, size: 0.13, grow: 1, life: R(0.9, 1.5), color: c.type === 'bat' ? '#5a3f4d' : '#30323f', spin: R(-5, 5) });
+    if (BEAST.has(c.type)) this.debris(c.x, y, c.z, c.type === 'runner' ? '#d8562a' : '#7b6a5d', 5, 0.07 * s, 2.4, 3.5, { flat: 0.3, long: 2 });
     this.sparks(c.x, y, c.z, edge, 6, 3.4); this.smoke(c.x, y - 0.2, c.z, DARK.has(c.type) ? '#3a2c48' : '#8a7a68', 3, 0.3 * s, 1);
   }
   fall(c, s, edge) { // a boss dies in stages
@@ -218,12 +248,33 @@ export class Battle {
     for (let i = 0; i < 5; i++) f.after(0.15 + i * 0.2, () => { const a = R(TAU), q = [x + Math.cos(a) * 0.5 * s, R(0.4, 1.2) * s, z + Math.sin(a) * 0.5 * s]; this.flash(...q, edge, s * 0.6); this.sparks(...q, edge, 12, 6); this.flames(...q, 3, 0.3 * s, edge === '#ff9a4a' ? '#ff7a22' : edge); });
     f.after(1.25, () => { this.view.shake = 0.9; f.shaft(x, z, edge, s * 0.55, 16, 1); f.shaft(x, z, '#ffffff', s * 0.16, 16, 0.6); f.mark('ring', x, z, s * 2.6, '#ffe6c0', 0.6, { from: 0.1 }); f.mark('crack', x, z, s * 1.8, edge, 4, { glow: 0, from: 0.5 }); this.dust(x, z, s * 1.4); this.debris(x, 1, z, '#6b5a50', 18, 0.2, 5, 8); this.sparks(x, 1, z, '#ffcf5a', 40, 9); f.light(x, 3, z, edge, 120); });
   }
+  // Clan powers. Each builds up, lands and leaves something behind; the rules apply at once, so the first hits land within a blink.
   power(e) {
-    const f = this.fx, v = this.view, list = [...v.creeps.values()];
-    if (e.clan === 'elf') list.forEach((c, n) => { const { x, y, z } = c.root.position; for (let i = 0; i < 3; i++) f.after(R(0.3), () => { const a = [x - 2.5 + R(-0.4, 0.4), 15, z - 2], b = [x + R(-0.4, 0.4), y + 0.4, z + R(-0.4, 0.4)]; f.ribbon([a, b], '#cfe8ff', 0.16, 0.3); f.ribbon([a, b], '#ffffff', 0.05, 0.22); this.glint(...b, '#e8f6ff', 0.8); if (n < 25) f.mark('ring', b[0], b[2], 0.8, '#bfe0ff', 0.35, { from: 0.2 }); }); });
-    if (e.clan === 'human') for (const t of v.towers.values()) { const p = t.root.position; f.shaft(p.x, p.z, '#ffd98a', 1.1, 7, 0.9); f.mark('sigil', p.x, p.z, 1.9, '#ffd98a', 1.8); this.ringOf(6, p.x, p.z, 0.8, (a, b) => f.puff('star', a, 0.3, b, { vy: R(2, 3.5), size: 0.3, grow: 0.3, life: 0.9, color: '#ffe6a8', glow: 1 })); }
-    if (e.clan === 'ogre') { v.shake = 1; for (const p of v.map.paths) for (let i = 4; i < p.pts.length; i += 5) f.after(i * 0.012, () => { const q = p.pts[i]; f.mark('crack', q[0], q[1], 2.6, '#ff8a3a', 2.4, { glow: 0, from: 0.6 }); this.dust(q[0], q[1], 1.3); }); list.forEach(c => { const { x, z } = c.root.position; this.debris(x, 0.2, z, '#6b5644', 5, 0.16, 2.5, 7); f.spike(x + 0.5, z, 1, '#6e5a48', 0.7, 0.5); }); }
-    if (e.clan === 'veil') list.forEach(c => { const { x, y, z } = c.root.position; if (y < 2) f.mark('sigil', x, z, 1.3, '#c06bff', 1.5); for (let i = f.many(3); i-- > 0;) f.puff('soul', x + R(-0.6, 0.6), y + 2.6, z + R(-0.6, 0.6), { vy: -2, size: 0.42, grow: 0.6, life: 0.8, color: '#c08cff', alpha: 0.85, glow: 0.7 }); this.smoke(x, y + 0.3, z, '#2a1840', 2, 0.5); });
+    const f = this.fx, v = this.view, list = [...v.creeps.values()], roads = v.map.paths, calm = f.calm;
+    const along = (step, fn) => roads.forEach(p => { let gone = 0; for (let i = 1; i < p.pts.length; i++) { const [a, b] = [p.pts[i - 1], p.pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let d = (step - gone % step) % step; d < L; d += step) fn(a[0] + (b[0] - a[0]) * d / L, a[1] + (b[1] - a[1]) * d / L, (gone + d) / p.total, (b[0] - a[0]) / L, (b[1] - a[1]) / L); gone += L; } });
+    if (e.clan === 'elf') { // a moon opens over the field, then arrows of light sweep the road
+      f.mark('moon', 0, 0, 12, '#a8d4ff', 2.6, { from: 0.5, rot: 0.4, alpha: 0.75, y: 0.3 });
+      const arrow = (x, y, z, big) => { const a = [x - 4 + R(-0.5, 0.5), 17, z - 3], b = [x, y, z], n = [x - 1.1, y + 4.6, z - 0.8]; f.ribbon([a, n, b], '#8fc4ff', 0.2 * big, 0.34, { alpha: 0.7 }); f.ribbon([n, b], '#ffffff', 0.07 * big, 0.26); this.glint(x, y, z, '#e8f6ff', 0.9 * big); };
+      list.forEach((c, n) => { const { x, y, z } = c.root.position; for (let i = 0; i < 3; i++) f.after(i * 0.11 + R(0.06), () => { arrow(x + R(-0.4, 0.4), y + 0.4, z + R(-0.4, 0.4), 1.25); if (n < 25 && y < 2) { f.mark('ring', x, z, 1, '#bfe0ff', 0.4, { from: 0.2 }); f.shaft(x, z, '#a8d4ff', 0.35, 5, 0.45); } }); });
+      along(calm ? 5 : 2.2, (x, z, k) => f.after(0.15 + k * 0.9 + R(0.08), () => { arrow(x + R(-0.7, 0.7), 0.1, z + R(-0.7, 0.7), 0.8); f.puff('star', x, 0.3, z, { vy: R(0.5, 1.2), size: 0.22, grow: 0.3, life: 1.3, color: '#cfe8ff', glow: 1 }); }));
+    }
+    if (e.clan === 'human') { // horns at the gate: a wave of gold runs over the board and every tower takes fire
+      this.rally = 9; const [gx, gz] = v.gateAt; f.shaft(gx, gz, '#ffd98a', 2, 14, 1.3); f.light(gx, 3, gz, '#ffcf6a', 90);
+      for (let i = 0; i < 3; i++) f.after(i * 0.15, () => f.mark('ring', gx, gz, 26 - i * 5, '#ffd98a', 1.1, { from: 0.05, alpha: 0.6, y: 0.3 + i * 0.1 }));
+      for (const t of v.towers.values()) { const p = t.root.position, far = Math.hypot(p.x - gx, p.z - gz) * 0.018; f.after(far, () => { f.mark('sun', p.x, p.z, 2.5, '#ffd06a', 1.5, { from: 0.3 }); f.shaft(p.x, p.z, '#ffc84a', 1, 8, 0.9); f.shaft(p.x, p.z, '#ffffff', 0.3, 8, 0.45); this.ringOf(8, p.x, p.z, 0.8, (a, b) => f.puff('star', a, 0.3, b, { vy: R(2, 4), size: 0.32, grow: 0.3, life: 1, color: '#ffe6a8', glow: 1 })); }); }
+    }
+    if (e.clan === 'ogre') { // the road splits from the gate back to the cave, with an aftershock
+      v.shake = 1; f.after(0.75, () => { v.shake = Math.max(v.shake, 0.6); });
+      along(calm ? 4.5 : 2.4, (x, z, k, dx, dz) => f.after((1 - k) * 0.55, () => { f.mark('crack', x, z, 2.1, '#ff8a3a', 2.8, { glow: 0, from: 0.6 }); for (const s of [-1, 1]) f.spike(x - dz * s * R(0.7, 1.2), z + dx * s * R(0.7, 1.2), R(0.8, 1.7), pick(['#6e5a48', '#5a4a40', '#7d6a56']), R(0.7, 1.1), 0.55); this.debris(x, 0.3, z, '#6b5644', 2.5, 0.17, 3, 9); if (R() < 0.6) this.smoke(x, 0.3, z, '#a08a6c', 2, 0.7, 1.4); if (R() < 0.35) this.flames(x, 0.15, z, 2, 0.5, '#ff7a22', 0.3); }));
+      list.forEach(c => { const { x, y, z } = c.root.position; if (y > 2) return; this.dust(x, z, 1.2); this.debris(x, 0.2, z, '#8a7354', 6, 0.17, 2.6, 8); f.mark('ring', x, z, 1.5, '#ffb060', 0.4, { from: 0.2 }); });
+    }
+    if (e.clan === 'veil') { // a great shade rises over the field and the souls of the road run for the cave
+      const top = [0, 5.5, -2]; f.mark('moon', 0, 0, 11, '#9a4aff', 2.4, { from: 0.4, alpha: 0.55, y: 0.3 });
+      f.puff('shade', ...top, { vy: 0.8, size: 4.2, grow: 1.5, life: 1.9, color: '#8a5ae0', alpha: 0.85, glow: 0.35 }); for (const s of [-1, 1]) f.after(0.2, () => f.puff('shade', 11 * s, 3.6, 1, { vy: 0.7, vx: -s, size: 2.1, grow: 1.4, life: 1.5, color: '#7a4ad0', alpha: 0.75, glow: 0.35 }));
+      for (let i = 0; i < 3; i++) f.after(0.2 + i * 0.16, () => f.mark('wave', 0, 0, 15 + i * 5, '#a860ff', 1, { from: 0.1, alpha: 0.26, y: 0.35 + i * 0.1 }));
+      along(calm ? 6 : 3, (x, z, k, dx, dz) => f.after(0.1 + k * 0.5, () => { f.puff('soul', x + R(-0.6, 0.6), R(0.4, 1.3), z + R(-0.6, 0.6), { vx: -dx * 6, vz: -dz * 6, vy: 0.4, size: 0.42, grow: 0.7, life: 1.1, color: '#c08cff', alpha: 0.9, glow: 0.7 }); this.smoke(x, 0.2, z, '#3a2458', 1, 0.9, 0.8, { alpha: 0.35 }); }));
+      list.forEach(c => { const { x, y, z } = c.root.position; if (y < 2) f.mark('sigil', x, z, 1.4, '#c06bff', 1.6); f.puff('shade', x, y + 1.6, z, { vy: 1.2, size: 0.75, grow: 1.5, life: 0.9, color: '#b080ff', alpha: 0.85, glow: 0.5 }); });
+    }
   }
   loot(e) { const f = this.fx; f.shaft(e.x, e.z, '#ffd75e', 0.9, 11, 1.6); f.mark('sigil', e.x, e.z, 2.2, '#ffd75e', 2); this.ringOf(10, e.x, e.z, 0.7, (a, b) => f.puff('star', a, 0.4, b, { vy: R(1.5, 3.5), size: 0.34, grow: 0.3, life: 1.2, color: '#ffe9a8', glow: 1 })); }
   leak(at) { const f = this.fx, [x, z] = at; this.view.shake = Math.max(this.view.shake, 0.35); this.flash(x, 1.5, z, '#ff5a45', 2.6, 0.25); f.mark('ring', x, z, 3.4, '#ff5a45', 0.5, { from: 0.15 }); this.debris(x, 2, z, '#a59e8e', 9, 0.2, 3.5, 4); this.sparks(x, 1.5, z, '#ff7a55', 14, 6); this.smoke(x, 1, z, '#8f897b', 6, 0.7); }
@@ -238,7 +289,7 @@ export class Battle {
     }
   }
   update(dt, camera) {
-    this.budget = Math.ceil(12 * this.fx.density);
+    this.budget = Math.ceil(12 * this.fx.density); this.rally = Math.max(0, (this.rally || 0) - dt);
     this.dead = this.dead.filter(d => {
       d.t += dt; const k = d.t / d.life; if (k >= 1) { d.v.root.removeFromParent(); return false; }
       const list = d.stage === (d.stage = Math.min(9, Math.floor(k * 10))); if (!list) { if (!d.v.skin) this.look(d.v, 'hit'); for (const [m, base] of d.v.skin) m.material = LOOKS.get(base).die[d.edge][d.stage]; d.v.now = 'die'; if (k > 0.35) d.v.root.traverse(m => { if (m.isMesh && !m.castShadow && m.material.type === 'MeshBasicMaterial') m.visible = false; }); }
