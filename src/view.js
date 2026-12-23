@@ -81,8 +81,15 @@ export class View {
   home() { // frame the whole board whatever the window shape
     this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0);
     if (this.tall) { // upright phones look along the road, from the gate towards the cave, which makes everything nearly twice as large
-      const d = Math.max(56, 54 / this.camera.aspect); this.sky.push = Math.max(0, d - 60); this.sky.apply();
-      this.controls.target.set(-2.7, 0, 0); this.camera.position.set(-2.7 + d * 0.5, d * 0.88, 0); this.controls.update(); return;
+      let d = Math.max(56, 54 / this.camera.aspect);
+      // the cave has to show below the wave panel and the core above the build bar; move back and along the road until both do
+      const put = (d, x) => { this.controls.target.set(x, 0, 0); this.camera.position.set(x + d * 0.5, d * 0.88, 0); this.controls.update(); this.camera.updateMatrixWorld(); }, ends = this.map ? [...this.map.paths.map(p => p.pts[0]), this.map.paths[0].pts.at(-1)] : [];
+      let x = -2.7; put(d, x);
+      for (let i = 0; i < 60 && ends.length; i++) {
+        const y = ends.map(p => this.project(p[0], 0, p[1])[1]), top = 158 - Math.min(...y), low = Math.max(...y) - (innerHeight - 128); if (low <= 0 && top <= 0) break;
+        if (low > 0 && top < -1) x += 0.2; else if (top > 0 && low < -1) x -= 0.2; else d += 0.8; put(d, x);
+      }
+      this.sky.push = Math.max(0, d - 60); this.sky.apply(); return;
     }
     const far = Math.max(0, 80 / this.camera.aspect - 60); this.sky.push = far; this.sky.apply();
     const a = this.camera.aspect, low = innerHeight < 480, d = Math.min(120, Math.max(low ? 54 : 48, 80 / a)), x = low ? -4.5 : a > 1.05 ? -1.8 : 0; // on a phone held sideways the left panel is large

@@ -56,7 +56,7 @@ function start(save) {
   view.reset(null); view.home(); game = new Game(clan, { save, map }); rev = -1; paused = false; acc = 0; rest = null; picked = placing = slotOpen = null; openShop(false);
   document.body.dataset.screen = 'game'; buttons(); $('#power b').textContent = POWERS[clan].name; $('#power').title = POWERS[clan].note; $('#dialog').hidden = true;
   $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}${d.limit ? `. Limit ${d.limit}` : ''}"><kbd>${i + 1}</kbd>${towerIcon(t)}<b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}${d.limit ? `, limit ${d.limit}` : ''}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
-  if (!save) toast('Pick a tower below, then click a square beside the road');
+  if (!save) toast(`Pick a tower below, then ${coarse.matches ? 'tap' : 'click'} a square beside the road`);
 }
 
 /* ---------- interface ---------- */
@@ -64,8 +64,10 @@ $('#next').addEventListener('click', () => $('#next').classList.toggle('open'));
 let toastT; function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3200); }
 function floatText(x, y, z, text, cls) { if ($('#floats').childElementCount > 40) return; const [l, t] = view.project(x, y, z), s = document.createElement('span'); s.textContent = text; s.className = cls; s.style.left = l + 'px'; s.style.top = t + 'px'; s.onanimationend = () => s.remove(); $('#floats').append(s); }
 function traits(b) { return [b.from && CLANS[b.from].name, b.boss && 'Boss', b.air && 'Flying', b.armor >= 0.25 && 'Armoured', b.ward >= 0.25 && 'Warded', b.tag].filter(Boolean).join(', '); }
+const coarse = matchMedia('(pointer:coarse)');
+let aim = null; // touch: the square chosen by the first tap. A second tap there, or the Build button, builds
 function setPlacing(id) {
-  placing = placing === id ? null : id; if (placing) { openShop(false); picked = null; slotOpen = null; view.select(null); }
+  aim = null; placing = placing === id ? null : id; if (placing) { openShop(false); picked = null; slotOpen = null; view.select(null); }
   view.setGhost(placing); play({ t: 'pick' }); if (placing && hover) ghostAt(...hover); rev = -1;
 }
 function openShop(on) {
@@ -90,12 +92,18 @@ function render() { // full redraw of panels; runs only when the rules change
   const label = $('#wave').textContent = mini ? 'Mini boss round' : n > WAVES.length ? `Endless wave ${n}` : `Wave ${n} / ${WAVES.length}`;
   $('#next').innerHTML = `<h2>${resting ? 'Coming next' : 'On the road'}<small>${label}</small></h2>` + w.map(([t, c]) => { const b = CREEPS[t], k = traits(b); return `<p class="${b.boss ? 'boss' : ''}"><b>${c > 1 ? c + ' ' : ''}${b.name}</b>${k ? `<span>${k}</span>` : ''}</p>`; }).join('') + (game.surge ? `<p class="surge"><b>+${game.surge}% creeps</b><span>Same total coins</span></p>` : '') + `<p class="sky"><b>${sky.name}</b><span>${sky.note}</span><i>${then.name} from wave ${n + left}</i></p>`;
   $('#go').disabled = !resting; $('#towers').textContent = `${game.towers.length}/${MAX_TOWERS}`; $('#count').classList.toggle('low', game.full());
+  document.body.classList.toggle('placing', !!placing); $('#tip').innerHTML = placing ? tip(TOWERS[placing]) : '';
   for (const b of document.querySelectorAll('#build button')) b.setAttribute('aria-pressed', b.dataset.id === placing);
   const p = $('#panel'), key = document.activeElement?.closest?.('#panel') && document.activeElement.dataset.key; p.hidden = !picked; document.body.classList.toggle('picked', !!picked || shopping);
   const q = $('#shop'), hold = document.activeElement?.closest?.('#shop') && document.activeElement.dataset.key; q.hidden = !shopping; $('#shopbtn').setAttribute('aria-expanded', shopping); $('#shopbtn i').hidden = !game.bag.length; $('#shopbtn i').textContent = game.bag.length;
   if (shopping) { const y = q.scrollTop; q.innerHTML = shopHtml(game, { armed, look, line: talk, face, price, close: icon('close') }); q.scrollTop = y; if (hold) q.querySelector(`[data-key="${hold}"]`)?.focus({ preventScroll: true }); }
   if (picked) { const y = p.scrollTop; p.innerHTML = panel(picked); p.scrollTop = y; if (key) p.querySelector(`[data-key="${key}"]`)?.focus(); if (shown !== picked) { p.scrollTop = 0; view.reveal(picked, p.getBoundingClientRect().top - 24); } } else if (shown) view.reveal(null);
   shown = picked;
+}
+// Small screens have no room for descriptions on the build bar, so the chosen tower explains itself where the wave list was.
+function tip(d) {
+  const short = game.coins < d.cost, range = +(d.range * (1 + (CLANS[clan].mod.range || 0))).toFixed(1);
+  return `<h2>${d.name}</h2><p>${d.note}</p><p class="how">${d.type === 'magic' ? 'Magic' : 'Physical'}, ${d.air ? 'hits flyers' : 'ground only'}${d.income ? '' : `, range ${range}`}${d.limit ? `, limit ${d.limit}` : ''}</p>` + (aim && !short ? '<button data-act="buildHere" class="main">Build here</button>' : `<p class="do">${short ? `${d.cost - game.coins} more coins needed` : coarse.matches ? 'Tap a square to see its range' : 'Click a square to build'}</p>`);
 }
 function panel(t) {
   const d = t.form, paths = PATHS[t.type], s = t.stats, cost = game.levelCost(t), up = LEVELS[t.level], now = LEVELS[t.level - 1];
@@ -135,6 +143,7 @@ function tick() { ticked = 0; // text updates, about ten times a second
   if (picked) set($('#tally'), `${picked.kills} kills, ${Math.round(picked.dealt).toLocaleString('en')} damage dealt.`);
 }
 const ACT = {
+  buildHere: () => { const at = aim, id = placing; if (at && game.build(id, ...at)) setPlacing(id); },
   place: id => setPlacing(id), close: () => pick(null),
   enhance: id => { if (!game.enhance(picked, id)) toast('Not enough coins', true); },
   slot: i => { i = +i; if (picked.gear[i]) { game.unequip(picked, i); slotOpen = i; } else slotOpen = slotOpen === i ? null : i; rev = -1; },
@@ -159,6 +168,7 @@ const ACT = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || b.dataset.act === 'help' || b.dataset.act === 'quality' || b.dataset.act === 'resumeGame')) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
 function buttons() {
+  document.body.classList.toggle('paused', paused); $('#paused span').textContent = coarse.matches ? 'Tap to resume' : 'Click or press Space to resume';
   $('[data-act=pause]').innerHTML = icon(paused ? 'play' : 'pause'); $('[data-act=pause]').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   $('[data-act=speed]').textContent = speed + 'x';
   $('[data-act=mute]').innerHTML = icon(muted ? 'mute' : 'sound'); $('[data-act=mute]').setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
@@ -208,7 +218,7 @@ const canvas = $('#scene'); let down = null;
 const cellAt = (x, y) => { const g = view.ground(x, y); if (!g) return null; const c = Math.round(g.x / CELL + (COLS - 1) / 2), r = Math.round(g.z / CELL + (ROWS - 1) / 2); return c >= 0 && r >= 0 && c < COLS && r < ROWS ? [c, r] : null; };
 function ghostAt(x, y) { const c = cellAt(x, y); if (!c) return view.moveGhost(null); const d = TOWERS[placing], b = TOWERS[placing].range * (1 + (CLANS[clan].mod.range || 0)); view.moveGhost(...c, game.canBuild(...c) && game.coins >= d.cost && !game.full() && !game.atLimit(placing), b); }
 canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; unlock(); });
-canvas.addEventListener('pointermove', e => { hover = [e.clientX, e.clientY]; if (!game) return; if (placing) ghostAt(...hover); const g = view.ground(...hover); if (g) game.collectNear(g.x, g.z, 1.3); });
+canvas.addEventListener('pointermove', e => { const touch = e.pointerType === 'touch'; hover = touch ? null : [e.clientX, e.clientY]; if (!game) return; if (placing && !touch) ghostAt(...hover); const g = view.ground(e.clientX, e.clientY); if (g) game.collectNear(g.x, g.z, 1.3); });
 canvas.addEventListener('pointerup', e => {
   if (!game || !down || e.button || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7) return;
   const g = view.ground(e.clientX, e.clientY); if (g) game.collectNear(g.x, g.z, 1.8);
@@ -216,6 +226,9 @@ canvas.addEventListener('pointerup', e => {
   if (!placing && view.pickShop(e.clientX, e.clientY)) return openShop(true);
   if (placing) {
     const c = cellAt(e.clientX, e.clientY), cost = TOWERS[placing].cost; if (!c) return;
+    if (e.pointerType === 'touch' && !(aim && aim[0] === c[0] && aim[1] === c[1])) { // first tap: show the tower and its range there
+      const ok = game.canBuild(...c) && game.coins >= cost && !game.full() && !game.atLimit(placing); if (!game.towerAt(...c)) ghostAt(e.clientX, e.clientY); aim = ok ? c : null; rev = -1; if (ok) return play({ t: 'pick' });
+    }
     if (game.build(placing, ...c)) { if (!e.shiftKey || game.coins < cost) setPlacing(placing); }
     else if (game.towerAt(...c)) pick(game.towerAt(...c)); else toast(!game.canBuild(...c) ? 'You cannot build there' : game.full() ? `You have all ${MAX_TOWERS} towers. Raise one, or sell one first` : game.atLimit(placing) ? `You can only have ${TOWERS[placing].limit} of these` : 'Not enough coins', true);
   } else { const c = cellAt(e.clientX, e.clientY); pick(view.pickTower(e.clientX, e.clientY) || (c && game.towerAt(...c)) || null); if (!picked && armed) arm(null); }

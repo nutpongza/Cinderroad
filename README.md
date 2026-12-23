@@ -22,6 +22,8 @@ From wave 21 every wave rolls a surge (`SURGE` in `src/data.js`): 5-20% more cre
 
 Look and roles: anime dark fantasy. Elf is green and white (poison, roots, moonlight), Human is gothic steel and clockwork, Ogre is rust and bone, Devil & Ghost is green and purple soul fire. Each clan has five themed towers and one kept from the first version, and its own core at the end of the road (`makeGate` in `src/models.js`, looks only). Tower ids in the code are the original ones, so old saves still load; the names players see are in `src/data.js`.
 
+Touch: the first tap on a square shows the tower and its range, a second tap or "Build here" builds. `#tip` describes the chosen tower on small screens. Upright phones: `home` in `src/view.js` backs the camera off until cave and core both show between the panels.
+
 The tower menu and the shop open along the bottom of the screen in place of the build bar. If the menu would cover the chosen tower, `reveal` in `src/view.js` slides the camera and slides it back on closing.
 
 After editing `src`, run `npm install` once, then `npm run build` to regenerate `index.html`.
