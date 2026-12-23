@@ -79,6 +79,20 @@ export const TOWERS = {
   reaper: { clan: 'veil', family: 'wild', name: 'Grasping Graveyard', cost: 120, dmg: 23, rate: 0.8, range: 4.8, type: 'magic', attack: 'pulse', air: false, slow: 0.35, note: 'Dead hands slow everything nearby' },
   banshee: { clan: 'veil', family: 'siege', name: 'Wailing Soul Furnace', cost: 150, dmg: 32, rate: 0.65, range: 5.4, type: 'magic', attack: 'pulse', air: true, burn: 0.6, note: 'Wide waves of purple hellfire' },
   headsman: { clan: 'veil', family: 'blade', name: 'Headsman', cost: 170, dmg: 125, rate: 0.75, range: 4.2, type: 'physical', attack: 'melee', air: false, execute: 0.15, note: 'Finishes foes below 15% health' },
+
+  vial: { clan: 'mage', family: 'siege', name: 'Acid Flask Sling', cost: 75, dmg: 22, rate: 0.8, range: 7.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.7, note: 'Glass flasks burst into burning acid' },
+  censer: { clan: 'mage', family: 'wild', name: 'Plague Censer', cost: 100, dmg: 18, rate: 0.8, range: 5.6, type: 'magic', attack: 'pulse', air: true, slow: 0.2, burn: 1.1, note: 'Poison fumes choke and slow all around' },
+  needler: { clan: 'mage', family: 'bow', name: 'Mercury Needler', cost: 110, dmg: 20, rate: 2, range: 8.5, type: 'physical', attack: 'shot', air: true, pen: 0.3, note: 'Fast needles, ignore 30% of armour' },
+  vat: { clan: 'mage', family: 'blade', name: 'Creature Vat', cost: 130, dmg: 78, rate: 1, range: 4.2, type: 'physical', attack: 'melee', air: false, burn: 0.3, curse: 0.15, note: 'Corroding claws, foes take +15% damage' },
+  still: { clan: 'mage', family: 'magic', name: 'Galvanic Still', cost: 145, dmg: 37, rate: 0.75, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, note: 'Copper lightning jumps through 4 foes' },
+  crucible: { clan: 'mage', family: 'siege', name: 'Great Crucible', cost: 180, dmg: 102, rate: 0.42, range: 10, type: 'magic', attack: 'splash', splash: 2.5, air: true, burn: 0.4, note: 'Volatile brew, huge explosions' },
+
+  rivet: { clan: 'dwarf', family: 'bow', name: 'Rivet Gun', cost: 70, dmg: 14, rate: 1.7, range: 7.5, type: 'physical', attack: 'shot', air: true, pen: 0.2, note: 'Red-hot rivets, ignore 20% of armour' },
+  hammer: { clan: 'dwarf', family: 'blade', name: 'Steam Hammer', cost: 115, dmg: 59, rate: 0.65, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.15, note: 'Pounds the ground, often stuns' },
+  smith: { clan: 'dwarf', family: 'wild', name: 'Rune Smith', cost: 125, dmg: 23, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { dmg: 0.15 }, note: 'Nearby towers deal 15% more damage' },
+  pipe: { clan: 'dwarf', family: 'magic', name: 'Dragon Pipe', cost: 140, dmg: 37, rate: 0.85, range: 6, type: 'magic', attack: 'pierce', pierce: 5, air: true, burn: 0.6, note: 'A jet of molten fire through 5 foes' },
+  bombard: { clan: 'dwarf', family: 'siege', name: 'Grand Bombard', cost: 155, dmg: 68, rate: 0.42, range: 10.5, type: 'physical', attack: 'splash', splash: 2.4, air: false, stun: 0.1, note: 'Great iron shells, can stun' },
+  breaker: { clan: 'dwarf', family: 'blade', name: 'Ironbreaker', cost: 175, dmg: 128, rate: 0.7, range: 4.2, type: 'physical', attack: 'melee', air: false, pen: 0.35, stun: 0.12, note: 'Giant hammer, ignores 35% of armour' },
 };
 
 // At level 2 a tower takes one of two paths, for good.
@@ -112,6 +126,20 @@ export const PATHS = {
   reaper: [{ name: 'Grave Robbers', note: '+90% coins from its kills', greed: 0.9, x: { dmg: 1.4 } }, { name: 'Mass Grave', note: 'Wider and deadlier, slows by 50%', slow: 0.5, x: { range: 1.25, dmg: 1.5 } }],
   banshee: [{ name: 'Howling Gale', note: 'Wider waves that push foes back', push: 2.5, x: { range: 1.2 } }, { name: 'Hell Choir', note: 'Double damage, foes take +15%', curse: 0.15, x: { dmg: 2.1 } }],
   headsman: [{ name: 'Executioner', note: 'Finishes foes below 30% health', execute: 0.3 }, { name: 'Butcher', note: 'Swings hit everything nearby', attack: 'pulse', x: { dmg: 0.75, range: 1.15 } }],
+
+  vial: [{ name: 'Aqua Regia', note: 'Acid burns more than twice as hot', burn: 1.6 }, { name: 'Volatile Mix', note: 'Bigger blast, far more damage', splash: 2.4, x: { dmg: 1.6 } }],
+  censer: [{ name: 'Sleeping Smoke', note: 'Slows by 45%, can stun', slow: 0.45, stun: 0.08 }, { name: 'Black Miasma', note: 'Deadlier poison that reaches further', burn: 1.9, x: { range: 1.2, dmg: 1.3 } }],
+  needler: [{ name: 'Triple Barrel', note: 'Needles for 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Midas Mercury', note: 'More damage, +80% coins from its kills', greed: 0.8, x: { dmg: 1.7 } }],
+  vat: [{ name: 'Corrosive Blood', note: 'Foes take +30% damage', curse: 0.3, x: { dmg: 1.3 } }, { name: 'Overgrown', note: 'Sweeps everything nearby, poisons more', attack: 'pulse', burn: 0.7, x: { dmg: 0.8, range: 1.1 } }],
+  still: [{ name: 'Leyden Battery', note: 'Lightning jumps 8 times', chain: 8 }, { name: 'Catalyst', note: 'Nearby towers attack 20% faster', aura: { spd: 0.2 }, x: { dmg: 1.3 } }],
+  crucible: [{ name: 'Alkahest', note: 'Melts armour: foes take +25% damage', curse: 0.25, x: { dmg: 1.2 } }, { name: 'Magnum Opus', note: 'Slower, but more than double damage', splash: 3, x: { dmg: 2.3, rate: 0.85 } }],
+
+  rivet: [{ name: 'Twin Drums', note: 'Shoots 75% faster', x: { rate: 1.75 } }, { name: 'Bridge Bolts', note: 'Heavy bolts ignore 50% of armour', pen: 0.5, x: { dmg: 1.7 } }],
+  hammer: [{ name: 'Earthshaker', note: 'Reaches further, stuns more', stun: 0.24, x: { range: 1.3 } }, { name: 'Double Piston', note: 'Pounds 70% faster', x: { rate: 1.7 } }],
+  smith: [{ name: 'Rune of Ruin', note: 'Nearby towers deal +30% damage', aura: { dmg: 0.3 }, x: { dmg: 1.2 } }, { name: 'Rune of Frost', note: 'Double damage, slows by 35%', slow: 0.35, x: { dmg: 2 } }],
+  pipe: [{ name: 'Long Throat', note: 'Longer jet through 9 foes', pierce: 9, x: { range: 1.3 } }, { name: 'White Heat', note: 'Hotter, and burns for longer', burn: 1.3, x: { dmg: 1.6 } }],
+  bombard: [{ name: 'Sky Fuse', note: 'Hits flyers, fires 45% faster', air: true, x: { rate: 1.45 } }, { name: 'Mountain Cracker', note: 'Wider blast, stuns far more often', splash: 3.2, stun: 0.25, x: { dmg: 1.25 } }],
+  breaker: [{ name: 'Giantsbane', note: '+80% damage to bosses', bossDmg: 0.8, x: { dmg: 1.3 } }, { name: 'Anvil Oath', note: 'Stuns often, ignores 60% of armour', stun: 0.28, pen: 0.6, x: { dmg: 1.2 } }],
 };
 
 // One free power per clan. It recharges only while a wave is running.
@@ -121,6 +149,8 @@ export const POWERS = {
   human: { name: 'Rally', note: 'All towers attack 70% faster for 9 seconds', rally: 0.7, time: 9 },
   ogre: { name: 'Earthquake', note: 'Hurts and stuns every foe on the ground', hurt: 0.35, stun: 2.5 },
   veil: { name: 'Night Terror', note: 'Foes flee back down the road and take +25% damage', fear: 2.6, curse: 0.25, time: 6 },
+  mage: { name: 'Acid Rain', note: 'Burns and slows every foe, who take +20% damage', hurt: 0.4, slow: 0.4, curse: 0.2, time: 5 },
+  dwarf: { name: 'Mountain Barrage', note: 'Shells hurt and stun every foe, flyers too', hurt: 0.55, stun: 1.6, air: true },
 };
 
 export const CLANS = {
@@ -128,6 +158,8 @@ export const CLANS = {
   human: { name: 'Human', house: 'Free Holds of Marrowick', perk: '+30% coins from every kill', style: 'Dark faith, clockwork and coin', color: '#e9b949', mod: { coin: 0.3 } },
   ogre: { name: 'Ogre', house: 'Clan Mudtooth', perk: '+20% damage', style: 'Rust, bone and burning slag', color: '#e5733f', mod: { dmg: 0.2 } },
   veil: { name: 'Devil & Ghost', house: 'The Hollow Choir', perk: 'Ignores 30% of armour and ward', style: 'Soul fire and curses', color: '#b58cf0', mod: { pen: 0.3 } },
+  mage: { name: 'Alchemist', house: 'The Verdigris College', perk: 'Acid, poison and fire burn 50% stronger', style: 'Acid, fumes and volatile brews', color: '#4fc9a4', mod: { burn: 0.5 } },
+  dwarf: { name: 'Dwarf', house: 'Hearths of Kharn Dural', perk: 'Stuns last 50% longer, ignores 15% of armour', style: 'Big guns, hammers and molten iron', color: '#e0a44c', mod: { pen: 0.15, stun: 0.5 } },
 };
 for (const id in CLANS) CLANS[id].towers = Object.keys(TOWERS).filter(t => TOWERS[t].clan === id);
 
@@ -200,7 +232,7 @@ export const CREEPS = {
   azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 90, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
-// Each clan is attacked by the other three. A foe fills the role of one of the creeps above ('as': same health, speed and
+// Each clan is attacked by the others. A foe fills the role of one of the creeps above ('as': same health, speed and
 // resistances, so every line-up is equally hard) but belongs to a clan and looks the part. 'look' picks its trail and how it dies.
 const HOME = { boar: 'ogre', raider: 'ogre', ram: 'ogre', greymaw: 'ogre', gorrund: 'ogre', outcast: 'elf', stag: 'elf', serpent: 'elf', oathless: 'human', aldous: 'human', spider: 'veil', spiderling: 'veil', skitter: 'veil', bat: 'veil', ghost: 'veil', imp: 'veil', runner: 'veil' };
 for (const id in HOME) CREEPS[id].from = HOME[id];
@@ -222,14 +254,23 @@ foe('boulder', 'scorpion', 'ogre', 'Spiked Boulders', 'boulder'); foe('bogshaman
 // Devil & Ghost
 foe('lantern', 'raven', 'veil', 'Grave Lanterns', 'lantern'); foe('acolyte', 'outcast', 'veil', 'Hollow Acolytes', 'acolyte'); foe('boneguard', 'oathless', 'veil', 'Bone Guards', 'boneguard');
 foe('tormentor', 'raider', 'veil', 'Chain Tormentors', 'boneguard');
+// Alchemist
+foe('droplet', 'spiderling', 'mage', 'Acid Droplets', 'slime'); foe('slime', 'spider', 'mage', 'Vitriol Slimes', 'slime', { brood: 'droplet' }); foe('moth', 'bat', 'mage', 'Fume Moths', 'moth');
+foe('homunculus', 'imp', 'mage', 'Runaway Homunculi', 'homunculus'); foe('adept', 'outcast', 'mage', 'Masked Adepts', 'adept'); foe('golem', 'oathless', 'mage', 'Copper Golems', 'golem');
+foe('azoth', 'aldous', 'mage', 'Magister Azoth', 'azoth');
+// Dwarf
+foe('badger', 'wolf', 'dwarf', 'Tunnel Badgers', 'wolf'); foe('ornithopter', 'raven', 'dwarf', 'Ornithopters', 'ornithopter'); foe('minecart', 'scorpion', 'dwarf', 'Slag Carts', 'minecart');
+foe('delver', 'raider', 'dwarf', 'Deep Delvers', 'delver'); foe('ironclad', 'oathless', 'dwarf', 'Hearth Ironclads', 'oathless'); foe('brokk', 'gorrund', 'dwarf', 'Thane Brokk Emberbeard', 'gorrund');
 
 // Who comes instead of whom, by the clan that is defending. Used from this wave on; the first waves are the wild animals of the road.
 export const RIVALS_FROM = 3;
 export const RIVALS = {
-  elf: { rat: 'runt', raven: 'lantern', wolf: 'hound', stag: 'charger', outcast: 'acolyte', scorpion: 'boulder', serpent: 'bogshaman', wyrm: 'mire' },
-  human: { rat: 'sprite', raven: 'hawk', wolf: 'lynx', greymaw: 'elder', spider: 'thornling', raider: 'treant', oathless: 'boneguard', scorpion: 'boulder', aldous: 'ysmere' },
-  ogre: { rat: 'terrier', boar: 'levy', raven: 'falcon', wolf: 'hound', greymaw: 'bray', raider: 'tormentor', scorpion: 'cart', ram: 'destrier', gorrund: 'odo' },
-  veil: { rat: 'runt', boar: 'levy', raven: 'vulture', wolf: 'hyena', spider: 'thornling', raider: 'halberd', ghost: 'dryad', bat: 'dove', imp: 'moonling', runner: 'courier', scorpion: 'cart', skitter: 'thornqueen', serpent: 'bogshaman' },
+  elf: { rat: 'runt', raven: 'ornithopter', wolf: 'hound', stag: 'charger', bat: 'moth', outcast: 'acolyte', oathless: 'ironclad', scorpion: 'boulder', serpent: 'bogshaman', wyrm: 'mire' },
+  human: { rat: 'sprite', raven: 'hawk', wolf: 'badger', greymaw: 'elder', spider: 'slime', raider: 'treant', oathless: 'boneguard', imp: 'homunculus', scorpion: 'minecart', aldous: 'ysmere' },
+  ogre: { rat: 'terrier', boar: 'levy', raven: 'falcon', wolf: 'lynx', greymaw: 'bray', outcast: 'adept', oathless: 'golem', raider: 'delver', scorpion: 'cart', ram: 'destrier', gorrund: 'odo' },
+  veil: { rat: 'runt', boar: 'levy', raven: 'vulture', wolf: 'hyena', spider: 'thornling', raider: 'halberd', ghost: 'dryad', bat: 'dove', imp: 'moonling', runner: 'courier', oathless: 'golem', scorpion: 'minecart', skitter: 'thornqueen', serpent: 'bogshaman', gorrund: 'brokk' },
+  mage: { rat: 'terrier', raven: 'ornithopter', wolf: 'badger', raider: 'delver', oathless: 'boneguard', scorpion: 'minecart', ghost: 'dryad', outcast: 'acolyte', bat: 'dove', wyrm: 'mire', gorrund: 'brokk' },
+  dwarf: { rat: 'sprite', raven: 'lantern', wolf: 'hyena', spider: 'slime', raider: 'tormentor', oathless: 'golem', bat: 'moth', imp: 'homunculus', outcast: 'adept', scorpion: 'boulder', ram: 'destrier', aldous: 'azoth' },
 };
 export const rivalOf = (clan, type) => RIVALS[clan]?.[type] || type;
 

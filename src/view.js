@@ -12,7 +12,7 @@ import { air, setFine, crowdMats, solidMat, plantMat, groundMat, roadMat, waterM
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
 import { Battle } from './battle.js';
-import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
+import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeFlask, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
@@ -21,6 +21,8 @@ const THEMES = {
   human: { sky: '#b8a488', gnd: '#4c4c38', grass: ['#565e3c', '#686a42', '#4a5638'], road: '#8a7258', stone: '#8a8480', leaf: '#465a30', leaf2: '#6a6e38', trunk: '#4f3c30', hill: '#565e3e', flower: '#a83a34', look: 'noon', soil: '#64503a' },
   ogre: { sky: '#a0583e', gnd: '#46291f', grass: ['#5e5030', '#6a5836', '#50462c'], road: '#4a362e', stone: '#5f4e44', leaf: '#54502c', leaf2: '#665a32', trunk: '#382822', hill: '#6a3c2c', flower: '#c07a34', look: 'dusk', soil: '#5a3e28' },
   veil: { sky: '#4c4273', gnd: '#2c2440', grass: ['#5a586c', '#686478', '#4e4c60'], road: '#7d768a', stone: '#6a6285', leaf: '#4b3f6b', leaf2: '#4b3f6b', trunk: '#302840', dead: true, hill: '#443a68', flower: '#9f7cf0', look: 'night', soil: '#3f3648' },
+  mage: { sky: '#8fa89a', gnd: '#38463c', grass: ['#5c6a46', '#6e7a4c', '#4c5a42'], road: '#86766a', stone: '#7c8a86', leaf: '#4c6a4a', leaf2: '#a8733a', trunk: '#4a382e', hill: '#566a5c', flower: '#e08a3a', look: 'morning', soil: '#5a4a3c' },
+  dwarf: { sky: '#98a2b0', gnd: '#404248', grass: ['#5a6056', '#6a6e62', '#4c524c'], road: '#6e6660', stone: '#74747a', leaf: '#344c40', leaf2: '#466050', trunk: '#3c3028', hill: '#64666e', flower: '#e0a44c', look: 'noon', soil: '#4c443e' },
 };
 // Graphics levels. dpr: sharpest pixel ratio used. plants: share of scenery drawn. glow: bloom around lights and lava.
 export const QUALITY = {
@@ -109,7 +111,7 @@ export class View {
     this.range = new THREE.Group(); this.range.visible = false;
     this.range.add(new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.1, depthWrite: false })), new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 80).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.85, depthWrite: false })));
     this.range.position.y = 0.12; this.fx.add(this.range);
-    this.shotGeo = { arrow: makeArrow(), bolt: makeArrow(true), rock: new THREE.IcosahedronGeometry(0.3, 1), tar: new THREE.IcosahedronGeometry(0.24, 2), hawk: makeHawkShot() };
+    this.shotGeo = { arrow: makeArrow(), bolt: makeArrow(true), rock: new THREE.IcosahedronGeometry(0.3, 1), tar: new THREE.IcosahedronGeometry(0.24, 2), hawk: makeHawkShot(), flask: makeFlask() };
     this.rockMat = new THREE.MeshStandardMaterial({ color: '#8d8a83', flatShading: true });
     this.tarMat = new THREE.MeshStandardMaterial({ color: '#2b1a14', roughness: 0.25 });
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.3, 'rgba(255,255,255,0.5)'); q.addColorStop(0.65, 'rgba(255,255,255,0.12)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
@@ -296,7 +298,7 @@ export class View {
     this.shades.count = i; this.shades.instanceMatrix.needsUpdate = true;
   }
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  idle(o, T, dt) { const u = o.userData; if (u.spin) u.head.rotation.y += dt * 0.9; else u.head.rotation.y += Math.sin(T * 0.8 + o.position.x) * 0.002; if (u.bob) u.head.position.y = u.y + Math.sin(T * 2) * 0.07; if (u.arm) u.arm.rotation.x = -0.9 + Math.sin(T * 1.6 + o.position.x) * 0.06; }
+  idle(o, T, dt) { const u = o.userData; if (u.still) return; if (u.spin) u.head.rotation.y += dt * 0.9; else u.head.rotation.y += Math.sin(T * 0.8 + o.position.x) * 0.002; if (u.bob) u.head.position.y = u.y + Math.sin(T * 2) * 0.07; if (u.arm) u.arm.rotation.x = -0.9 + Math.sin(T * 1.6 + o.position.x) * 0.06; }
   syncTowers(game, dt) {
     const eye = this.camera.position, close = this.quality.fine ? 1 : 0.6;
     const seen = new Set();
@@ -310,8 +312,8 @@ export class View {
       const u = v.root.userData, s = (1 + tier * 0.09) * (this.calm ? 1 : 1 - (1 - v.pop) ** 2 + Math.sin(v.pop * Math.PI) * 0.15);
       v.root.scale.setScalar(Math.max(0.01, s));
       this.idle(v.root, this.time, dt);
-      if (!u.spin) { let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); u.head.rotation.y += d * Math.min(1, dt * 14); }
-      if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else u.head.position.y = u.y - v.kick * 0.1 + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
+      if (!u.spin && !u.still) { let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); u.head.rotation.y += d * Math.min(1, dt * 14); }
+      if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else u.head.position.y = u.y - v.kick * (u.still ? 0.28 : 0.1) + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
       this.battle.towerIdle(t, v, dt);
     }
     for (const [id, v] of this.towers) if (!seen.has(id)) { v.root.removeFromParent(); this.towers.delete(id); }

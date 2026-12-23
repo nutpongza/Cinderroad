@@ -62,12 +62,27 @@ const FIRE = { // a tower attacks
   reaper: () => [hit('twig', 0.3, 0.7), hit('creak', 0.16, 0.8), hit('moan', 0.1, 0.75, 0.05, { echo: 1 })],
   banshee: () => [hit('fire', 0.36, 0.8, 0, { lp: 3000 }), hit('scream', 0.07, 0.8, 0, { echo: 1, hp: 350 })],
   headsman: () => [hit('swish', 0.18, 1.1), hit('chop', 0.5, 0.75, 0.12), hit('metal', 0.25, 0.8, 0.12)],
+  vial: () => [hit('swish', 0.16, 1.5), hit('ice', 0.1, 1.8, 0.03)],
+  censer: () => [hit('fire', 0.22, 1.7, 0, { hp: 500 }), hit('metal', 0.12, 0.7), hit('moan', 0.04, 1.8)],
+  needler: () => [hit('latch', 0.14, 1.7), hit('swish', 0.1, 2.2, 0.01)],
+  vat: () => [hit(SQUISH, 0.32, 0.9), hit('grunt2', 0.13, 1.7), hit('swish', 0.16, 1.4)],
+  still: () => [hit('zap', 0.26, 1.4), hit('spell', 0.1, 1.8)],
+  crucible: () => [hit('pour', 0.3, 0.9), hit('boom', 0.35, 1.1, 0.02, { lp: 2200 }), hit('ice', 0.1, 0.8, 0.05)],
+  rivet: () => [hit('hammer2', 0.2, 1.7), hit('metal', 0.16, 1.5, 0.02)],
+  hammer: () => [hit('slam1', 0.45, 0.85), hit('clang', 0.3, 0.6), hit('fire', 0.12, 2, 0.12, { hp: 900 })],
+  smith: () => [hit('anvil', 0.4, 1), hit('chime', 0.12, 1.1, 0.05, { echo: 1 })],
+  pipe: () => [hit('fire', 0.42, 1, 0, { lp: 3800 }), hit('roar1', 0.09, 1.3), hit('swoop', 0.2, 0.6)],
+  bombard: () => [hit('boom', 0.75, 0.52, 0, { lp: 2400 }), hit('deep', 0.4, 1), hit('metal', 0.14, 0.6, 0.12)],
+  breaker: () => [hit('swish', 0.2, 0.8), hit('slam2', 0.45, 1, 0.1), hit('anvil', 0.25, 0.8, 0.11)],
 };
 const BURST = { // where a shot with a blast lands
   mortar: () => [hit('blast', 0.42, 1.05, 0, { echo: 0.9 }), hit('deep', 0.4, 1.1), hit(ROCK, 0.2, 0.8, 0.06)],
   hurler: () => [hit(SQUISH, 0.3, 0.6), hit(SLAM, 0.3, 0.8), hit('fire', 0.2, 1.1, 0, { lp: 2600 })],
   furnace: () => [hit('fire', 0.38, 0.9, 0, { lp: 2600 }), hit('deep', 0.2, 1.5), hit('crackle', 0.35, 1, 0.1)],
   hex: () => [hit('ghost', 0.16, 0.8, 0, { echo: 1 })],
+  vial: () => [hit('ice', 0.3, 1.4), hit(SQUISH, 0.22, 1.2, 0.02), hit('fire', 0.16, 1.9, 0.05, { hp: 700 })],
+  crucible: () => [hit('blast', 0.42, 0.9, 0, { echo: 0.9 }), hit('ice', 0.2, 0.9), hit('spell', 0.16, 0.8, 0.05, { echo: 1 })],
+  bombard: () => [hit('blast', 0.48, 0.85, 0, { echo: 0.9 }), hit('deep', 0.5, 0.9), hit(ROCK, 0.3, 0.7, 0.06)],
 };
 const thud = [hit(PUNCH, 0.3, 1), hit('soft', 0.3, 1.15, 0.12)], horse = [hit('horse', 0.17, 1), ...thud], plated = [hit('plate', 0.3, 0.95), hit('metal', 0.2, 0.8, 0.09), hit('soft', 0.3, 1, 0.1)], bug = [hit(SQUISH, 0.35, 0.95)], spirit = [hit('ghost', 0.2, 1.25, 0, { echo: 1 }), hit('moan', 0.09, 1.35)], ogre = [hit(GRUNT, 0.26, 0.95), hit('soft', 0.45, 0.8, 0.15)], tree = [hit('creak', 0.3, 0.75), hit(['wood1', 'chop'], 0.4, 0.8, 0.1), hit('leaves', 0.2, 1, 0.1)];
 const DIE = { // by what it was made of
@@ -75,6 +90,8 @@ const DIE = { // by what it was made of
   spider: bug, spiderling: bug, scorpion: [hit(SQUISH, 0.35, 0.8), hit('chop', 0.25, 1.2)], serpent: [hit(SQUISH, 0.3, 0.7), hit('soft', 0.3, 1)], stag: horse, charger: horse, courier: horse, runner: horse, ram: [hit('horse', 0.17, 0.85), ...plated],
   raider: ogre, runt: [hit(GRUNT, 0.16, 1.7), ...thud], bogshaman: ogre, ghost: spirit, lantern: [hit('ice', 0.22, 1.3), ...spirit], moonling: [hit('chime', 0.16, 1.2, 0, { echo: 1 }), ...thud], sprite: [hit('leaves', 0.2, 1.3), hit(PUNCH, 0.2, 1.2)], treant: tree,
   oathless: plated, levy: [hit('wood1', 0.35, 1.1), hit('metal', 0.15, 1), ...thud], boneguard: [hit('chop', 0.35, 1.3), hit('twig', 0.35, 0.7, 0.05), hit('metal', 0.2, 0.9, 0.1)], cart: [hit('wood1', 0.5, 0.8), hit('creak', 0.25, 0.9), hit('chop', 0.3, 0.8, 0.14)], boulder: [hit(ROCK, 0.5, 0.8)], imp: [hit('fire', 0.22, 1.7), hit('grunt2', 0.12, 1.9)], acolyte: [hit('moan', 0.1, 1.2), ...thud], outcast: thud,
+  slime: [hit(SQUISH, 0.4, 0.75), hit('pour', 0.16, 1.4)], moth: [hit('swoop', 0.2, 1.2), hit('hawk', 0.07, 2)], homunculus: [hit(SQUISH, 0.25, 1.3), hit('grunt2', 0.12, 2)], adept: [hit('ice', 0.2, 1.3), ...thud], golem: [hit('clang', 0.3, 0.6), hit('metal', 0.3, 0.7, 0.1), hit('bell', 0.08, 0.6)],
+  ornithopter: [hit('wood1', 0.4, 1.1), hit('metal', 0.2, 1.2, 0.06), hit('creak', 0.2, 1.2, 0.1)], minecart: [hit('clang', 0.3, 0.7), hit(ROCK, 0.4, 0.9, 0.06)], delver: [hit(GRUNT, 0.24, 1.15), ...plated],
 };
 const SOUND = {
   thunder: () => [hit('thunder', 1, R(0.75, 1), 0.35, { echo: 0.8 })],
@@ -90,6 +107,8 @@ const SOUND = {
     human: () => [hit('horn', 0.6, 1.33, 0, { echo: 1 }), hit('horn', 0.45, 2, 0.35, { echo: 1 }), hit('bell', 0.35, 0.7, 0.5), hit('blade1', 0.4, 0.9, 0.6)],
     ogre: () => [hit('blast', 0.7, 0.6), hit('deep', 0.9, 0.6), hit('rock1', 0.6, 0.6, 0.15), hit('rock2', 0.6, 0.55, 0.4), hit('slam1', 0.8, 0.5, 0.7), hit('roar1', 0.35, 0.8, 0.1)],
     veil: () => [hit('scream', 0.35, 0.62, 0, { echo: 1, lp: 3500 }), hit('moan', 0.4, 0.6, 0.1, { echo: 1 }), hit('ghost', 0.4, 0.5, 0.2, { echo: 1 }), hit('laugh', 0.25, 0.7, 0.7, { echo: 1 })],
+    mage: () => [hit('thunder', 0.45, 1.2, 0, { echo: 1 }), hit('pour', 0.5, 0.8, 0.1), hit('fire', 0.4, 1.8, 0.35, { hp: 600 }), hit('spell', 0.3, 0.6, 0.05, { echo: 1 })],
+    dwarf: () => [hit('horn', 0.4, 0.8, 0, { echo: 1 }), ...[0.05, 0.2, 0.38, 0.6].map(d => hit('boom', 0.6, R(0.5, 0.7), d, { lp: 2600 })), hit('blast', 0.6, 0.7, 0.3, { echo: 1 }), hit('blast', 0.5, 0.6, 0.65, { echo: 1 })],
   })[e.clan]?.(),
   summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), hit('horn', 0.45, 0.9, 0.3, { echo: 1 })],
   leak: () => [hit('wood1', 0.8, 0.6), hit('slam1', 0.6, 0.7), hit('creak', 0.4, 0.7, 0.15), hit('bigbell', 0.4, 0.8, 0.1)],

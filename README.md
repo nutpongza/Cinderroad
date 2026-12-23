@@ -1,6 +1,6 @@
 # Cinderroad
 
-A 3D tower defence game with an original fantasy setting: four clans, six towers each, four maps. Open `index.html` in a browser to play; no install or internet needed.
+A 3D tower defence game with an original fantasy setting: six clans, six towers each, four maps. Open `index.html` in a browser to play; no install or internet needed.
 
 - `src/data.js`: all tunable numbers (maps, towers, levels and paths, clan powers, creeps and what they resist, mini and final bosses, weather, 30 waves and endless mode, weapon families, gear, special items and the fourth slot, difficulty curve)
 - `src/sim.js`: game rules, no graphics
@@ -20,7 +20,7 @@ Characters follow one anime style: `eye`, `lock` (hair and spikes), `head`, `ogr
 
 From wave 21 every wave rolls a surge (`SURGE` in `src/data.js`): 5-20% more creeps that share the wave's usual coins, so the total does not change. The roll is kept in the save. Each map's `hp` sets its late difficulty and `early` keeps the first ten waves gentler.
 
-Look and roles: anime dark fantasy. Elf is green and white (poison, roots, moonlight), Human is gothic steel and clockwork, Ogre is rust and bone, Devil & Ghost is green and purple soul fire. Each clan has five themed towers and one kept from the first version, and its own core at the end of the road (`makeGate` in `src/models.js`, looks only). Tower ids in the code are the original ones, so old saves still load; the names players see are in `src/data.js`.
+Look and roles: anime dark fantasy. Elf is green and white (poison, roots, moonlight), Human is gothic steel and clockwork, Ogre is rust and bone, Devil & Ghost is green and purple soul fire, Alchemist is copper and verdigris with acid and fumes, Dwarf is stone and brass with molten iron. The first four clans have five themed towers and one kept from the first version. Every clan has its own core at the end of the road (`makeGate` in `src/models.js`, looks only). Tower ids in the code are the original ones, so old saves still load; the names players see are in `src/data.js`.
 
 Touch: the first tap on a square shows the tower and its range, a second tap or "Build here" builds. `#tip` describes the chosen tower on small screens. Upright phones: `home` in `src/view.js` backs the camera off until cave and core both show between the panels.
 
@@ -33,7 +33,7 @@ The graphics level (Low, Medium, High) is on the title screen and in the help wi
 
 If a device still cannot keep up, `watch()` in `src/main.js` lowers the resolution a little before it lowers the level. The iPhone SE 2 (375 by 667 points) is the phone the game is laid out and budgeted for.
 
-From wave 3 each clan is attacked by the armies of the other three. `RIVALS` in `src/data.js` says who comes instead of whom; a stand-in copies the numbers of the creep it replaces, so the waves stay equally hard.
+From wave 3 each clan is attacked by the armies of the other clans. `RIVALS` in `src/data.js` says who comes instead of whom; a stand-in copies the numbers of the creep it replaces, so the waves stay equally hard.
 
 To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cells and an optional river. The bridges, scenery and title-screen preview follow from it.
 
@@ -44,3 +44,5 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 - Graphics, effects, game UI, debugging and gameplay: [threejs-game-skills](https://github.com/majidmanzarpour/threejs-game-skills) (MIT, commit `def2d5b`)
 - `threejs-asset-generator`, designing 3D models in code and checking their meshes (holes, inside-out faces, triangle budget, symmetry): [ThreeJS-modeling-skill](https://github.com/Luciansvon/ThreeJS-modeling-skill) (MIT, commit `5dd351f`; credits in its `THIRD_PARTY_NOTICES.md`). Its scripts need their own `npm install` inside that folder
 - `threejs-headless-visual-verification`, checking models by screenshot from fixed views: [ghibli-threejs](https://github.com/nicksonthc/ghibli-threejs) (MIT, commit `7bf1a58`)
+
+To add a clan: `TOWERS`, `PATHS`, `POWERS`, `CLANS`, its creeps (`foe`) and `RIVALS` in `src/data.js`; palette, `BASE`, `TOWER`, `POST`, `CREEP` and `makeGate` in `src/models.js`; `THEMES` in `src/view.js`; shots, hits and the clan power in `src/battle.js`; sounds in `src/audio.js`; icons in `src/icons.js`; the power tint in `src/style.css`.

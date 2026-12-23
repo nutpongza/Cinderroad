@@ -110,9 +110,10 @@ export class Game {
     const p = POWERS[this.clan]; this.powerCd = POWER_WAIT;
     if (p.rally) this.rallyT = p.time;
     for (const c of [...this.creeps]) {
-      if (c.dead || (p.stun && c.b.air)) continue;
+      if (c.dead || (p.stun && c.b.air && !p.air)) continue;
       const k = this.grip(c);
       if (p.stun) c.stunT = Math.max(c.stunT, p.stun * this.hold(c));
+      if (p.slow && (c.slowT <= 0 || p.slow * this.hold(c) >= c.slow)) { c.slow = p.slow * this.hold(c); c.slowT = p.time; }
       if (p.fear) c.fearT = p.fear * k;
       if (p.curse && (c.curseT <= 0 || p.curse >= c.curse)) { c.curse = p.curse; c.curseT = p.time; }
       if (p.hurt) this.wound(c, waveHp(this.wave) * endlessHp(this.wave) * this.map.hp * p.hurt * (c.b.boss ? 3 : 1), this.hero);
@@ -199,7 +200,7 @@ export class Game {
         rate: b.rate * (1 + 0.08 * k.swift) * (1 + s.spd + (s.aSpd || 0)),
         range: b.range * (1 + 0.04 * k.sight) * (1 + s.range + (mod.range || 0)),
         crit: Math.min(1, 0.05 + 0.04 * k.fate + s.crit + (s.aCrit || 0) + (mod.crit || 0)),
-        slow: s.slow, burn: s.burn * (1 + (sky.burn || 0)), greed: s.greed, pen: s.pen, arc: s.arc, curse: b.curse || 0, stun: b.stun || 0,
+        slow: s.slow, burn: s.burn * (1 + (sky.burn || 0) + (mod.burn || 0)), greed: s.greed, pen: s.pen, arc: s.arc, curse: b.curse || 0, stun: b.stun || 0,
       };
     }
     this.rev++;
@@ -335,7 +336,7 @@ export class Game {
     const k = this.grip(c), h = this.hold(c);
     if (s.slow) { if (c.slowT <= 0 || s.slow * h >= c.slow) { c.slow = s.slow * h; c.slowT = 1.6; } }
     if (s.burn) { const dps = s.dmg * mult * s.burn / 3; if (c.burnT <= 0 || dps >= c.burn) { c.burn = dps; c.burnT = 3; c.burnBy = t; } }
-    if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * h; c.stunCd = 3; }
+    if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * h * (1 + (CLANS[this.clan].mod.stun || 0)); c.stunCd = 3; }
     if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c, tower: t }); }
     if (crit) this.emit('crit', { x: c.x, z: c.z, air: c.b.air, dmg });
     this.emit('hit', { creep: c, tower: t });

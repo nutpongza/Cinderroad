@@ -65,7 +65,9 @@ export class Clay {
   slope(x, y, z) { const e = this.h * 0.8, a = this.at(x + e, y, z) - this.at(x - e, y, z), b = this.at(x, y + e, z) - this.at(x, y - e, z), c = this.at(x, y, z + e) - this.at(x, y, z - e), l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l]; }
 
   // h: size of one facet. dark: strength of the shadow in creases.
-  geo(h, dark = 1) { const done = piece(() => [this.skin(h, dark), this.f, this.n, this.o]); [, this.f, this.n, this.o] = done; this.h = h; return done[0]; }
+  geo(h, dark = 1) {
+    // A facet wider than an arm would skip the arm, so the coarse far-away shapes stop near the size of their thickest part.
+    let r = 0; for (const q of this.list) if (!q.cut && !q.stain) r = Math.max(r, q.pts ? Math.max(...q.pts.map(p => p[3])) : Math.min(...q.r)); h = Math.min(h, Math.max(r * 1.2, h * 0.55)); const done = piece(() => [this.skin(h, dark), this.f, this.n, this.o]); [, this.f, this.n, this.o] = done; this.h = h; return done[0]; }
   skin(h, dark) {
     this.bake(h); const { f: F, n: [nx, ny, nz], o: O, cc: C } = this, sx = nx, sy = nx * ny, cell = new Int32Array(F.length).fill(-1), pos = [], nor = [], paint = [], idx = [], E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]], off = [0, 1, sx, sx + 1, sy, sy + 1, sy + sx, sy + sx + 1];
     for (let z = 0; z < nz - 1; z++) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) {

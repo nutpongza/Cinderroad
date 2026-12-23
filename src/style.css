@@ -106,6 +106,8 @@ body.picked #build{display:none}
 #tip{grid-row:1/4}.placing #left{align-items:start}#left #tip button.main{min-height:36px;padding:4px 14px}
 }
 @media(max-width:400px){#build b{font-size:13px}}
+@media(max-width:760px),(max-height:480px){#clans{grid-template-columns:repeat(3,1fr)}#clans button{padding:6px 4px;min-height:44px;place-items:center}#clans b{font-size:19px;white-space:nowrap}#clans span{display:none}}
+@media(max-width:400px){#clans b{font-size:17px}}
 @media(max-height:480px) and (orientation:landscape){
 #top{height:44px}.tools button,#shopbtn{min-height:38px;height:38px}#left{left:6px;right:auto;top:50px;bottom:auto;width:200px;grid-template-columns:1fr}#next,#tip{grid-row:auto}.placing #go,.placing #power{display:none}#next:not(.open){max-height:calc(100vh - 256px);overflow:hidden auto}#next.open{position:absolute;z-index:4;top:0;left:0;width:380px;max-height:calc(100vh - 154px);overflow:auto;display:block;columns:2}#next.open p{break-inside:avoid;margin:0 0 4px}#next.open p span{display:block}#build{display:grid;left:6px;right:6px}#build button>.art{width:30px;height:30px}
 #panel,#shop{left:212px;right:0;bottom:0;max-height:60%;border-radius:0;padding:10px;gap:10px 14px}#panel{grid-template-columns:repeat(2,minmax(0,1fr))}#panel .side{display:grid}#panel .ops{grid-template-columns:minmax(0,1fr)}#panel header .art{width:40px;height:40px}#panel h2{font-size:22px}#panel dd{font-size:18px}#boss{top:50px;width:min(300px,calc(100% - 424px));left:calc(50% + 100px)}#toast{top:104px}.bossy #toast{top:126px}#title{inset:0 auto 0 0;width:min(400px,60%);max-height:none}
@@ -115,5 +117,5 @@ body.picked #build{display:none}
 
 /* a wash of colour at the edges of the screen while a clan power goes off */
 #cast{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:0;background:radial-gradient(ellipse at center,transparent 45%,var(--cast));--cast:#7fb8ff99}
-#cast[data-clan=human]{--cast:#ffc84a99}#cast[data-clan=ogre]{--cast:#ff5a1a99}#cast[data-clan=veil]{--cast:#5a1aa8cc}
+#cast[data-clan=human]{--cast:#ffc84a99}#cast[data-clan=ogre]{--cast:#ff5a1a99}#cast[data-clan=veil]{--cast:#5a1aa8cc}#cast[data-clan=mage]{--cast:#8fc42a99}#cast[data-clan=dwarf]{--cast:#ff8a2a99}
 #cast.on{animation:cast 1.5s ease-out}@keyframes cast{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
