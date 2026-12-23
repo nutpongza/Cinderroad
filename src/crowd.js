@@ -12,6 +12,7 @@ export class Crowd {
     if (!p || p.n === p.mesh.instanceMatrix.count) {
       const old = p?.mesh, m = new THREE.InstancedMesh(mesh.geometry, dying ? mats.dying : mats.alive, old ? old.instanceMatrix.count * 2 : 8);
       m.setColorAt(0, MARK.setRGB(0, 0, 0)); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.frustumCulled = false; m.renderOrder = mesh.renderOrder;
+      const g = mesh.geometry, body = g.userData.body; if (body) { m.onBeforeShadow = () => g.setDrawRange(0, body); m.onAfterShadow = () => g.setDrawRange(0, Infinity); } // outlines cast no shadow
       if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); m.instanceColor.array.set(old.instanceColor.array); old.removeFromParent(); old.dispose(); }
       p = { mesh: m, n: p?.n || 0, used: 0 }; this.pools.set(key, p); this.root.add(m);
     }

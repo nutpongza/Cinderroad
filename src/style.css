@@ -39,7 +39,10 @@ button[aria-pressed=true] .price{color:inherit}
 #build button{position:relative;display:grid;align-content:start;gap:1px;padding:10px 12px;background:var(--soot)}#build button[aria-pressed=true]{background:var(--clan)}
 #build b{font:600 20px/1.1 Grenze,serif}#build span:not(.price){font-size:15px;line-height:1.2;color:var(--dim)}#build i{font-style:normal;font-size:14px;color:var(--dim)}#build .price{margin-top:auto;padding-top:4px}#build [aria-pressed=true] *{color:#1b1416!important}
 kbd{font:700 14px/1 'Alegreya Sans',sans-serif;border:1px solid var(--line);border-radius:3px;padding:2px 6px;color:var(--dim)}#build kbd{position:absolute;right:8px;top:9px}
-#panel,#shop{position:absolute;right:12px;top:68px;width:312px;max-height:calc(100% - 80px);overflow:auto;background:var(--soot);border-radius:4px;padding:14px;display:grid;gap:10px;align-content:start}
+/* The tower menu and the shop lie along the bottom edge, in the place of the build bar. */
+#panel,#shop{position:absolute;left:240px;right:12px;bottom:12px;max-height:46%;overflow:auto;background:var(--soot);border-radius:4px;padding:14px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px 18px;align-items:start}
+#panel section,#shop section,#panel .side{display:grid;gap:8px;align-content:start;min-width:0}#panel .choose{grid-column:span 2}.choose .shop{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.choose h3 button{font-size:15px;min-height:36px;padding:3px 12px}
+#panel .paths{border:0;padding:0;gap:6px}#panel .ops{gap:5px}.ops .modes button{padding:4px 2px}
 #panel header,#shop header{display:flex;justify-content:space-between;align-items:center}#panel h2,#shop h2{font-size:27px;color:var(--clan)}#panel header button,#shop header button{width:44px;padding:0;display:grid;place-items:center}
 #panel h3,#shop h3{font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}#panel small,#shop small{font:500 14px 'Alegreya Sans',sans-serif;color:var(--dim)}
 dl{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between}dt{font-size:14px;color:var(--dim)}dd{font-size:22px;font-weight:700;line-height:1.1;font-variant-numeric:lining-nums tabular-nums}.note{color:var(--dim);font-size:15px}
@@ -76,28 +79,28 @@ dl{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-betwe
 #drag{position:fixed;left:0;top:0;z-index:9;pointer-events:none;display:grid;justify-items:center}#drag .art{width:52px;height:52px;margin:-60px 0 0 -52px;box-shadow:0 4px 12px #000a}#drag span{margin-left:-52px;margin-top:4px;padding:3px 9px;border-radius:4px;background:var(--soot);font-weight:700;font-size:15px;white-space:nowrap}#drag span:empty{display:none}#drag.ok .art{outline:2px solid #a8ffb0}#drag.ok span{color:#a8ffb0}#drag.no .art{outline:2px solid var(--red)}#drag.no span{color:var(--red)}.dragging,.dragging *{cursor:grabbing!important}
 
 @media(max-width:1260px){#build b{font-size:18px}#build{gap:5px}#build button{padding:8px 9px}#build span:not(.price){display:none}}
-.picked #build{right:336px}
-@media(max-width:1700px){.picked #build{grid-template-columns:repeat(3,minmax(0,184px));gap:5px}.picked #build button{padding:7px 10px}.picked #build span:not(.price){display:none}}
-@media(max-width:940px){#build{grid-template-columns:repeat(3,minmax(0,184px))}.picked #build{grid-template-columns:repeat(2,minmax(0,184px))}}
+body.picked #build{display:none}
+@media(max-width:1180px){#panel,#shop{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:940px){#build{grid-template-columns:repeat(3,minmax(0,184px))}}
 @media(max-width:760px){
 #title{inset:auto 0 0;width:100%;max-height:74%;padding:16px 16px 0;gap:9px}#title::before{display:none}#title h1{font-size:46px}.lead{font-size:16px}#clans button{padding:6px 10px}#clans span{font-size:14px}#maps b{font-size:14px}
 #top{gap:10px;padding:0 8px}#wave{display:none}#next h2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px}#next h2 small{display:block}#next .sky{display:block!important}#gfx>span{display:none}.stat{font-size:18px;gap:4px}.tools{gap:3px}.tools button{width:38px}.tools [data-act=view]{display:none}
 #left{left:8px;right:8px;top:62px;bottom:auto;width:auto;grid-template-columns:1fr auto}#next{grid-row:1/4;padding:8px 12px}#next p{display:flex;gap:6px;flex-wrap:wrap;line-height:1.2;padding:1px 0}#left button.main{font-size:18px;padding:8px 12px}
-#build,.picked #build{left:8px;right:8px;bottom:8px;grid-template-columns:repeat(3,1fr);gap:5px}#build button{padding:7px 8px}#build b{font-size:16px;padding:0}#build kbd,#build span:not(.price),#build i{display:none}
+#build{left:8px;right:8px;bottom:8px;grid-template-columns:repeat(3,1fr);gap:5px}#build button{padding:7px 8px}#build b{font-size:16px;padding:0}#build kbd,#build span:not(.price),#build i{display:none}
 #toast,.bossy #toast{top:calc(var(--under,200px) + 62px);bottom:auto;width:max-content}#boss{top:calc(var(--under,200px) + 8px)}#power{padding:5px 10px}#power kbd{display:none}
 #shopbtn b{display:none}#shopbtn{padding:4px 9px}#detail{min-height:0}
-#panel,#shop{left:0;right:0;top:auto;bottom:0;width:auto;max-height:52%;border-radius:0}.picked #build{display:none}}
+#panel,#shop{left:0;right:0;bottom:0;max-height:48%;border-radius:0;grid-template-columns:minmax(0,1fr);gap:12px}#panel .side,#shop section{display:contents}#panel .choose{grid-column:auto}#panel .choose,#panel .paths{order:1}#panel .gear{order:2}#panel .enh{order:3}#panel .ops{order:4;grid-template-columns:3fr 1fr}}
 /* Phones: the field comes first. The wave panel folds to a few words (tap it to open) and the towers fit in one row. */
 @media(max-width:760px),(max-height:480px){
 #next{cursor:pointer;padding:6px 10px;align-content:start}#next h2{font-size:17px;margin:0;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 8px}#next h2 small{display:block;font-size:14px}#next p{font-size:15px;line-height:1.2}#next .sky{margin-top:3px;padding-top:3px;display:block!important}
 #next:not(.open) p span,#next:not(.open) .sky i{display:none!important}#next:not(.open) p{display:inline!important;padding:0}#next:not(.open) p:not(.sky):not(:nth-last-child(2))::after{content:', '}#next:not(.open) .sky{border:0;display:block!important}#next:not(.open) .sky b{font-weight:500}
 #left{gap:6px;grid-template-columns:minmax(0,1fr) 132px;grid-template-rows:auto auto 1fr}#left button.main{font-size:16px;line-height:1.1;padding:6px 10px;min-height:44px}#power{padding:4px 10px 7px;min-height:44px}#power b{font-size:16px}#power span{font-size:13px;line-height:1.1}#power:disabled span{white-space:nowrap}#power kbd{display:none}
-#build,.picked #build{left:6px;right:6px;bottom:6px;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}#build button,.picked #build button{display:flex;flex-direction:column;align-items:center;padding:4px 1px;gap:2px;text-align:center}#build button>.art{width:36px;height:36px;padding:2px;margin:0;align-self:center}#build b{font-size:14px;line-height:1;padding:0}#build .price{font-size:14px;gap:3px;padding-top:0;align-self:center}#build kbd,#build span:not(.price),#build i{display:none}
+#build{left:6px;right:6px;bottom:6px;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}#build button{display:flex;flex-direction:column;align-items:center;padding:4px 1px;gap:2px;text-align:center}#build button>.art{width:36px;height:36px;padding:2px;margin:0;align-self:center}#build b{font-size:14px;line-height:1;padding:0}#build .price{font-size:14px;gap:3px;padding-top:0;align-self:center}#build kbd,#build span:not(.price),#build i{display:none}
 }
 @media(max-width:400px){#build b{font-size:13px}}
 @media(max-height:480px) and (orientation:landscape){
-#top{height:44px}.tools button,#shopbtn{min-height:38px;height:38px}#left{left:6px;right:auto;top:50px;bottom:auto;width:158px;grid-template-columns:1fr}#next{grid-row:auto}#build,.picked #build{display:grid;left:6px;right:6px}#build button>.art{width:30px;height:30px}.picked #build{right:300px}
-#panel,#shop{left:auto;right:0;top:44px;bottom:0;width:294px;max-height:none;border-radius:0}#boss{top:50px;width:min(300px,calc(100% - 340px));left:calc(50% + 10px)}#toast,.bossy #toast{top:104px}#title{inset:0 auto 0 0;width:min(400px,60%);max-height:none}
+#top{height:44px}.tools button,#shopbtn{min-height:38px;height:38px}#left{left:6px;right:auto;top:50px;bottom:auto;width:158px;grid-template-columns:1fr}#next{grid-row:auto}#build{display:grid;left:6px;right:6px}#build button>.art{width:30px;height:30px}
+#panel,#shop{left:170px;right:0;bottom:0;max-height:60%;border-radius:0;padding:10px;gap:10px 14px}#panel{grid-template-columns:repeat(2,minmax(0,1fr))}#panel .side{display:grid}#panel .ops{grid-template-columns:1fr}#panel header .art{width:40px;height:40px}#panel h2{font-size:22px}#panel dd{font-size:18px}#boss{top:50px;width:min(300px,calc(100% - 340px));left:calc(50% + 10px)}#toast,.bossy #toast{top:104px}#title{inset:0 auto 0 0;width:min(400px,60%);max-height:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#floats span{animation-duration:.6s}}
 .sell .price{vertical-align:middle}

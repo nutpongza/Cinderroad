@@ -54,7 +54,7 @@ export class Clay {
         else { const t = clamp(0.5 + 0.5 * (f - d) / k); F[i] = f + (d - f) * t - k * t * (1 - t); if (c || q.pts || q.p) { const cc = c || base; for (let j = 0; j < 3; j++) C[i * 3 + j] += (cc[j] - C[i * 3 + j]) * t; } }
       }
     }
-    if (this.rough) for (let z = 0, i = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) if (Math.abs(F[i]) < h * 4) F[i] += this.rough(O[0] + x * h, O[1] + y * h, O[2] + z * h);
+    if (this.rough && this.grain) for (let z = 0, i = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++, i++) if (Math.abs(F[i]) < h * 4) F[i] += this.rough(O[0] + x * h, O[1] + y * h, O[2] + z * h);
     return this;
   }
   at(x, y, z) { // distance to the surface, negative inside
@@ -72,7 +72,7 @@ export class Clay {
       const i = x + y * sx + z * sy; let m = 0; for (let j = 0; j < 8; j++) if (F[i + off[j]] < 0) m |= 1 << j; if (!m || m === 255) continue;
       let px = 0, py = 0, pz = 0, n = 0; for (const [a, b] of E) { if ((m >> a & 1) === (m >> b & 1)) continue; const u = F[i + off[a]], t = u / (u - F[i + off[b]]), mix = s => (a >> s & 1) + ((b >> s & 1) - (a >> s & 1)) * t; px += mix(0); py += mix(1); pz += mix(2); n++; }
       px = O[0] + (x + px / n) * h; py = O[1] + (y + py / n) * h; pz = O[2] + (z + pz / n) * h; const N = this.slope(px, py, pz), d = clamp(this.at(px, py, pz), -h / 2, h / 2); px -= N[0] * d; py -= N[1] * d; pz -= N[2] * d;
-      let shut = 0; for (const [s, w] of [[0.02, 9], [0.045, 5], [0.09, 2.6]]) shut += Math.max(0, s - this.at(px + N[0] * s, py + N[1] * s, pz + N[2] * s)) * w; const k = clamp(1.06 - shut * 1.15 * dark, 0.22, 1) * (0.93 + N[1] * 0.1);
+      let shut = 0; for (const [s, w] of [[0.02, 9], [0.045, 5], [0.09, 2.6]]) shut += Math.max(0, s - this.at(px + N[0] * s, py + N[1] * s, pz + N[2] * s)) * w; const k = clamp(1.05 - shut * 0.55 * dark, 0.62, 1);
       cell[i] = pos.length / 3; pos.push(px, py, pz); nor.push(...N); paint.push(C[i * 3] * k, C[i * 3 + 1] * k, C[i * 3 + 2] * k);
     }
     const quad = (a, b, c, d, flip) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d); };
@@ -97,15 +97,16 @@ export class Clay {
   }
 }
 
-// Single hairs planted on a surface. grow(p, n) returns [x, y, z, length] for a hair, or nothing where it is bald.
+// Tufts planted on a surface: few and broad, so that fur reads as drawn spikes. grow(p, n) returns [x, y, z, length] for a hair, or nothing where it is bald.
 export const hair = (...a) => piece(() => fur(...a));
 function fur(geo, count, wide, color, grow, seed = 1) {
   const P = geo.attributes.position, M = geo.attributes.normal, pos = [], nor = [], paint = [], rnd = i => { const v = Math.sin(i * 91.7 + seed * 13.1) * 43758.5453; return v - Math.floor(v); }, list = Array.isArray(color) ? color.map(col) : [col(color)];
+  count = Math.ceil(count * 0.075); wide *= 3.4;
   for (let i = 0; i < count; i++) {
     const v = Math.floor(rnd(i) * P.count), p = [P.getX(v), P.getY(v), P.getZ(v)], n = [M.getX(v), M.getY(v), M.getZ(v)], g = grow(p, n, rnd(i + 0.5)); if (!g) continue;
-    let [x, y, z, L] = g; const l = Math.hypot(x, y, z) || 1, j = 0.35; x = x / l + (rnd(i + 0.1) - 0.5) * j; y = y / l + (rnd(i + 0.2) - 0.5) * j; z = z / l + (rnd(i + 0.3) - 0.5) * j; L *= 0.65 + rnd(i + 0.4) * 0.7;
+    let [x, y, z, L] = g; const l = Math.hypot(x, y, z) || 1, j = 0.22; x = x / l + (rnd(i + 0.1) - 0.5) * j; y = y / l + (rnd(i + 0.2) - 0.5) * j; z = z / l + (rnd(i + 0.3) - 0.5) * j; L *= 1 + rnd(i + 0.4) * 0.6;
     let a = y * n[2] - z * n[1], b = z * n[0] - x * n[2], c = x * n[1] - y * n[0]; const w = wide * (0.7 + rnd(i + 0.6) * 0.6) / (Math.hypot(a, b, c) || 1); a *= w; b *= w; c *= w; const s = 0.006, q = [p[0] - n[0] * s, p[1] - n[1] * s, p[2] - n[2] * s], C = list[i % list.length], t = 0.75 + rnd(i + 0.7) * 0.4;
-    pos.push(q[0] - a, q[1] - b, q[2] - c, q[0] + a, q[1] + b, q[2] + c, q[0] + x * L, q[1] + y * L, q[2] + z * L); for (let u = 0; u < 3; u++) { nor.push(...n); const k = u < 2 ? 0.6 * t : 1.12 * t; paint.push(C[0] * k, C[1] * k, C[2] * k); }
+    pos.push(q[0] - a, q[1] - b, q[2] - c, q[0] + a, q[1] + b, q[2] + c, q[0] + x * L, q[1] + y * L, q[2] + z * L); for (let u = 0; u < 3; u++) { nor.push(...n); const k = u < 2 ? 0.95 : 1.02 * (0.85 + t * 0.15); paint.push(C[0] * k, C[1] * k, C[2] * k); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 3)); return g;
 }

@@ -28,11 +28,11 @@ export function detail(game, src, price) {
 export function shopHtml(game, { armed, look, line, face, price, close }) {
   const fams = clanFamilies(game.clan), cost = id => game.gearUnlocked(id) ? price(GEAR[id].cost, `data-cost="${GEAR[id].cost}"`) : `<span class="price lock">Wave ${GEAR[id].wave}</span>`;
   const grid = ids => `<div class="tiles">${ids.map(id => tile(`shop:${id}`, id, cost(id), { cls: game.gearUnlocked(id) ? '' : 'locked', extra: `aria-pressed="${armed === `shop:${id}`}"` })).join('')}</div>`, all = Object.keys(GEAR);
-  return `<header class="keeper">${face ? `<img src="${face}" alt="">` : ''}<div><h2>${KEEPER.name}<small>${KEEPER.job}</small></h2><p class="say">${line}</p></div><button data-act="shop" data-key="close" aria-label="Close shop">${close}</button></header>
-  <div id="detail">${detail(game, look || armed, price)}</div>
-  <h3>Your bag <small>Drop items here to keep them</small></h3><div class="tiles bag">${game.bag.map((id, i) => tile(`bag:${i}`, id, '', { extra: `aria-pressed="${armed === `bag:${i}`}"` })).join('') || '<p class="note">Empty. Bosses you beat drop special items here.</p>'}</div>
-  <h3>Gear <small>Any weapon</small></h3>${grid(all.filter(id => !GEAR[id].family))}
-  <h3>Special items <small>One kind of weapon each</small></h3><div class="fams">${fams.map(f => `<div><p>${FAMILIES[f].name}</p>${grid(all.filter(id => GEAR[id].family === f))}</div>`).join('')}</div>`;
+  return `<section><header class="keeper">${face ? `<img src="${face}" alt="">` : ''}<div><h2>${KEEPER.name}<small>${KEEPER.job}</small></h2><p class="say">${line}</p></div><button data-act="shop" data-key="close" aria-label="Close shop">${close}</button></header>
+  <div id="detail">${detail(game, look || armed, price)}</div></section>
+  <section><h3>Your bag <small>Drop items here to keep them</small></h3><div class="tiles bag">${game.bag.map((id, i) => tile(`bag:${i}`, id, '', { extra: `aria-pressed="${armed === `bag:${i}`}"` })).join('') || '<p class="note">Empty. Bosses you beat drop special items here.</p>'}</div>
+  <h3>Gear <small>Any weapon</small></h3>${grid(all.filter(id => !GEAR[id].family))}</section>
+  <section><h3>Special items <small>One kind of weapon each</small></h3><div class="fams">${fams.map(f => `<div><p>${FAMILIES[f].name}</p>${grid(all.filter(id => GEAR[id].family === f))}</div>`).join('')}</div></section>`;
 }
 
 // Turns any [data-item] tile into something you can drag with a mouse, pen or finger.

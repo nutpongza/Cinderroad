@@ -1,4 +1,5 @@
-// Realistic surfaces without image files: every material computes its own grain, bumps, wear, wetness and dust in the shader.
+// Surfaces without image files. Units and scenery are drawn like anime cels: flat colour, one hard shadow edge, small sharp highlights and
+// a dark outline. Ground, road and water keep a painted grain, like the background of a film.
 import * as THREE from 'three';
 
 // Shared by all materials; sky.js changes these with the weather.
@@ -54,7 +55,7 @@ const both = []; let detailed = true;
 const tuned = m => { (m.defines ??= {}).FINE = ''; both.push(m); return m; };
 export function setFine(on) { if (on === detailed) return; detailed = on; for (const m of both) { if (on) m.defines.FINE = ''; else delete m.defines.FINE; m.needsUpdate = true; } }
 // Kinds of surface, stored per vertex.
-export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9 };
+export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9, eye: 10, hair: 11, ink: 12 }; // eye: flat colour, no shading. ink: the outline
 
 // Status looks for creeps. Same shader, different settings, so switching one is only a change of material.
 export const MODE = { none: 0, hit: 1, burn: 2, frost: 3, curse: 4, stun: 5, die: 6 };
@@ -64,50 +65,36 @@ function sculpted(o, rim, sway = 0, crowd = false, dying = false) {
   m.onBeforeCompile = s => {
     uniforms(s); if (crowd) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color; vLook = instanceColor;\n#endif').replace('#include <common>', '#include <common>\nvarying vec3 vLook;');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind, vBig; varying vec3 vObj; uniform float uTime, uRain;\n' + NOISE)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = kind; vObj = position;
-        #ifndef FINE
-        vBig = fbm(position * 2.2);
-        #endif${sway ? `
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        if (kind > 11.5) { float far = length(mvPosition.xyz); mvPosition.xy += normalize(transformedNormal).xy * clamp(far * .00125, .007, .042); mvPosition.xyz *= 1. + .16 / far; gl_Position = projectionMatrix * mvPosition; } // the outline: a slightly larger copy that stands just behind`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = kind; vObj = position; vBig = fbm(position * 2.2);${sway ? `
         #ifdef USE_INSTANCING
         { float ph = instanceMatrix[3].x * .4 + instanceMatrix[3].z * .3, hh = max(position.y, 0.), g = ${sway.toFixed(3)} * (1. + uRain * 1.6) * hh * min(hh, 2.);
           transformed.x += (sin(uTime * 1.3 + ph) + sin(uTime * 3.1 + ph * 2.7) * .35) * g; transformed.z += cos(uTime * 1.1 + ph) * g * .6; }
         #endif` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind, vBig; varying vec3 vObj;' + (crowd ? 'varying vec3 vLook;' : '') + '\n' + LIB)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { int k = int(vKind + .5); vec3 p = vObj; float px = length(fwidth(p)), hgt = 0., amt = 0., big = BIG, fine = 0., soak = 1.;
-          if (k == 5) normal = normalize(vNormal);
-          if (k == 6) normal = normalize(mix(normal, normalize(vNormal), .85));
-          #ifdef FINE
-            if (k == 1) { fine = vn(p * vec3(9., 60., 9.)) * keep(px, 40.); hgt = vn(p * 14.); amt = .01; }
-            else if (k == 2) { float c = fbm(p * 6.); fine = vn(p * 34.) * keep(px, 34.); hgt = c + fine * .15; amt = .05; }
-            else if (k == 3) { fine = vn(p * vec3(26., 3.2, 26.)) * keep(px, 26.); hgt = fine + vn(p * vec3(9., 1.2, 9.)); amt = .022; }
-            else if (k == 4) { fine = vn(p * 95.) * keep(px, 95.); vec3 q = p + .035 * vec3(vn(p * 17.), vn(p * 15. + 4.), vn(p * 16. + 8.)); float crease = 1. - abs(vn(q * vec3(31., 47., 31.)) * 2. - 1.); hgt = vn(p * 9.) * .5 + fine * .2 - crease * crease * .1 * keep(px, 40.); amt = .013; }
-            else if (k == 6) { fine = vn(p * vec3(46., 40., 46.)) * keep(px, 40.); hgt = fine * .6 + vn(p * 11.) * .5; amt = .012; }
-            else if (k == 7) { fine = vn(p * 60.) * keep(px, 60.); hgt = vn(p * 13.) * .6 + fine * .3; amt = .016; }
-            else if (k == 9) { vec3 a = abs(cross(dFdx(p), dFdy(p))); vec2 q = (a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.yz : p.xy) * 13.; q = vec2(q.x + q.y, q.x - q.y); vec2 f = abs(fract(q) - .5); fine = smoothstep(.5, .36, max(f.x, f.y)) * keep(px, 15.); hgt = fine; amt = .007; }
-            else if (k == 0) { fine = vn(p * 52.) * keep(px, 52.); hgt = vn(p * vec3(11., 2.5, 11.)) + fine * .15; amt = .03; }
-            else { fine = vn(p * vec3(30., 6., 30.)) * keep(px, 30.); }
-            if (amt > 0.) normal = bump(normal, -vViewPosition, hgt, amt * keep(px, 9.));
-          #endif
-          vec3 up = inverseTransformDirection(normal, viewMatrix);
-          float v = (big - .5);
-          if (k == 1) { float worn = smoothstep(.46, .7, big), nick = smoothstep(.74, .8, dn(p * vec3(70., 9., 40.))) * keep(px, 50.) * .35; metalnessFactor = .5 - worn * .35; roughnessFactor = .42 + worn * .3 + fine * .14; diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.45, 1.28, 1.05), diffuseColor.rgb * vec3(.72, .5, .36), worn * .6) + nick * .12; soak = .15; }
-          else if (k == 2) { diffuseColor.rgb *= .84 + v * .75 + fine * .22; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .74, .46), smoothstep(.52, .78, big) * .55 * clamp(up.y + .5, 0., 1.)); roughnessFactor = .93; }
-          else if (k == 3) { diffuseColor.rgb *= .72 + fine * .42 + v * .4; roughnessFactor = .84; }
-          else if (k == 4) { diffuseColor.rgb *= .93 + v * .3 + fine * .08; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, .84, .78), smoothstep(.45, .7, big) * .5); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.72, .78, .62), smoothstep(.55, .8, dn(p * 5.3 + 11.)) * .6); diffuseColor.rgb *= 1. - .35 * smoothstep(.72, .9, dn(p * 27. + 3.)) * keep(px, 27.); roughnessFactor = .62 - fine * .14 - big * .12; soak = .4; }
-          else if (k == 5) { diffuseColor.rgb *= .8 + v * .7; roughnessFactor = .88; soak = .5; }
-          else if (k == 6) { diffuseColor.rgb *= .84 + fine * .3 + v * .4; roughnessFactor = .92; }
-          else if (k == 7) { diffuseColor.rgb *= .82 + fine * .2 + v * .5; roughnessFactor = .38 + fine * .2; soak = .2; }
-          else if (k == 9) { diffuseColor.rgb *= .8 + fine * .26 + v * .4; roughnessFactor = .62; soak = .2; }
-          else if (k == 8) { diffuseColor.rgb *= .78 + fine * .2 + v * .5; roughnessFactor = .55; soak = .4; }
-          else { diffuseColor.rgb *= .84 + v * .45 + fine * .12; roughnessFactor = .93; }
-          float top = clamp(up.y, 0., 1.);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .38 * top * (.5 + big));
-          diffuseColor.rgb *= 1. - uWet * .32 * soak; roughnessFactor = mix(roughnessFactor, .2, uWet * (.35 + .4 * top) * (k == 6 ? .5 : 1.));
-        }`)
-      .replace('#include <opaque_fragment>', `if (vKind > 3.5 && vKind < 4.5) { float thin = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 2.); outgoingLight += diffuseColor.rgb * vec3(.42, .13, .07) * (.25 + thin * .5) * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .35 + .06); }
-        if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * (vKind > 1.5 && vKind < 3.5 ? .22 : .55); }
-${crowd ? `        if (vLook.x > .5) { int k = int(vLook.x + .5); float lum = dot(outgoingLight, vec3(.3, .55, .15)), fr = pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 1e-4), 2.);
+        { int k = int(vKind + .5); vec3 up = inverseTransformDirection(normal, viewMatrix); float top = clamp(up.y, 0., 1.);
+          if (k == 2 || k == 3 || k == 5) diffuseColor.rgb *= .88 + .2 * smoothstep(.44, .56, vBig); // stone, wood and leaves get broad brush marks
+          if (k < 10 || k == 11) { float g = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = max(mix(vec3(g), diffuseColor.rgb, 1.1), 0.) * 1.2;
+            diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .3 * top); diffuseColor.rgb *= 1. - uWet * .16; }
+          metalnessFactor = 0.; roughnessFactor = 1.; }`)
+      .replace('#include <opaque_fragment>', `int kd = int(vKind + .5); vec3 V = normalize(vViewPosition);
+        if (kd == 12) outgoingLight = vColor.rgb * (.4 + .6 * (1. - uNight));
+        else if (kd == 10) outgoingLight = vColor.rgb * mix(.82, .6, uNight);
+        #if NUM_DIR_LIGHTS > 0
+        else { vec3 sun = directionalLights[0].color, L = directionalLights[0].direction; const vec3 W = vec3(.3, .55, .15);
+          float s = dot(reflectedLight.directDiffuse, W) / max(dot(diffuseColor.rgb * sun, W) * RECIPROCAL_PI, 1e-4), band = smoothstep(.2, .27, s) * (kd == 4 ? .55 : 1.) + (kd == 4 ? .45 : 0.), hot = dot(normal, normalize(V + L)), rimd = 1. - clamp(dot(normal, V), 0., 1.);
+          vec3 key = diffuseColor.rgb * sun * RECIPROCAL_PI;
+          outgoingLight = totalEmissiveRadiance + reflectedLight.indirectDiffuse * mix(vec3(1.3, 1.24, 1.6), vec3(1.15), band) * (1. + .5 * uWet + .35 * uNight) + key * (band * .74 + .1);
+          if (kd == 1) outgoingLight += (key * .9 + .04) * band * (smoothstep(.9, .92, hot) + .5 * smoothstep(.08, .0, abs(hot - .8)));
+          else if (kd == 11) outgoingLight += (key * .55 + .03) * band * smoothstep(.06, .03, abs(hot - .87));
+          else if (kd == 7 || kd == 9) outgoingLight += key * .7 * band * smoothstep(.95, .965, hot);
+          outgoingLight += (diffuseColor.rgb * .6 + .1) * (reflectedLight.indirectDiffuse * ${rim > 2 ? '3.' : '.9'} + vec3(.16, .2, .34) * uNight) * smoothstep(${rim > 2 ? '.45, .6' : '.66, .72'}, rimd) * step(kd == 5 ? 1. : 0., .5);
+          float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); outgoingLight *= min(1., .98 / max(peak, .01)); } // white stays white instead of glowing
+        #endif
+${crowd ? `        if (vLook.x > .5 && kd == 12) { int k = int(vLook.x + .5); if (k < 6) outgoingLight = k == 1 ? vec3(1.6, 1.3, .9) : k == 2 ? vec3(1.8, .42, .05) : k == 3 ? vec3(.2, .7, 1.3) : k == 4 ? vec3(.75, .12, 1.2) : vec3(1.5, 1.15, .2); }
+        if (vLook.x > .5 && (kd != 12 || vLook.x > 5.5)) { int k = int(vLook.x + .5); float lum = dot(outgoingLight, vec3(.3, .55, .15)), fr = pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 1e-4), 2.);
           if (k == 1) outgoingLight = outgoingLight * 1.25 + vec3(.1, .075, .05) + vec3(1., .72, .42) * fr * .85;
           else if (k == 2) { float n = vn(vObj * 7. + vec3(0., -uTime * 1.4, 0.)), c = 1. - smoothstep(0., .075, abs(n - .5)); outgoingLight = outgoingLight * .62 + vec3(2.1, .5, .06) * c + vec3(1., .3, .05) * fr * .8; }
           else if (k == 3) { float ice = smoothstep(.35, .65, vn(vObj * 5.) * .6 + clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.) * .5); outgoingLight = mix(mix(outgoingLight, lum * vec3(.6, 1., 1.45) + vec3(.02, .06, .1), .7), vec3(.75, .92, 1.05) * (.45 + lum), ice * .7) + vec3(.2, .5, .8) * fr * .6; }

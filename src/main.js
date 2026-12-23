@@ -94,7 +94,8 @@ function render() { // full redraw of panels; runs only when the rules change
   const p = $('#panel'), key = document.activeElement?.closest?.('#panel') && document.activeElement.dataset.key; p.hidden = !picked; document.body.classList.toggle('picked', !!picked || shopping);
   const q = $('#shop'), hold = document.activeElement?.closest?.('#shop') && document.activeElement.dataset.key; q.hidden = !shopping; $('#shopbtn').setAttribute('aria-expanded', shopping); $('#shopbtn i').hidden = !game.bag.length; $('#shopbtn i').textContent = game.bag.length;
   if (shopping) { const y = q.scrollTop; q.innerHTML = shopHtml(game, { armed, look, line: talk, face, price, close: icon('close') }); q.scrollTop = y; if (hold) q.querySelector(`[data-key="${hold}"]`)?.focus({ preventScroll: true }); }
-  if (picked) { const y = p.scrollTop; p.innerHTML = panel(picked); p.scrollTop = y; if (key) p.querySelector(`[data-key="${key}"]`)?.focus(); }
+  if (picked) { const y = p.scrollTop; p.innerHTML = panel(picked); p.scrollTop = y; if (key) p.querySelector(`[data-key="${key}"]`)?.focus(); if (shown !== picked) { p.scrollTop = 0; view.reveal(picked, p.getBoundingClientRect().top - 24); } } else if (shown) view.reveal(null);
+  shown = picked;
 }
 function panel(t) {
   const d = t.form, paths = PATHS[t.type], s = t.stats, cost = game.levelCost(t), up = LEVELS[t.level], now = LEVELS[t.level - 1];
@@ -105,20 +106,19 @@ function panel(t) {
   let shop = '';
   if (slotOpen !== null) {
     const can = id => !game.whyNot(id, t, slotOpen), row = (act, key, id, foot, off) => `<button data-act="${act}" data-id="${key}" data-key="${act}-${key}" ${off ? 'disabled' : ''}>${itemIcon(id)}<b>${GEAR[id].name}</b><span>${GEAR[id].text}</span>${foot}</button>`;
-    shop = `<div class="shop"><h3>Choose gear</h3>${game.bag.map((g, i) => can(g) ? row('equip', i, g, '<span class="price">In bag</span>') : '').join('')}${Object.entries(GEAR).filter(([id]) => can(id)).map(([id, g]) => game.gearUnlocked(id) ? row('buy', id, id, price(g.cost, `data-cost="${g.cost}"`)) : row('buy', id, id, `<span class="price">After wave ${g.wave}</span>`, true)).join('')}</div>`;
+    shop = `<section class="choose"><h3>Choose gear <button data-act="slot" data-id="${slotOpen}" data-key="choose-back">Back</button></h3><div class="shop">${game.bag.map((g, i) => can(g) ? row('equip', i, g, '<span class="price">In bag</span>') : '').join('')}${Object.entries(GEAR).filter(([id]) => can(id)).map(([id, g]) => game.gearUnlocked(id) ? row('buy', id, id, price(g.cost, `data-cost="${g.cost}"`)) : row('buy', id, id, `<span class="price">After wave ${g.wave}</span>`, true)).join('')}</div></section>`;
   }
   const gain = up && `+${Math.round((up.dmg / now.dmg - 1) * 100)}% damage, +${Math.round((up.range - now.range) * 100)}% range${up.spd > now.spd ? `, +${Math.round((up.spd - now.spd) * 100)}% attack speed` : ''}`;
   const card = (name, note, i) => `<button data-act="level" data-id="${i}" data-key="p-${i}"><b>${name}</b><span>${note}</span>${price(cost, `data-cost="${cost}"`)}</button>`;
-  const road = !up ? '' : `<div class="paths"><h3>Raise to level ${t.level + 1} <small>${gain}</small></h3>${t.path === null ? paths.map((q, i) => card(q.name, q.note, i)).join('') + '<p class="note">Pick one path. It is permanent.</p>' : card(`Final ${paths[t.path].name}`, 'The strongest and grandest form', t.path)}</div>`;
-  return `<header>${towerIcon(t.type)}<h2>${t.path === null ? d.name : `${paths[t.path].name}<small>${d.name}</small>`}<small class="pips">Level ${t.level} of ${LEVELS.length} ${LEVELS.map((_, i) => `<i class="${i < t.level ? 'on' : ''}"></i>`).join('')}</small></h2><button data-act="close" data-key="close" aria-label="Close tower panel">${icon('close')}</button></header>
+  const road = !up ? '' : `<section class="paths"><h3>Raise to level ${t.level + 1} <small>${gain}</small></h3>${t.path === null ? paths.map((q, i) => card(q.name, q.note, i)).join('') + '<p class="note">Pick one path. It is permanent.</p>' : card(`Final ${paths[t.path].name}`, 'The strongest and grandest form', t.path)}</section>`;
+  return `<div class="side"><section class="info"><header>${towerIcon(t.type)}<h2>${t.path === null ? d.name : `${paths[t.path].name}<small>${d.name}</small>`}<small class="pips">Level ${t.level} of ${LEVELS.length} ${LEVELS.map((_, i) => `<i class="${i < t.level ? 'on' : ''}"></i>`).join('')}</small></h2><button data-act="close" data-key="close" aria-label="Close tower panel">${icon('close')}</button></header>
   <dl><div><dt>Damage</dt><dd>${Math.round(s.dmg)}</dd></div><div><dt>Attacks/s</dt><dd>${s.rate.toFixed(2)}</dd></div><div><dt>Range</dt><dd>${s.range.toFixed(1)}</dd></div><div><dt>Critical</dt><dd>${Math.round(s.crit * 100)}%</dd></div></dl>
-  <p class="note">${d.type === 'magic' ? 'Magic' : 'Physical'} damage${extra ? ', ' + extra : ''}. <span id="tally"></span></p>${road}
-  <h3>Enhance <small>Small extra gains</small></h3><div class="attrs">${attrs}</div>
-  <h3>Gear <small>${FAMILIES[TOWERS[t.type].family].name}</small></h3><div class="slots">${slots}${more}</div>${game.bag.length ? `<div class="tiles bag">${game.bag.map((id, i) => tile(`bag:${i}`, id, '', { cls: game.whyNot(id, t) ? 'locked' : '' })).join('')}</div><p class="note">Your bag. Drag an item onto a slot, or tap it.</p>` : ''}${shop}
-  <h3>Target</h3><div class="modes">${MODES.map((m, i) => `<button data-act="mode" data-id="${i}" data-key="m-${i}" aria-pressed="${t.mode === i}">${m}</button>`).join('')}</div>
-  <button class="sell" data-act="sell" data-key="sell">Sell for ${price(game.sellValue(t))}</button>`;
+  <p class="note">${d.type === 'magic' ? 'Magic' : 'Physical'} damage${extra ? ', ' + extra : ''}. <span id="tally"></span></p></section>
+  <section class="ops"><div class="modes" role="group" aria-label="Which foe to attack first">${MODES.map((m, i) => `<button data-act="mode" data-id="${i}" data-key="m-${i}" aria-pressed="${t.mode === i}">${m}</button>`).join('')}</div><button class="sell" data-act="sell" data-key="sell">Sell for ${price(game.sellValue(t))}</button></section></div>
+  ${shop || `${road}<section class="enh"><h3>Enhance <small>Small extra gains</small></h3><div class="attrs">${attrs}</div></section>`}
+  <section class="gear"><h3>Gear <small>${FAMILIES[TOWERS[t.type].family].name}</small></h3><div class="slots">${slots}${more}</div>${game.bag.length ? `<div class="tiles bag">${game.bag.map((id, i) => tile(`bag:${i}`, id, '', { cls: game.whyNot(id, t) ? 'locked' : '' })).join('')}</div><p class="note">Drag an item to a slot, or tap it.</p>` : ''}</section>`;
 }
-let under = 0;
+let under = 0, shown = null; // shown: the tower whose menu is open
 let ticked = 0;
 function tick() { ticked = 0; // text updates, about ten times a second
   const set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };

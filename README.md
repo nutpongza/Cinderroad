@@ -7,7 +7,7 @@ A 3D tower defence game with an original fantasy setting: four clans, six towers
 - `src/models.js`, `src/view.js`: 3D models and rendering (three.js)
 - `src/sculpt.js`: digital clay. Melts simple lumps into one smooth body, bakes creases, grows hair and lays straps on it.
 - `src/finish.js`: contact shadows and colour grade added to the picture on High
-- `src/surface.js`: the shaders that give stone, wood, skin, metal, ground and water their detail, wetness and dust
+- `src/surface.js`: the shaders. Characters, towers and scenery are drawn like anime cels (flat colour, one hard shadow edge); ground, road and water keep a painted grain
 - `src/sky.js`: time of day and weather (light, sky, fog, rain, dust, mist, fireflies)
 - `src/crowd.js`: draws towers and creeps in batches, one call per shape, which is what keeps phones smooth
 - `src/battle.js`, `src/fx.js`: what each weapon and monster looks like in action, and the effects engine behind it
@@ -15,6 +15,10 @@ A 3D tower defence game with an original fantasy setting: four clans, six towers
 - `src/main.js`, `src/style.css`, `src/page.html`: interface
 - `src/audio.js`: which sounds each tower, creep, power and weather makes, and how they are mixed
 - `assets/sounds`: the recordings, all CC0 (sources in `assets/sounds/CREDITS.md`). `tools/sounds.mjs` cuts them; the build puts them inside `index.html`
+
+Characters follow one anime style: `eye`, `lock` (hair and spikes), `head`, `ogreHead` and `beast` in `src/models.js` draw the faces, and `ink` adds the dark outline as part of each shape, so it costs no extra draw calls.
+
+The tower menu and the shop open along the bottom of the screen in place of the build bar. If the menu would cover the chosen tower, `reveal` in `src/view.js` slides the camera and slides it back on closing.
 
 After editing `src`, run `npm install` once, then `npm run build` to regenerate `index.html`.
 `npm run balance` plays simulated games with a simple bot and prints how far each clan gets on each map.

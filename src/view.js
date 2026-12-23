@@ -71,6 +71,7 @@ export class View {
     for (const mat of [solidMat, this.rockMat, this.tarMat]) { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.primer.add(m); } this.scene.add(this.primer);
   }
   sharpness(k) { this.sharp = k; this.resize(); } // share of the level's resolution; lowered by main.js when a device cannot keep up
+  slid = new THREE.Vector3(); slideTo = new THREE.Vector3();
   resize() {
     const w = innerWidth, h = innerHeight, r = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, this.quality?.dpr || 1) * this.sharp);
     this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(r); this.composer?.setSize(w, h);
@@ -78,6 +79,7 @@ export class View {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (turned) this.home();
   }
   home() { // frame the whole board whatever the window shape
+    this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0);
     if (this.tall) { // upright phones look along the road, from the gate towards the cave, which makes everything nearly twice as large
       const d = Math.max(56, 54 / this.camera.aspect); this.sky.push = Math.max(0, d - 60); this.sky.apply();
       this.controls.target.set(-2.7, 0, 0); this.camera.position.set(-2.7 + d * 0.5, d * 0.88, 0); this.controls.update(); return;
@@ -227,6 +229,15 @@ export class View {
   }
   showRange(x, z, r, color) { this.range.visible = true; this.range.position.x = x; this.range.position.z = z; this.range.scale.set(r, 1, r); for (const m of this.range.children) m.material.color.set(color); }
   select(t) { this.selected = t; this.range.visible = false; }
+  // Slides the camera back until tower t stands above screen height y, so the menu at the bottom does not hide it. null slides home again.
+  reveal(t, y) {
+    const c = this.camera, g = this.controls.target, back = c.position.clone().sub(g).setY(0).normalize(), from = c.position.clone(), at = g.clone(); this.slideTo.set(0, 0, 0); if (!t) return;
+    for (let d = 0; d <= 16; d += 0.4) {
+      this.slideTo.copy(back).multiplyScalar(d); c.position.copy(from).sub(this.slid).add(this.slideTo); g.copy(at).sub(this.slid).add(this.slideTo);
+      c.updateMatrixWorld(); if (this.project(t.x, 0, t.z)[1] < y || Math.abs(g.x + back.x * 0.4) > 20 || g.z + back.z * 0.4 > 14 || g.z + back.z * 0.4 < -13) break;
+    }
+    c.position.copy(from); g.copy(at); c.updateMatrixWorld();
+  }
 
   /* ---------- events from the rules ---------- */
   burst(x, y, z, color, n, speed = 3, size = 1) {
@@ -256,6 +267,7 @@ export class View {
     if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
     this.prepare(game); this.battle.update(dt, this.camera); this.contacts();
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
+    if (this.slid.distanceToSquared(this.slideTo) > 1e-6) { V.copy(this.slideTo).sub(this.slid).multiplyScalar(1 - Math.exp(-Math.max(dt, 0.016) * 9)); this.slid.add(V); this.camera.position.add(V); this.controls.target.add(V); }
     if (this.controls.enabled) { this.controls.update(); const g = this.controls.target; g.x = Math.max(-20, Math.min(20, g.x)); g.z = Math.max(-13, Math.min(14, g.z)); g.y = 0; }
     this.crowd.draw(); if (this.primer && this.primed++ > 3) { this.primer.removeFromParent(); this.primer = null; }
     if (this.primer && this.primed === 2 && !this.composer) this.renderer.compile(this.scene, this.camera); // effects too, which are still hidden
