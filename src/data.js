@@ -170,14 +170,15 @@ export const CREEPS = {
   aldous: { name: 'Ser Aldous the Oathless', boss: true, hp: 19, speed: 2, coin: 18, armor: 0.55, ward: 0.25, size: 2 },
   wyrm: { name: 'The Drowned Wyrm', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.4, tag: 'Heals' },
 // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 73, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 68, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 74, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 67, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 82, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 82, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 83, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 78, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
-// The final boss calls this many groups of helpers (one ahead of it, one behind), this often (seconds), and they move this much faster than usual.
-export const SUMMON = { groups: 2, size: 5, every: 20, haste: 1.45 };
+// The final boss calls this many groups of helpers, this often (seconds). They enter at the start of the road
+// (gap seconds apart, with pause seconds between groups) and move this much faster than usual.
+export const SUMMON = { groups: 2, size: 5, gap: 0.45, pause: 2, every: 20, haste: 1.45 };
 
 // Each wave: groups of [creep, count, seconds between spawns]. 'final' is the map's own last boss.
 export const WAVES = [

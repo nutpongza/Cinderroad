@@ -190,7 +190,7 @@ export class Game {
   update(dt) {
     if (this.phase === 'won' || this.phase === 'lost') return;
     this.time += dt; this.rallyT -= dt; if (this.phase === 'wave') this.powerCd = Math.max(0, this.powerCd - dt);
-    while (this.queue.length && this.queue[0].at <= this.time) this.spawn(this.queue.shift().type);
+    while (this.queue.length && this.queue[0].at <= this.time) { const q = this.queue.shift(); this.spawn(q.type, 0, undefined, q.haste); }
     for (const c of [...this.creeps]) this.moveCreep(c, dt);
     for (const t of this.towers) this.fire(t, dt);
     for (const s of this.shots) this.moveShot(s, dt);
@@ -215,7 +215,7 @@ export class Game {
     if (c.burnT > 0) { c.burnT -= dt; this.wound(c, c.burn * dt, c.burnBy); if (c.dead) return; }
     if (c.b.minion && (c.callT -= dt) <= 0) { // the final boss keeps calling, even while stunned
       c.callT += SUMMON.every;
-      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < SUMMON.size; i++) this.spawn(c.b.minion, Math.max(0, c.d + (g ? -1 : 1) * (1 + i * 0.7)), c.path, SUMMON.haste);
+      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < SUMMON.size; i++) this.queue.push({ type: c.b.minion, at: this.time + (g * SUMMON.size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
       this.emit('summon', { creep: c });
     }
     if (c.stunT > 0) return;
