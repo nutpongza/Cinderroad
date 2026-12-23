@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cinderroad</title>
+<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside a winding road, collect coins from fallen creeps, enhance tower attributes and fit gear, and survive 30 waves with bosses. Low-poly fantasy diorama look.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>/*CSS*/</style>
+</head>
+<body data-screen="title">
+<canvas id="scene" aria-label="Battlefield"></canvas>
+<div id="floats" aria-hidden="true"></div>
+
+<main id="title">
+  <h1>Cinderroad</h1>
+  <p class="lead">Four clans want the same road. Thirty waves want it more.</p>
+  <div id="clans" role="radiogroup" aria-label="Choose your clan"></div>
+  <section id="about" aria-live="polite"></section>
+  <div class="row"><button id="begin" class="main">Hold the road</button><button id="resume" hidden></button></div>
+</main>
+
+<div id="hud">
+  <header id="top">
+    <span id="gate" class="stat" title="Gate strength"><b id="lives"></b></span>
+    <span id="purse" class="stat" title="Coins"><b id="coins"></b></span>
+    <span id="wave"></span>
+    <span class="tools">
+      <button data-act="speed" title="Game speed (F)"></button><button data-act="pause"></button>
+      <button data-act="view" aria-label="Reset camera"></button><button data-act="mute"></button><button data-act="help" aria-label="Help and menu"></button>
+    </span>
+  </header>
+  <aside id="left"><div id="next"></div><button id="go" class="main" data-act="go"></button><button data-act="auto" aria-pressed="false">Auto-start waves</button></aside>
+  <aside id="panel" aria-label="Tower" hidden></aside>
+  <nav id="build" aria-label="Build a tower"></nav>
+</div>
+<p id="toast" role="status"></p>
+<div id="dialog" role="dialog" aria-modal="true" aria-label="Message" hidden></div>
+<script>/*JS*/</script>
+</body>
+</html>

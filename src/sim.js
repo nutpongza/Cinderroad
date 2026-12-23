@@ -1,0 +1,271 @@
+// Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
+import { COLS, ROWS, CELL, cellX, cellZ, ROAD, BLOCKED, START_COINS, START_LIVES, MAX_RANK, ASCEND, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, waveHp, waveCoin, waveBonus } from './data.js';
+
+/* ---------- road ---------- */
+export const PATH = (() => {
+  const pts = ROAD.map(([c, r]) => [cellX(c), cellZ(r)]);
+  pts[pts.length - 1][0] += 1.2;
+  const out = [pts[0]], R = 1.5;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]];
+    const d = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const u = [(a[0] - b[0]) / d(a, b), (a[1] - b[1]) / d(a, b)], v = [(c[0] - b[0]) / d(b, c), (c[1] - b[1]) / d(b, c)];
+    for (let k = 0; k <= 8; k++) { // rounded corner (quadratic curve)
+      const t = k / 8, p = (1 - t) ** 2, q = t * t;
+      out.push([b[0] + u[0] * R * p + v[0] * R * q, b[1] + u[1] * R * p + v[1] * R * q]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  const len = [0];
+  for (let i = 1; i < out.length; i++) len.push(len[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+  return { pts: out, len, total: len[len.length - 1] };
+})();
+export function pathAt(d) {
+  const { pts, len } = PATH;
+  let i = 1;
+  while (i < len.length - 1 && len[i] < d) i++;
+  const t = (d - len[i - 1]) / (len[i] - len[i - 1]), a = pts[i - 1], b = pts[i];
+  return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, dx: b[0] - a[0], dz: b[1] - a[1] };
+}
+const key = (c, r) => c + ',' + r;
+export const ROAD_CELLS = new Set();
+for (let i = 1; i < ROAD.length; i++) {
+  let [c, r] = ROAD[i - 1]; const [c2, r2] = ROAD[i];
+  ROAD_CELLS.add(key(c, r));
+  while (c !== c2 || r !== r2) { c += Math.sign(c2 - c); r += Math.sign(r2 - r); ROAD_CELLS.add(key(c, r)); }
+}
+const BLOCKED_CELLS = new Set(BLOCKED.map(([c, r]) => key(c, r)));
+export const buildable = (c, r) => c >= 0 && r >= 0 && c < COLS && r < ROWS && !ROAD_CELLS.has(key(c, r)) && !BLOCKED_CELLS.has(key(c, r));
+
+export const MODES = ['First', 'Strongest', 'Nearest'];
+export const totalRanks = t => t.ranks.might + t.ranks.swift + t.ranks.sight + t.ranks.fate;
+export const tierOf = t => ASCEND.filter(n => totalRanks(t) >= n).length;
+
+export class Game {
+  constructor(clan, { rng = Math.random, save = null } = {}) {
+    Object.assign(this, { clan, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
+    if (save) {
+      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, bag: save.bag, kills: save.kills, earned: save.earned });
+      for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
+      this.recalc();
+    }
+  }
+  serialize() {
+    return { clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, bag: this.bag, kills: this.kills, earned: this.earned,
+      towers: this.towers.map(({ type, c, r, ranks, gear, mode, spent, kills, dealt }) => ({ type, c, r, ranks, gear, mode, spent, kills, dealt })) };
+  }
+  emit(t, data) { this.events.push({ t, ...data }); }
+
+  /* ---------- player actions ---------- */
+  makeTower(type, c, r) {
+    return { id: this.uid++, type, c, r, x: cellX(c), z: cellZ(r), ranks: { might: 0, swift: 0, sight: 0, fate: 0 }, gear: Array(SLOTS).fill(null), mode: 0, cd: 0, spent: TOWERS[type].cost, kills: 0, dealt: 0 };
+  }
+  towerAt(c, r) { return this.towers.find(t => t.c === c && t.r === r); }
+  canBuild(c, r) { return buildable(c, r) && !this.towerAt(c, r); }
+  pay(n) { if (this.coins < n) return false; this.coins -= n; return true; }
+  build(type, c, r) {
+    if (!this.canBuild(c, r) || TOWERS[type].clan !== this.clan || !this.pay(TOWERS[type].cost)) return null;
+    const t = this.makeTower(type, c, r);
+    this.towers.push(t); this.recalc(); this.emit('build', { tower: t });
+    return t;
+  }
+  sellValue(t) { return Math.round(t.spent * 0.7); }
+  sell(t) {
+    this.coins += this.sellValue(t);
+    this.bag.push(...t.gear.filter(Boolean));
+    this.towers.splice(this.towers.indexOf(t), 1);
+    this.recalc(); this.emit('sell', { tower: t });
+  }
+  rankCost(t, attr) { return Math.round((22 + TOWERS[t.type].cost * 0.2) * 1.3 ** t.ranks[attr]); }
+  enhance(t, attr) {
+    const cost = this.rankCost(t, attr), tier = tierOf(t);
+    if (t.ranks[attr] >= MAX_RANK || !this.pay(cost)) return false;
+    t.ranks[attr]++; t.spent += cost; this.recalc();
+    this.emit(tierOf(t) > tier ? 'ascend' : 'enhance', { tower: t });
+    return true;
+  }
+  gearUnlocked(id) { return this.wave >= GEAR[id].wave; }
+  buyGear(id, t, slot) {
+    if (t.gear[slot] || !this.gearUnlocked(id) || !this.pay(GEAR[id].cost)) return false;
+    t.gear[slot] = id; this.recalc(); this.emit('enhance', { tower: t });
+    return true;
+  }
+  equipFromBag(i, t, slot) {
+    if (t.gear[slot] || !this.bag[i]) return false;
+    t.gear[slot] = this.bag.splice(i, 1)[0]; this.recalc(); this.emit('enhance', { tower: t });
+    return true;
+  }
+  unequip(t, slot) { if (t.gear[slot]) { this.bag.push(t.gear[slot]); t.gear[slot] = null; this.recalc(); } }
+  setMode(t, m) { t.mode = m; this.rev++; }
+
+  // Works out each tower's final numbers. Runs only when something changes.
+  recalc() {
+    const mod = CLANS[this.clan].mod;
+    for (const t of this.towers) {
+      const b = TOWERS[t.type], s = { dmg: 0, spd: 0, range: 0, crit: 0, slow: b.slow || 0, burn: b.burn || 0, greed: b.greed || 0, pen: mod.pen || 0, arc: 0 };
+      for (const id of t.gear) if (id) {
+        const g = GEAR[id];
+        for (const k of ['dmg', 'spd', 'range', 'crit', 'greed', 'arc']) s[k] += g[k] || 0;
+        s.slow = Math.max(s.slow, g.slow || 0); s.burn += g.burn || 0;
+        if (g.pen) s.pen = 1 - (1 - s.pen) * (1 - g.pen);
+      }
+      for (const o of this.towers) { // strongest aura of each kind applies
+        const a = TOWERS[o.type].aura;
+        if (a && o !== t && Math.hypot(o.x - t.x, o.z - t.z) <= 6) { s.aDmg = Math.max(s.aDmg || 0, a.dmg || 0); s.aSpd = Math.max(s.aSpd || 0, a.spd || 0); }
+      }
+      const k = t.ranks;
+      t.stats = {
+        dmg: b.dmg * (1 + 0.18 * k.might) * 1.25 ** tierOf(t) * (1 + s.dmg + (s.aDmg || 0) + (mod.dmg || 0)),
+        rate: b.rate * (1 + 0.08 * k.swift) * (1 + s.spd + (s.aSpd || 0)),
+        range: b.range * (1 + 0.04 * k.sight) * (1 + s.range + (mod.range || 0)),
+        crit: Math.min(1, 0.05 + 0.04 * k.fate + s.crit + (mod.crit || 0)),
+        slow: s.slow, burn: s.burn, greed: s.greed, pen: s.pen, arc: s.arc, curse: b.curse || 0, stun: b.stun || 0,
+      };
+    }
+    this.rev++;
+  }
+
+  /* ---------- waves ---------- */
+  startWave() {
+    if (this.phase !== 'build') return false;
+    this.wave++; this.phase = 'wave'; this.queue = [];
+    let at = 0.5;
+    for (const [type, n, gap] of WAVES[this.wave - 1]) for (let i = 0; i < n; i++) { this.queue.push({ type, at }); at += gap; }
+    this.time = 0; this.rev++;
+    this.emit('wave', { n: this.wave, boss: WAVES[this.wave - 1].some(g => CREEPS[g[0]].boss) });
+    return true;
+  }
+  spawn(type, d = 0) {
+    const b = CREEPS[type], hp = waveHp(this.wave) * b.hp;
+    const c = { id: this.uid++, type, b, hp, max: hp, d, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
+    this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
+  }
+  place(c) {
+    const p = pathAt(Math.max(0, c.d)), l = Math.hypot(p.dx, p.dz) || 1;
+    c.dx = p.dx / l; c.dz = p.dz / l; c.x = p.x - c.dz * c.side; c.z = p.z + c.dx * c.side;
+  }
+  update(dt) {
+    if (this.phase === 'won' || this.phase === 'lost') return;
+    this.time += dt;
+    while (this.queue.length && this.queue[0].at <= this.time) this.spawn(this.queue.shift().type);
+    for (const c of this.creeps) this.moveCreep(c, dt);
+    for (const t of this.towers) this.fire(t, dt);
+    for (const s of this.shots) this.moveShot(s, dt);
+    for (const d of this.drops) if ((d.age += dt) > 3) this.collect(d);
+    this.creeps = this.creeps.filter(c => !c.dead);
+    this.shots = this.shots.filter(s => !s.done);
+    this.drops = this.drops.filter(d => !d.done);
+    if (this.phase === 'wave' && this.lives > 0 && !this.queue.length && !this.creeps.length) this.endWave();
+  }
+  endWave() {
+    for (const d of this.drops) this.collect(d);
+    this.drops = []; this.shots = [];
+    const bonus = waveBonus(this.wave);
+    this.coins += bonus; this.earned += bonus;
+    this.phase = this.wave >= WAVES.length ? 'won' : 'build'; this.rev++;
+    this.emit(this.phase === 'won' ? 'won' : 'cleared', { n: this.wave, bonus });
+  }
+  moveCreep(c, dt) {
+    if (c.dead) return;
+    c.slowT -= dt; c.curseT -= dt; c.stunT -= dt; c.stunCd -= dt;
+    if (c.b.regen && c.burnT <= 0) c.hp = Math.min(c.max, c.hp + c.max * c.b.regen * dt);
+    if (c.burnT > 0) { c.burnT -= dt; this.wound(c, c.burn * dt, c.burnBy); if (c.dead) return; }
+    if (c.stunT > 0) return;
+    c.d += c.b.speed * (c.slowT > 0 ? 1 - c.slow : 1) * dt;
+    this.place(c);
+    if (c.d >= PATH.total) {
+      c.dead = true;
+      const n = c.b.final ? 20 : c.b.boss ? 5 : 1;
+      this.lives = Math.max(0, this.lives - n); this.emit('leak', { creep: c, n });
+      if (this.lives === 0 && this.phase !== 'lost') { this.phase = 'lost'; this.rev++; this.emit('lost', {}); }
+    }
+  }
+
+  /* ---------- combat ---------- */
+  inRange(t, range) {
+    const air = TOWERS[t.type].air;
+    return this.creeps.filter(c => !c.dead && c.d > 0.5 && (air || !c.b.air) && Math.hypot(c.x - t.x, c.z - t.z) <= range);
+  }
+  fire(t, dt) {
+    if ((t.cd -= dt) > 0) return;
+    const b = TOWERS[t.type], s = t.stats, list = this.inRange(t, s.range);
+    if (!list.length) { t.cd = 0; return; }
+    const near = c => Math.hypot(c.x - t.x, c.z - t.z);
+    const score = [c => c.d, c => c.hp, c => -near(c)][t.mode];
+    const target = list.reduce((a, c) => score(c) > score(a) ? c : a);
+    t.cd = 1 / s.rate;
+    this.emit('fire', { tower: t, x: target.x, z: target.z, air: target.b.air });
+    if (b.attack === 'pulse') for (const c of list) this.hit(c, t, 1);
+    else if (b.attack === 'melee') this.hit(target, t, 1);
+    else if (b.attack === 'chain') this.chain(target, t, b.chain, 1, t);
+    else if (b.attack === 'pierce') {
+      const L = near(target) || 1, ux = (target.x - t.x) / L, uz = (target.z - t.z) / L;
+      const line = this.inRange(t, s.range * 1.15).filter(c => (c.x - t.x) * ux + (c.z - t.z) * uz > 0 && Math.abs((c.x - t.x) * uz - (c.z - t.z) * ux) < 1);
+      line.sort((a, c) => (c === target) - (a === target) || near(a) - near(c));
+      for (const c of line.slice(0, b.pierce)) this.hit(c, t, 1);
+      this.emit('pierce', { tower: t, x: t.x + ux * s.range * 1.1, z: t.z + uz * s.range * 1.1 });
+    } else {
+      this.shots.push({ id: this.uid++, tower: t, target, x: t.x, z: t.z, tx: target.x, tz: target.z, air: target.b.air, p: 0, from: [t.x, t.z], time: Math.max(0.12, near(target) / (b.attack === 'splash' ? 13 : 22)) });
+    }
+  }
+  chain(first, t, n, mult, from) {
+    const seen = new Set(), pts = [[from.x, from.z, from === t ? 2.4 : 0.8]];
+    let c = first;
+    while (c && n-- > 0) {
+      seen.add(c); pts.push([c.x, c.z, c.b.air ? 3 : 0.8]);
+      const { x, z } = c;
+      this.hit(c, t, mult, true); mult *= 0.75;
+      c = this.creeps.filter(o => !o.dead && !seen.has(o) && Math.hypot(o.x - x, o.z - z) < 4).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    }
+    this.emit('beam', { pts, tower: t });
+  }
+  moveShot(s, dt) {
+    if (!s.target.dead) { s.tx = s.target.x; s.tz = s.target.z; }
+    s.p += dt / s.time;
+    const p = Math.min(1, s.p);
+    s.x = s.from[0] + (s.tx - s.from[0]) * p; s.z = s.from[1] + (s.tz - s.from[1]) * p;
+    if (s.p < 1) return;
+    s.done = true;
+    const b = TOWERS[s.tower.type];
+    if (b.attack === 'splash') {
+      for (const c of this.creeps) if (!c.dead && (b.air || !c.b.air) && Math.hypot(c.x - s.tx, c.z - s.tz) <= b.splash) this.hit(c, s.tower, 1);
+      this.emit('burst', { x: s.tx, z: s.tz, r: b.splash, tower: s.tower, air: s.air });
+    } else if (!s.target.dead) this.hit(s.target, s.tower, 1);
+  }
+  hit(c, t, mult, noArc) {
+    if (c.dead) return;
+    const s = t.stats, crit = this.rng() < s.crit;
+    const block = (TOWERS[t.type].type === 'magic' ? c.b.ward : c.b.armor) * (1 - s.pen);
+    const dmg = s.dmg * mult * (crit ? 2 : 1) * (1 - block);
+    const k = c.b.boss ? 0.5 : 1; // bosses shrug off half of slows
+    if (s.slow) { if (c.slowT <= 0 || s.slow * k >= c.slow) { c.slow = s.slow * k; c.slowT = 1.6; } }
+    if (s.burn) { const dps = s.dmg * mult * s.burn / 3; if (c.burnT <= 0 || dps >= c.burn) { c.burn = dps; c.burnT = 3; c.burnBy = t; } }
+    if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * k; c.stunCd = 3; }
+    if (crit) this.emit('crit', { x: c.x, z: c.z, air: c.b.air, dmg });
+    this.emit('hit', { creep: c });
+    this.wound(c, dmg, t);
+    if (s.curse) { if (c.curseT <= 0 || s.curse >= c.curse) { c.curse = s.curse; c.curseT = 3; } }
+    if (s.arc && !noArc && this.rng() < s.arc) this.chain(c, t, 3, 0.6, c);
+  }
+  wound(c, dmg, t) {
+    if (c.dead) return;
+    if (c.curseT > 0) dmg *= 1 + c.curse;
+    t.dealt += Math.min(dmg, c.hp); c.hp -= dmg;
+    if (c.hp > 0) return;
+    c.dead = true; t.kills++; this.kills++;
+    const val = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + t.stats.greed)));
+    this.drops.push({ id: this.uid++, x: c.x, z: c.z, val, age: 0, big: !!c.b.boss });
+    if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn('spiderling', c.d - i * 0.35);
+    this.emit('die', { creep: c });
+  }
+
+  /* ---------- coins ---------- */
+  collect(d, byHand) {
+    if (d.done) return;
+    d.done = true;
+    const val = byHand ? Math.ceil(d.val * 1.2) : d.val;
+    this.coins += val; this.earned += val;
+    this.emit('coin', { x: d.x, z: d.z, val, byHand });
+  }
+  collectNear(x, z, r) { for (const d of this.drops) if (!d.done && d.age > 0.25 && Math.hypot(d.x - x, d.z - z) < r) this.collect(d, true); }
+}

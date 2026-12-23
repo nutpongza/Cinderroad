@@ -1,0 +1,164 @@
+// Ties rules, graphics and interface together.
+import { Game, MODES, totalRanks, tierOf } from './sim.js';
+import { View } from './view.js';
+import { play, unlock, setMuted } from './audio.js';
+import { CLANS, TOWERS, GEAR, ATTRS, CREEPS, WAVES, MAX_RANK, ASCEND, SLOTS, COLS, ROWS, CELL, START_LIVES } from './data.js';
+
+const $ = s => document.querySelector(s), SAVE = 'cinderroad-save-1', BEST = 'cinderroad-best-1';
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
+const ICON = {
+  sword: 'M19 3l2 2-10 11-3-3zM6 13l5 5-2 1-1-1-3 3-2-2 3-3-1-1z', bolt: 'M13 2L5 14h5l-1 8 9-13h-6z', eye: 'M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z', star: 'M12 2l3 7 7 .6-5.400 4.700L18.300 22 12 18l-6.300 4 1.700-7.700L2 9.600 9 9z',
+  heart: 'M12 21S3 15 3 8.500A4.500 4.500 0 0112 6a4.500 4.500 0 019 2.500C21 15 12 21 12 21z', coin: 'M12 2a10 10 0 100 20 10 10 0 000-20zm0 4l4 6-4 6-4-6z', play: 'M7 4l13 8-13 8z', pause: 'M6 4h4v16H6zM14 4h4v16h-4z', sound: 'M3 9v6h4l6 5V4L7 9zM16 8q3 4 0 8l1.500 1.200q4-5.200 0-10.400z', mute: 'M3 9v6h4l6 5V4L7 9zM16 9l5 6 1-1-5-6zM21 8l-5 6 1 1 5-6z', close: 'M5 7l2-2 5 5 5-5 2 2-5 5 5 5-2 2-5-5-5 5-2-2 5-5z', plus: 'M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z', view: 'M4 4h6v3H7v3H4zM14 4h6v6h-3V7h-3zM4 14h3v3h3v3H4zM17 14h3v6h-6v-3h3z', help: 'M12 2a10 10 0 100 20 10 10 0 000-20zm-1.300 14h2.600v2.500h-2.600zM12 5.500c2.500 0 4 1.500 4 3.500 0 2.500-2.700 2.800-2.700 5h-2.600c0-3.300 2.600-3.500 2.600-4.900 0-.8-.5-1.200-1.300-1.200s-1.400.6-1.400 1.600H8c0-2.500 1.700-4 4-4z',
+};
+const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+const price = (n, act = '') => `<span class="price" ${act}>${icon('coin')}${n}</span>`;
+
+const view = new View($('#scene'));
+let game = null, clan = 'elf', placing = null, picked = null, slotOpen = null, speed = 1, paused = false, auto = false, muted = false, acc = 0, rev = -1, hover = null;
+
+/* ---------- title screen ---------- */
+function title() {
+  game = null; placing = picked = slotOpen = null; document.body.dataset.screen = 'title';
+  $('#dialog').hidden = true; showClan(clan);
+  const s = store.get(SAVE), b = $('#resume'); b.hidden = !s; if (s) b.textContent = `Continue ${CLANS[s.clan].name}, wave ${s.wave + 1}`;
+}
+function showClan(id) {
+  clan = id; const c = CLANS[id], best = store.get(BEST) || {};
+  document.documentElement.style.setProperty('--clan', c.color); view.setClan(id); view.reset(id);
+  $('#clans').innerHTML = Object.entries(CLANS).map(([k, v]) => `<button role="radio" aria-checked="${k === id}" data-clan="${k}" style="--c:${v.color}"><b>${v.name}</b><span>${v.style}</span></button>`).join('');
+  $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul>${c.towers.map(t => `<li><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</li>`).join('')}</ul>${best[id] ? `<p class="best">Best run: wave ${best[id]} of ${WAVES.length}</p>` : ''}`;
+}
+$('#clans').onclick = e => { const b = e.target.closest('[data-clan]'); if (b) { showClan(b.dataset.clan); $(`[data-clan=${clan}]`).focus(); } };
+$('#clans').onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const k = Object.keys(CLANS); showClan(k[(k.indexOf(clan) + d + 4) % 4]); $(`[data-clan=${clan}]`).focus(); };
+$('#begin').onclick = () => start(null);
+$('#resume').onclick = () => start(store.get(SAVE));
+
+function start(save) {
+  unlock(); if (save) showClan(save.clan);
+  view.reset(null); view.home(); game = new Game(clan, { save }); rev = -1; paused = false; acc = 0; picked = placing = slotOpen = null;
+  document.body.dataset.screen = 'game'; buttons(); $('#dialog').hidden = true;
+  $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}"><kbd>${i + 1}</kbd><b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
+  if (!save) toast('Pick a tower below, then click a square beside the road');
+}
+
+/* ---------- interface ---------- */
+let toastT; function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3200); }
+function floatText(x, y, z, text, cls) { if ($('#floats').childElementCount > 40) return; const [l, t] = view.project(x, y, z), s = document.createElement('span'); s.textContent = text; s.className = cls; s.style.left = l + 'px'; s.style.top = t + 'px'; s.onanimationend = () => s.remove(); $('#floats').append(s); }
+function traits(b) { return [b.boss && 'Boss', b.air && 'Flying', b.armor >= 0.25 && 'Armoured', b.ward >= 0.25 && 'Warded', b.tag].filter(Boolean).join(', '); }
+function setPlacing(id) {
+  placing = placing === id ? null : id; if (placing) { picked = null; slotOpen = null; view.select(null); }
+  view.setGhost(placing); if (placing && hover) ghostAt(...hover); rev = -1;
+}
+function pick(t) { if (t) $('#toast').className = ''; picked = t; slotOpen = null; view.select(t); if (t && placing) setPlacing(placing); rev = -1; }
+
+function render() { // full redraw of panels; runs only when the rules change
+  rev = game.rev;
+  const n = game.wave + (game.phase === 'build' ? 1 : 0), w = WAVES[Math.min(n, WAVES.length) - 1];
+  $('#wave').textContent = `Wave ${Math.min(n, WAVES.length)} / ${WAVES.length}`;
+  $('#next').innerHTML = `<h2>${game.phase === 'wave' ? 'On the road' : 'Coming next'}</h2>` + w.map(([t, c]) => { const b = CREEPS[t], k = traits(b); return `<p class="${b.boss ? 'boss' : ''}"><b>${c > 1 ? c + ' ' : ''}${b.name}</b>${k ? `<span>${k}</span>` : ''}</p>`; }).join('');
+  const go = $('#go'); go.disabled = game.phase !== 'build'; go.textContent = game.phase === 'build' ? `Start wave ${n}` : 'Wave in progress';
+  for (const b of document.querySelectorAll('#build button')) b.setAttribute('aria-pressed', b.dataset.id === placing);
+  const p = $('#panel'), key = document.activeElement?.closest?.('#panel') && document.activeElement.dataset.key; p.hidden = !picked; document.body.classList.toggle('picked', !!picked);
+  if (picked) { const y = p.scrollTop; p.innerHTML = panel(picked); p.scrollTop = y; if (key) p.querySelector(`[data-key="${key}"]`)?.focus(); }
+}
+function panel(t) {
+  const d = TOWERS[t.type], s = t.stats, total = totalRanks(t), nextUp = ASCEND.find(n => n > total);
+  const extra = [s.slow && `slows ${Math.round(s.slow * 100)}%`, s.burn && `burns ${Math.round(s.burn * 100)}%`, s.pen && `ignores ${Math.round(s.pen * 100)}% armour`, s.greed && `+${Math.round(s.greed * 100)}% coins`, d.splash && 'area damage', !d.air && 'cannot hit flyers'].filter(Boolean).join(', ');
+  const attrs = Object.entries(ATTRS).map(([k, a]) => { const r = t.ranks[k], max = r >= MAX_RANK, c = game.rankCost(t, k); return `<button class="attr" data-act="enhance" data-id="${k}" data-key="a-${k}" ${max ? 'disabled' : ''}>${icon(a.icon)}<b>${a.name} <em>${r}</em></b><span>${a.gives}</span>${max ? '<span class="price">Max</span>' : price(c, `data-cost="${c}"`)}<u style="--r:${r / MAX_RANK}"></u></button>`; }).join('');
+  const slots = t.gear.map((g, i) => `<button data-act="slot" data-id="${i}" data-key="s-${i}" class="${g ? 'full' : ''}" aria-expanded="${slotOpen === i}">${g ? `<b>${GEAR[g].name}</b><span>${GEAR[g].text}</span><i>Remove</i>` : `${icon('plus')}<span>Empty slot</span>`}</button>`).join('');
+  let shop = '';
+  if (slotOpen !== null) {
+    const bag = game.bag.map((g, i) => `<button data-act="equip" data-id="${i}" data-key="b-${i}"><b>${GEAR[g].name}</b><span>${GEAR[g].text}</span><span class="price">In bag</span></button>`).join('');
+    shop = `<div class="shop"><h3>Choose gear</h3>${bag}${Object.entries(GEAR).map(([id, g]) => game.gearUnlocked(id) ? `<button data-act="buy" data-id="${id}" data-key="g-${id}"><b>${g.name}</b><span>${g.text}</span>${price(g.cost, `data-cost="${g.cost}"`)}</button>` : `<button disabled><b>${g.name}</b><span>${g.text}</span><span class="price">After wave ${g.wave}</span></button>`).join('')}</div>`;
+  }
+  return `<header><h2>${d.name}</h2><button data-act="close" data-key="close" aria-label="Close tower panel">${icon('close')}</button></header>
+  <dl><div><dt>Damage</dt><dd>${Math.round(s.dmg)}</dd></div><div><dt>Attacks/s</dt><dd>${s.rate.toFixed(2)}</dd></div><div><dt>Range</dt><dd>${s.range.toFixed(1)}</dd></div><div><dt>Critical</dt><dd>${Math.round(s.crit * 100)}%</dd></div></dl>
+  <p class="note">${d.type === 'magic' ? 'Magic' : 'Physical'} damage${extra ? ', ' + extra : ''}. <span id="tally"></span></p>
+  <h3>Enhance <small>${nextUp ? `${nextUp - total} more to ascend (+25% damage)` : 'Fully ascended'}</small></h3><div class="attrs">${attrs}</div>
+  <h3>Gear</h3><div class="slots">${slots}</div>${shop}
+  <h3>Target</h3><div class="modes">${MODES.map((m, i) => `<button data-act="mode" data-id="${i}" data-key="m-${i}" aria-pressed="${t.mode === i}">${m}</button>`).join('')}</div>
+  <button class="sell" data-act="sell" data-key="sell">Sell for ${price(game.sellValue(t))}</button>`;
+}
+function tick() { // cheap per-frame text updates
+  const set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
+  set($('#coins'), String(game.coins)); set($('#lives'), String(game.lives));
+  $('#gate').classList.toggle('low', game.lives <= 5);
+  for (const el of document.querySelectorAll('[data-cost]')) { const poor = +el.dataset.cost > game.coins, b = el.closest('button'); if (b.classList.contains('poor') !== poor) b.classList.toggle('poor', poor); }
+  if (picked) set($('#tally'), `${picked.kills} kills, ${Math.round(picked.dealt).toLocaleString('en')} damage dealt.`);
+}
+const ACT = {
+  place: id => setPlacing(id), close: () => pick(null),
+  enhance: id => { if (!game.enhance(picked, id)) toast('Not enough coins', true); },
+  slot: i => { i = +i; if (picked.gear[i]) { game.unequip(picked, i); slotOpen = i; } else slotOpen = slotOpen === i ? null : i; rev = -1; },
+  buy: id => { if (game.buyGear(id, picked, slotOpen)) slotOpen = null; else toast('Not enough coins', true); },
+  equip: i => { if (game.equipFromBag(+i, picked, slotOpen)) slotOpen = null; },
+  mode: i => game.setMode(picked, +i), sell: () => { const t = picked; pick(null); game.sell(t); },
+  go: () => { if (game.startWave()) paused = false; }, pause: () => { paused = !paused; buttons(); },
+  speed: () => { speed = speed % 3 + 1; buttons(); }, auto: () => { auto = !auto; buttons(); }, mute: () => { muted = !muted; setMuted(muted); buttons(); },
+  view: () => view.home(), help: () => help(), resumeGame: () => { $('#dialog').hidden = true; paused = false; buttons(); }, again: () => start(null), menu: () => title(),
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || b.dataset.act === 'help' || b.dataset.act === 'resumeGame')) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
+function buttons() {
+  $('[data-act=pause]').innerHTML = icon(paused ? 'play' : 'pause'); $('[data-act=pause]').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
+  $('[data-act=speed]').textContent = speed + 'x'; $('[data-act=auto]').setAttribute('aria-pressed', auto);
+  $('[data-act=mute]').innerHTML = icon(muted ? 'mute' : 'sound'); $('[data-act=mute]').setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+}
+function dialog(html) { const d = $('#dialog'); d.innerHTML = `<div>${html}</div>`; d.hidden = false; d.querySelector('button').focus(); }
+function help() {
+  paused = true; buttons();
+  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>Click a tower to enhance its attributes and fit gear. Six ranks makes it ascend.</li><li>Armour weakens physical damage and wards weaken magic, so build both.</li><li>Each creep that gets through costs 1 gate strength. A boss costs 5, and the last boss ends the game.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>4</kbd> pick tower <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to clans</button>' : ''}`);
+}
+function finish(won) {
+  store.set(SAVE, null); const best = store.get(BEST) || {}, reached = game.wave; best[clan] = Math.max(best[clan] || 0, reached); store.set(BEST, best);
+  dialog(`<h2>${won ? 'The road is yours' : 'The gate has fallen'}</h2><p>${won ? `All ${WAVES.length} waves broken with ${game.lives} of ${START_LIVES} gate strength left.` : `You held until wave ${reached} of ${WAVES.length}.`}</p><p>${game.kills} creeps felled, ${game.earned.toLocaleString('en')} coins earned.</p><button data-act="again" class="main">Play ${CLANS[clan].name} again</button><button data-act="menu">Choose another clan</button>`);
+}
+
+/* ---------- pointer and keys ---------- */
+const canvas = $('#scene'); let down = null;
+const cellAt = (x, y) => { const g = view.ground(x, y); if (!g) return null; const c = Math.round(g.x / CELL + (COLS - 1) / 2), r = Math.round(g.z / CELL + (ROWS - 1) / 2); return c >= 0 && r >= 0 && c < COLS && r < ROWS ? [c, r] : null; };
+function ghostAt(x, y) { const c = cellAt(x, y); if (!c) return view.moveGhost(null); const d = TOWERS[placing], b = TOWERS[placing].range * (1 + (CLANS[clan].mod.range || 0)); view.moveGhost(...c, game.canBuild(...c) && game.coins >= d.cost, b); }
+canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; unlock(); });
+canvas.addEventListener('pointermove', e => { hover = [e.clientX, e.clientY]; if (!game) return; if (placing) ghostAt(...hover); const g = view.ground(...hover); if (g) game.collectNear(g.x, g.z, 1.3); });
+canvas.addEventListener('pointerup', e => {
+  if (!game || !down || e.button || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 7) return;
+  const g = view.ground(e.clientX, e.clientY); if (g) game.collectNear(g.x, g.z, 1.8);
+  if (placing) {
+    const c = cellAt(e.clientX, e.clientY), cost = TOWERS[placing].cost; if (!c) return;
+    if (game.build(placing, ...c)) { if (!e.shiftKey || game.coins < cost) setPlacing(placing); }
+    else if (game.towerAt(...c)) pick(game.towerAt(...c)); else toast(game.canBuild(...c) ? 'Not enough coins' : 'You cannot build there', true);
+  } else { const c = cellAt(e.clientX, e.clientY); pick(view.pickTower(e.clientX, e.clientY) || (c && game.towerAt(...c)) || null); }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if (!game || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('#dialog').hidden) { if (e.key === 'Escape' && (game.phase === 'build' || game.phase === 'wave')) ACT.resumeGame(); return; }
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '4') setPlacing(CLANS[clan].towers[k - 1]);
+  else if (k === 'escape') placing ? setPlacing(placing) : pick(null);
+  else if (k === 'f') ACT.speed();
+  else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); game.phase === 'build' ? ACT.go() : ACT.pause(); }
+});
+
+/* ---------- loop ---------- */
+function events() {
+  for (const e of game.events) {
+    view.handle(e); play(e);
+    if (e.t === 'coin') floatText(e.x, 1, e.z, '+' + e.val, e.byHand ? 'gold bonus' : 'gold');
+    if (e.t === 'crit' && e.dmg > 60) floatText(e.x, e.air ? 4 : 1.8, e.z, Math.round(e.dmg) + '!', 'crit');
+    if (e.t === 'ascend') toast(`${TOWERS[e.tower.type].name} ascended: +25% damage`);
+    if (e.t === 'wave' && e.boss) toast(`${CREEPS[WAVES[e.n - 1].at(-1)[0]].name} approaches`, true);
+    if (e.t === 'cleared') { toast(`Wave ${e.n} cleared, +${e.bonus} coins`); store.set(SAVE, game.serialize()); const fresh = Object.values(GEAR).some(g => g.wave === e.n); if (fresh) setTimeout(() => toast('New gear is in the shop'), 1800); if (auto) { const g = game; setTimeout(() => { if (auto && game === g) g.startWave(); }, 2500); } }
+    if (e.t === 'won' || e.t === 'lost') { const g = game; setTimeout(() => { if (game === g) finish(e.t === 'won'); }, 900); }
+  }
+  game.events.length = 0;
+}
+const STEP = 1 / 60;
+function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP) { game.update(STEP); acc -= STEP; } } events(); if (game.rev !== rev) render(); tick(); }
+let then = performance.now();
+function frame(now) { const dt = Math.min(0.1, (now - then) / 1000); then = now; advance(dt); view.draw(game, paused && game ? 0 : dt, !paused); requestAnimationFrame(frame); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && game?.phase === 'wave') { paused = true; buttons(); } });
+
+for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
+$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#purse').insertAdjacentHTML('afterbegin', icon('coin'));
+buttons(); title(); requestAnimationFrame(frame);
+window.cinderroad = { get game() { return game; }, view, advance }; // for testing in the console
