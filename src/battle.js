@@ -7,27 +7,28 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 
 // Projectiles. shot: model (null = pure light), trail: colour and width, tk: ribbon kind (0 light, 1 smoke), hit: impact style. A path can change any of it.
 const SHOTS = {
-  moonbow: { shot: 'arrow', trail: '#bfe0ff', w: 0.13, hit: 'glint', c: '#d5ecff', 1: { w: 0.3, c: '#ffffff' } },
-  hawk: { shot: 'hawk', trail: '#e8f0f4', w: 0.22, tk: 1, hit: 'claw', c: '#fff3d8' },
-  crossbow: { shot: 'bolt', trail: '#ffe3b0', w: 0.08, hit: 'steel', c: '#ffd08a', 0: { w: 0.2, trail: '#ffb060' } },
-  volley: { shot: 'arrow', trail: '#f3e2bd', w: 0.07, hit: 'steel', c: '#ffe0a0', 1: { trail: '#ff8a2a', w: 0.2, hit: 'fire', lit: 'flame' } },
+  moonbow: { shot: null, trail: '#5fae7c', w: 0.26, tk: 1, hit: 'spore', c: '#9dffbc', lit: 'glow', 1: { w: 0.42, c: '#eafff0' } },
+  longwatch: { shot: 'arrow', trail: '#6fe8a0', w: 0.3, hit: 'glint', c: '#e6fff0', 1: { trail: '#ffffff', c: '#c8ffdc' } },
+  hawk: { shot: 'hawk', trail: '#e0f0e0', w: 0.24, tk: 1, hit: 'claw', c: '#fff3d8' },
+  crossbow: { shot: 'bolt', trail: '#ffd9a0', w: 0.06, hit: 'steel', c: '#ffd08a', 0: { w: 0.14, trail: '#ff9a50' } },
+  tar: { shot: 'bolt', trail: '#8d8078', w: 0.09, tk: 1, hit: 'hook', c: '#ffb890', lit: 'chain' },
   toll: { shot: null, trail: '#ffc93d', w: 0.14, hit: 'coin', c: '#ffd75e', lit: 'star' },
-  chapel: { shot: null, trail: '#ffd98a', w: 0.24, hit: 'holy', c: '#ffe2a0', lit: 'glow', 1: { trail: '#ff9a3d', hit: 'sunfire', lit: 'flame', c: '#ffa040' } },
-  wisp: { shot: null, trail: '#58e8c4', w: 0.2, hit: 'soul', c: '#7ff5dc', lit: 'soul', 1: { trail: '#b070ff', c: '#c79bff' } },
-  star: { shot: null, trail: '#ffe9a8', w: 0.42, hit: 'star', c: '#fff0b8', lit: 'star' },
+  wisp: { shot: null, trail: '#4ae07a', w: 0.2, hit: 'soul', c: '#7dffa0', lit: 'soul' },
+  star: { shot: null, trail: '#8ff0b8', w: 0.42, hit: 'star', c: '#e6fff0', lit: 'star' },
   mortar: { shot: 'rock', trail: '#8a8078', w: 0.34, tk: 1, hit: 'bomb', c: '#ff9a3d', lit: 'ember', 1: { hit: 'sky' } },
-  hurler: { shot: 'rock', trail: '#9a8468', w: 0.32, tk: 1, hit: 'rock', c: '#b39a78' },
+  hurler: { shot: 'rock', trail: '#3a2a24', w: 0.36, tk: 1, hit: 'rock', c: '#ff7a2a', lit: 'flame' },
   furnace: { shot: null, trail: '#ff6a1a', w: 0.42, hit: 'fire2', c: '#ff7a22', lit: 'flame' },
-  tar: { shot: 'tar', trail: '#1a1210', w: 0.22, tk: 3, hit: 'tar', c: '#1c1310', 1: { trail: '#ff6a1a', tk: 0, hit: 'pitch', lit: 'flame' } },
-  hex: { shot: null, trail: '#a050f0', w: 0.3, hit: 'hex', c: '#b56bff', lit: 'glow', 1: { trail: '#8fdcff', hit: 'ice', c: '#a8e6ff' } },
+  hex: { shot: null, trail: '#ff2a9a', w: 0.3, hit: 'hex', c: '#ff5ac0', lit: 'glow', 1: { trail: '#c8b8d8', hit: 'ice', c: '#d8cce4' } },
 };
 const styleOf = t => { const s = SHOTS[t.type] || SHOTS.crossbow; return t.path === null ? s : { ...s, ...s[t.path] }; };
 const SPIRIT = new Set(['ghost', 'lantern', 'moonling', 'vorrakh', 'stag', 'ithrune', 'wyrm']), DARK = new Set(['acolyte', 'boneguard', 'spider', 'spiderling', 'skitter', 'outcast', 'oathless', 'aldous', 'bat', 'raven']);
 const HEAVY = new Set(['treant', 'cart', 'boulder', 'charger', 'courier', 'boneguard', 'boar', 'raider', 'greymaw', 'gorrund', 'grull', 'azhgar', 'aldous', 'stag', 'oathless', 'ram']);
 const BEAST = new Set(['charger', 'courier', 'rat', 'wolf', 'boar', 'runner', 'ram']), BUG = new Set(['spider', 'spiderling', 'skitter', 'scorpion']), PLATE = new Set(['levy', 'oathless', 'raider', 'ram', 'scorpion']), BIRD = new Set(['hawk', 'raven', 'bat']);
-const VINE = new Set(['thorn']), GOO = new Set(['tar']); // what slowed a monster decides how it looks; anything else is ice
+const VINE = new Set(['thorn']), GOO = new Set(['tar', 'hurler']), HAND = new Set(['reaper']); // what slowed a monster decides how it looks; anything else is ice
 
 const LEAFY = new Set(['treant', 'sprite']), WOODEN = new Set(['cart', 'levy', 'treant']), STONY = new Set(['boulder']), BONY = new Set(['boneguard']);
+const BURN = { moonbow: ['#6fdc8a', '#2f4a38'], thorn: ['#8fc23a', '#33402a'], volley: ['#ffeecb', '#8d857a'], banshee: ['#a040ff', '#33204a'] }, FLAME = ['#ff7a22', '#3a3430'], TOXIC = new Set(['moonbow', 'thorn']); // colours of what keeps hurting a monster
+const TINT = { poison: [MODE.curse, 1, 0], holy: [MODE.burn, 1, 0], hell: [MODE.burn, 2, 0] };
 const EDGE = { '#ff9a4a': 0, '#9cf5e0': 1, '#c08cff': 2 };
 
 const kind = c => c.b.look || c.type; // foes that stand in for another creep can have their own trail and way to die
@@ -56,14 +57,21 @@ export class Battle {
     if (b.attack === 'pulse') return this.pulse(t, r, big);
     if (t.type === 'mortar') { this.flash(x, y + 0.3, z, '#ffb45a', 1.1 * big); this.flames(x, y + 0.3, z, 4, 0.5, '#ff8a2a', 0.1); this.smoke(x, y + 0.4, z, '#6b645e', 6, 0.55, 1.4); f.light(x, y + 1, z, '#ff9a4a', 40); }
     else if (t.type === 'furnace') { this.flames(x, y, z, 7, 0.55 * big, '#ff6a1a', 0.18); f.light(x, y, z, '#ff7a22', 30); }
-    else if (t.type === 'crossbow') { this.smoke(x, y, z, '#cfc4b0', 2, 0.18, 0.6); if (p === 0) this.flash(x, y, z, '#ffc070', 0.45); }
-    else if (t.type === 'chapel') { this.glint(x, y + 0.2, z, '#ffe2a0', 0.7 * big); }
-    else if (t.type === 'wisp') this.flash(x, y, z, '#58e8c4', 0.5);
-    else if (t.type === 'hex') { this.flash(x, y, z, styleOf(t).c, 0.75 * big); }
-    else if (t.type === 'moonbow') this.glint(x, y, z, '#cfe8ff', (p === 1 ? 0.75 : 0.4) * big);
-    else if (t.type === 'hawk') this.debris(x, y, z, '#8a5f38', 2, 0.08, 1, 1.5, { flat: 0.15, long: 2, g: 3 });
+    else if (t.type === 'crossbow') { this.flash(x, y, z, '#ffc070', p === 0 ? 0.5 : 0.32, 0.08); if (this.often(1, 0.35)) this.sparks(x, y - 0.1, z, '#ffd08a', 1, 2); }
+    else if (t.type === 'wisp') this.flash(x, y, z, '#58e87a', 0.5);
+    else if (t.type === 'hex') { const Y = e.air ? 3 : 0.7, c = styleOf(t).c; this.flash(x, y, z, c, 0.9 * big); f.ribbon([[x, y, z], [e.x, Y, e.z]], c, 0.34 * big, 0.3, { alpha: 0.8 }); f.ribbon([[x, y, z], [e.x, Y, e.z]], '#ffffff', 0.09, 0.22); }
+    else if (t.type === 'moonbow') { for (let i = f.many(p === 1 ? 5 : 2); i-- > 0;) f.puff('smoke', x + R(-0.2, 0.2), y, z + R(-0.2, 0.2), { vy: R(0.4, 1), size: 0.24 * big, grow: 2, life: 0.6, color: '#7fd89a', alpha: 0.5 }); this.flash(x, y, z, '#d8ffe4', 0.4 * big); }
+    else if (t.type === 'longwatch') { this.glint(x, y, z, styleOf(t).c, 1.1 * big); this.smoke(x, y, z, '#cfe6d4', 3, 0.3, 0.8); }
+    else if (t.type === 'hurler') { this.flames(x, y + 0.4, z, 4, 0.4 * big, '#ff7a22', 0.15); this.smoke(x, y + 0.4, z, '#2e2622', 2, 0.35, 0.8); }
+    else if (t.type === 'tar') { this.sparks(x, y, z, '#ffb070', 4, 3); this.smoke(x, y, z, '#6b5a50', 2, 0.25, 0.8); }
+    else if (t.type === 'hawk') this.debris(x, y, z, '#e8eee4', 3, 0.08, 1, 1.5, { flat: 0.15, long: 2, g: 3 });
   }
-  strike(t, e, big) { // spear thrust or headsman's axe
+  strike(t, e, big) { // spear thrust, headsman's axe or a siphon's beam
+    if (t.type === 'wisp') {
+      const f = this.fx, [x, y, z] = this.muzzle(t, 0.2), Y = e.air ? 3 : 0.8, k = 1 + (t.sips || 0) * 0.16, c = t.path === 1 ? '#b8ff5a' : '#4ae07a', arc = [], wob = R(-0.5, 0.5); for (let i = 0; i <= 6; i++) { const q = i / 6, s = Math.sin(q * Math.PI); arc.push([x + (e.x - x) * q + s * wob, y + (Y - y) * q + s * 0.5, z + (e.z - z) * q - s * wob]); }
+      f.ribbon(arc, c, 0.24 * big * k, 0.55, { alpha: 0.85 }); f.ribbon(arc, '#eaffee', 0.07 * k, 0.45); this.flash(e.x, Y, e.z, c, 0.7 * k, 0.2);
+      for (let i = 0; i < 2 + (f.density > 0.7); i++) f.after(i * 0.1, () => f.puff('soul', e.x, Y, e.z, { vx: (x - e.x) * 1.7, vz: (z - e.z) * 1.7, vy: (y - Y) * 1.7, size: 0.3 * k, grow: 0.5, life: 0.55, color: '#9dffb4', alpha: 0.9, glow: 0.9 })); return;
+    }
     const f = this.fx, a = Math.atan2(e.x - t.x, e.z - t.z), from = [t.x + Math.sin(a) * 0.4, 1.5 * big, t.z + Math.cos(a) * 0.4], to = [e.x, 0.8, e.z];
     if (t.type === 'headsman') {
       f.mark('slash', e.x, e.z, 1.5 * big, '#ff2a48', 0.34, { rot: R(TAU), y: 0.6 }); const s = Math.cos(a), c = -Math.sin(a), arc = []; for (let i = 0; i <= 8; i++) { const k = i / 8 * 2 - 1; arc.push([e.x + s * k * 1.2, 0.5 + (1 - k * k) * 1.7, e.z + c * k * 1.2]); }
@@ -75,68 +83,71 @@ export class Battle {
   pulse(t, r, big) {
     const f = this.fx, { x, z } = t, p = t.path, M = (k, c, life, o) => f.mark(k, x, z, r, c, life, o);
     if (t.type === 'thorn') {
-      M('roots', p === 1 ? '#7fae2c' : '#3f6a2c', 0.8, { glow: 0.1, alpha: 0.85 }); for (const q of [0.45, 0.78]) this.ringOf(10 * q + 3, x, z, r * q, (a, b) => f.spike(a, b, R(0.5, 0.95) * big, p === 1 ? '#6f7d2a' : pick(['#4a3a28', '#3d5a30']), R(0.45, 0.75), 0.5));
-      if (p === 1) this.ringOf(9, x, z, r * 0.55, (a, b) => f.puff('smoke', a, 0.3, b, { vy: 0.5, size: 0.5, grow: 2, life: 0.9, color: '#8fc23a', alpha: 0.42 })); else this.debris(x, 0.8, z, '#5c8f3c', 6, 0.05, 4, 3, { flat: 0.15, long: 1.8, g: 5 });
-    } else if (t.type === 'moonwell') {
-      M('ripple', '#8fd8ff', 0.9, { from: 0.25, glow: 0.6, alpha: 0.5 }); if (p === 1) M('wave', '#4fb8e8', 0.7, { from: 0.2, alpha: 0.7 }); this.ringOf(12, x, z, 0.75, (a, b, q) => f.puff('drop', a, 1, b, { vx: Math.cos(q) * r * 0.9, vz: Math.sin(q) * r * 0.9, vy: R(2.5, 4), g: 11, size: 0.13, grow: 0.8, life: 0.75, color: '#bfeaff', glow: 0.5 })); f.shaft(x, z, '#bfe6ff', 0.75 * big, 4.5, 0.4);
+      M('roots', p === 1 ? '#6f8f2c' : '#2f5a42', 0.9, { glow: 0.1, alpha: 0.9 }); for (const q of [0.45, 0.78]) this.ringOf(10 * q + 3, x, z, r * q, (a, b) => f.spike(a, b, R(0.6, 1.1) * big, p === 1 ? '#4c5a26' : pick(['#2c4436', '#e0eadc']), R(0.45, 0.75), 0.5));
+      if (p === 1) this.ringOf(9, x, z, r * 0.55, (a, b) => f.puff('smoke', a, 0.3, b, { vy: 0.5, size: 0.5, grow: 2, life: 0.9, color: '#8fc23a', alpha: 0.42 })); else this.debris(x, 0.8, z, '#e8f0e4', 6, 0.05, 4, 3, { flat: 0.15, long: 1.8, g: 5 });
+    } else if (t.type === 'chapel') { // the bell: three rings of sound and a shaft of light
+      const c = p === 1 ? '#fff6e0' : '#ffd98a', Y = this.view.towers.get(t.id)?.root.userData.y || 2.4; for (let i = 0; i < 3; i++) f.after(i * 0.11, () => f.mark('ring', x, z, r * (0.7 + i * 0.15), c, 0.5, { from: 0.08, alpha: 0.8 - i * 0.2, y: Y * (1 - i * 0.4) + 0.14 }));
+      M('sigil', c, 0.7, { alpha: 0.45 }); f.shaft(x, z, c, 0.5 * big, 7, 0.45); this.glint(x, Y, z, '#fff6d8', 1.2 * big);
+    } else if (t.type === 'volley') { // white fire rolls outwards
+      const c = p === 1 ? '#ffd8a0' : '#ffeecb'; M('wave', c, 0.5, { from: 0.2, alpha: 0.75 }); for (const q of [0.4, 0.8]) this.ringOf(6 + q * 8, x, z, r * q, (a, b, o) => f.puff('flame', a, 0.35, b, { vx: Math.cos(o) * 1.6, vz: Math.sin(o) * 1.6, vy: R(1, 2), size: R(0.45, 0.75) * big, grow: 0.6, life: R(0.35, 0.6), color: c, glow: 1, tall: 1.5 })); f.light(x, 1.8, z, '#fff0d0', 30);
     } else if (t.type === 'brute') {
       M('crack', '#ff9a4d', 1.3, { glow: 0, from: 0.65 }); this.dust(x, z, r * 0.75); this.ringOf(8, x, z, r * 0.6, (a, b) => this.debris(a, 0.2, b, '#6b5644', 1.4, 0.15, 1.5, 5)); if (p === 0) this.ringOf(9, x, z, r * 0.8, (a, b) => f.spike(a, b, R(0.5, 1), '#6e5a48', 0.6, 0.4)); this.view.shake = Math.max(this.view.shake, 0.08);
     } else if (t.type === 'drum') { // three beats of sound
       for (let i = 0; i < 3; i++) f.after(i * 0.09, () => f.mark('ring', x, z, r * (0.6 + i * 0.2), p === 1 ? '#8fd0ff' : '#ffb060', 0.42, { from: 0.15, alpha: 0.7 - i * 0.18, y: 0.13 + i * 0.25 }));
       if (p === 1) this.ringOf(4, x, z, r * 0.65, (a, b) => f.bolt([x, 2, z], [a, 0.2, b], '#6fb8ff', 0.1, 0.22, 0.4));
-    } else if (t.type === 'reaper') {
-      const c = p === 0 ? '#ffd75e' : '#a86bff'; for (let i = 0; i < 2; i++) f.mark('slash', x, z, r * (1 - i * 0.22), i ? '#efe0ff' : c, 0.42, { rot: this.turn = (this.turn || 0) + 2.4, y: 0.75 - i * 0.2, alpha: 0.6 }); this.ringOf(6, x, z, r * 0.7, (a, b, q) => f.puff('soul', a, 0.6, b, { vx: -Math.cos(q) * r * 1.1, vz: -Math.sin(q) * r * 1.1, vy: 1.2, size: 0.32, grow: 0.5, life: 0.6, color: '#c9a6ff', alpha: 0.75, glow: 0.7 }));
-    } else if (t.type === 'banshee') {
-      const c = p === 1 ? '#c08cff' : '#a8f5e6'; M('wave', c, 0.6, { from: 0.25, y: 0.5, alpha: 0.5 }); M('ring', '#e8fffa', 0.45, { from: 0.15, y: 1.3, alpha: 0.6 }); this.ringOf(6, x, z, 0.6, (a, b, q) => f.puff('soul', a, 1.7, b, { vx: Math.cos(q) * r * 1.5, vz: Math.sin(q) * r * 1.5, vy: -1, drag: 1, size: 0.5, grow: 1.5, life: 0.6, color: c, alpha: 0.65, glow: 0.7 }));
+    } else if (t.type === 'reaper') { // hands of the dead
+      const c = p === 0 ? '#ffd75e' : '#4fdc7a'; M('roots', '#2f6b45', 0.8, { glow: 0.35, alpha: 0.75 }); for (const q of [0.5, 0.82]) this.ringOf(8 * q + 2, x, z, r * q, (a, b, o) => { for (let i = -1; i <= 1; i++) f.spike(a - Math.sin(o) * i * 0.13, b + Math.cos(o) * i * 0.13, (i ? R(0.4, 0.55) : R(0.6, 0.8)) * big, '#e6dabe', R(0.55, 0.75), 0.35); }); this.ringOf(5, x, z, r * 0.6, (a, b) => f.puff('soul', a, 0.3, b, { vy: 1.3, size: 0.3, grow: 0.5, life: 0.7, color: c, alpha: 0.75, glow: 0.7 }));
+    } else if (t.type === 'banshee') { // hellfire waves
+      const c = p === 1 ? '#ff4ad0' : '#a040ff'; M('wave', c, 0.6, { from: 0.2, y: 0.3, alpha: 0.75 }); f.after(0.12, () => M('ring', '#e8c8ff', 0.45, { from: 0.15, y: 0.5, alpha: 0.6 })); for (const q of [0.35, 0.75]) this.ringOf(5 + q * 9, x, z, r * q, (a, b, o) => f.puff('flame', a, 0.35, b, { vx: Math.cos(o) * 2.2, vz: Math.sin(o) * 2.2, vy: R(0.9, 1.8), size: R(0.5, 0.85) * big, grow: 0.6, life: R(0.4, 0.65), color: c, glow: 0.95, tall: 1.4 })); this.ringOf(3, x, z, 0.6, (a, b, q) => f.puff('soul', a, 1.7, b, { vx: Math.cos(q) * r, vz: Math.sin(q) * r, vy: -0.8, size: 0.5, grow: 1.4, life: 0.6, color: '#d8a8ff', alpha: 0.65, glow: 0.7 })); f.light(x, 1.6, z, '#a050ff', 30);
     } else { M('slash', '#ff3350', 0.4, { y: 0.8 }); M('slash', '#ffd0d0', 0.3, { y: 0.9, rot: R(TAU) }); }
   }
   pierce(e) {
-    const { tower: t } = e, f = this.fx, a = this.muzzle(t), b = [e.x, 0.7, e.z], bone = t.type === 'bone', c = bone ? '#d9c8ff' : t.path === 1 ? '#ffd98a' : '#c8f0ff';
+    const { tower: t } = e, f = this.fx, a = this.muzzle(t), b = [e.x, 0.7, e.z], bone = t.type === 'bone', c = bone ? '#9dffb4' : '#6fffa0';
+    if (!bone) { f.ribbon([a, b], '#0c2a1a', 0.5, 0.42, { glow: 0, alpha: 0.7 }); f.light(a[0], a[1], a[2], '#6fffa0', 26); }
     f.ribbon([a, b], c, 0.2, 0.28); f.ribbon([a, b], '#ffffff', 0.07, 0.24); this.flash(...a, c, 0.6); this.glint(...a, c, 0.9);
-    for (let i = 1; i <= 4; i++) { const k = i / 5, q = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; bone ? this.debris(...q, '#e6dfcc', 0.8, 0.07, 1.2, 1.5, { long: 2.2 }) : f.puff('smoke', ...q, { size: 0.16, grow: 2.6, life: 0.45, color: '#dbe8ee', alpha: 0.4 }); }
+    for (let i = 1; i <= 4; i++) { const k = i / 5, q = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; bone ? this.debris(...q, '#e6dfcc', 0.8, 0.07, 1.2, 1.5, { long: 2.2 }) : f.puff('smoke', ...q, { size: 0.16, grow: 2.6, life: 0.45, color: '#cfe8d4', alpha: 0.5 }); }
     this.dust(e.x, e.z, 0.4);
   }
   chain(e) {
-    const f = this.fx, star = e.tower.type === 'star', c = star ? '#ffe08a' : this.view.clan === 'ogre' ? '#58b4ff' : '#9fdcff', w = 0.09 * (1 + (e.tower.level - 1) * 0.35) * (e.tower.type === 'shaman' && e.tower.path === 1 ? 1.6 : 1);
-    for (let i = 1; i < e.pts.length; i++) { const a = e.pts[i - 1], b = e.pts[i], A = [a[0], a[2], a[1]], B = [b[0], b[2], b[1]]; f.after((i - 1) * 0.035, () => { f.bolt(A, B, c, w * (1 - i * 0.05), star ? 0.3 : 0.24, star ? 0.16 : 0.42); this.glint(...B, star ? '#fff2c0' : '#bfe4ff', star ? 0.95 : 0.7, 0.24); if (star) this.flash(...B, c, 0.5); else { this.sparks(...B, '#a8dcff', 3, 4); if (B[1] < 2) f.mark('scorch', B[0], B[2], 0.6, '#4aa8ff', 0.7); } }); }
+    const f = this.fx, star = e.tower.type === 'star', c = star ? '#8ff0b8' : this.view.clan === 'ogre' ? '#58b4ff' : '#9fdcff', w = 0.09 * (1 + (e.tower.level - 1) * 0.35) * (e.tower.type === 'shaman' && e.tower.path === 1 ? 1.6 : 1);
+    for (let i = 1; i < e.pts.length; i++) { const a = e.pts[i - 1], b = e.pts[i], A = [a[0], a[2], a[1]], B = [b[0], b[2], b[1]]; f.after((i - 1) * 0.035, () => { f.bolt(A, B, c, w * (1 - i * 0.05), star ? 0.3 : 0.24, star ? 0.16 : 0.42); this.glint(...B, star ? '#f0fff2' : '#bfe4ff', star ? 0.95 : 0.7, 0.24); if (star) { this.flash(...B, c, 0.5); f.puff('soul', ...B, { vy: 1.4, size: 0.36, grow: 0.5, life: 0.6, color: '#d0ffe0', alpha: 0.9, glow: 0.9 }); } else { this.sparks(...B, '#a8dcff', 3, 4); if (B[1] < 2) f.mark('scorch', B[0], B[2], 0.6, '#4aa8ff', 0.7); } }); }
     const q = e.pts[1]; if (q) f.light(q[0], q[2] + 0.6, q[1], c, 26);
   }
   hit(e) { // single hits; blasts and beams draw their own
     const { creep: c, tower: t } = e, a = t?.form?.attack, v = this.view.creeps.get(c.id), st = t?.stats;
-    if (v && st?.slow && !(c.slowT > 0 && v.held && this.view.time - v.heldAt < 0.4)) { v.held = VINE.has(t.type) ? 'vine' : GOO.has(t.type) ? 'goo' : 'ice'; v.heldAt = this.view.time; }
+    if (v && st?.slow && !(c.slowT > 0 && v.held && this.view.time - v.heldAt < 0.4)) { v.held = VINE.has(t.type) ? 'vine' : HAND.has(t.type) ? 'hand' : GOO.has(t.type) ? 'goo' : 'ice'; v.heldAt = this.view.time; }
     if (v && c.b.resist && (st?.slow || st?.stun) && !(v.shook > this.view.time)) { v.shook = this.view.time + 0.7; this.shrug(c, v.held); } if (!a || a === 'splash' || a === 'chain' || this.budget-- <= 0) return;
     const y = (c.b.air ? 3 : 0.75 * c.b.size), s = styleOf(t);
-    if (a === 'melee') return; if (a === 'pierce') { this.glint(c.x, y, c.z, '#eaf6ff', 0.65); return this.sparks(c.x, y, c.z, t.type === 'bone' ? '#d9c8ff' : '#d8f2ff', 4, 4); }
-    if (a === 'pulse') return this.sparks(c.x, y, c.z, { thorn: '#9fd06a', moonwell: '#bfeaff', brute: '#d8b48a', drum: '#ffc27a', reaper: '#c9a6ff', banshee: '#a8f5e6' }[t.type] || '#ff6a7a', 3, 3);
+    if (a === 'melee') return; if (a === 'pierce') { this.glint(c.x, y, c.z, '#eaf6ff', 0.65); return this.sparks(c.x, y, c.z, t.type === 'bone' ? '#c8ffd4' : '#b0ffc8', 4, 4); }
+    if (a === 'pulse') return this.sparks(c.x, y, c.z, { thorn: '#a8dcb4', chapel: '#ffe2a0', volley: '#fff0d0', brute: '#d8b48a', drum: '#ffc27a', reaper: '#9dffb4', banshee: '#c880ff' }[t.type] || '#ff6a7a', 3, 3);
     this.impact(s.hit, c.x, y, c.z, s.c, 1 + (t.level - 1) * 0.25, c);
   }
   impact(kind, x, y, z, color, k, c) {
     const f = this.fx;
-    if (kind === 'claw') { for (let i = -1; i <= 1; i++) f.ribbon([[x - 0.4 + i * 0.22, y + 0.55, z], [x + i * 0.22, y + 0.1, z + 0.15], [x + 0.35 + i * 0.22, y - 0.45, z]], '#fff0d0', 0.09 * k, 0.22, { taper: 0.6 }); this.debris(x, y, z, '#8a5f38', 4, 0.09, 1.6, 2, { flat: 0.12, long: 2, g: 3 }); return; }
-    if (kind === 'holy' || kind === 'sunfire') { f.shaft(x, z, color, 0.42 * k, y + 3.6, 0.32); if (y < 2) f.mark('ring', x, z, 0.9 * k, color, 0.35, { from: 0.3 }); this.glint(x, y, z, '#fff6d8', 0.9 * k); if (kind === 'sunfire') this.flames(x, y - 0.3, z, 5, 0.45 * k); return; }
+    if (kind === 'claw') { for (let i = -1; i <= 1; i++) f.ribbon([[x - 0.4 + i * 0.22, y + 0.55, z], [x + i * 0.22, y + 0.1, z + 0.15], [x + 0.35 + i * 0.22, y - 0.45, z]], '#fff0d0', 0.09 * k, 0.22, { taper: 0.6 }); this.debris(x, y, z, '#e8eee4', 4, 0.09, 1.6, 2, { flat: 0.12, long: 2, g: 3 }); return; }
+    if (kind === 'spore') { this.flash(x, y, z, color, 0.55 * k); for (let i = f.many(4); i-- > 0;) f.puff('smoke', x + R(-0.25, 0.25), y + R(-0.2, 0.2), z + R(-0.25, 0.25), { vx: R(-0.8, 0.8), vz: R(-0.8, 0.8), vy: R(0.2, 0.9), size: 0.32 * k, grow: 1.9, life: 0.7, color: '#7fd89a', alpha: 0.55 }); this.sparks(x, y, z, color, 2, 2.5); return; }
+    if (kind === 'hook') { this.glint(x, y, z, '#fff0e0', 0.8 * k); this.sparks(x, y, z, '#ffb070', 6, 5); for (const s of [-1, 1]) f.ribbon([[x + s * 0.5, y + 0.4, z], [x + s * 0.12, y - 0.1, z + 0.1], [x - s * 0.1, y - 0.4, z]], '#ff5a3a', 0.1 * k, 0.25, { taper: 0.6 }); return; }
     if (kind === 'soul') { this.flash(x, y, z, color, 0.7 * k); for (let i = f.many(2.5); i-- > 0;) f.puff('soul', x + R(-0.2, 0.2), y, z, { vx: R(-0.8, 0.8), vy: R(1, 2), size: 0.27 * k, grow: 0.6, life: 0.55, color, alpha: 0.8, glow: 0.8 }); return; }
-    if (kind === 'fire') { this.flames(x, y - 0.2, z, 3, 0.38 * k); this.sparks(x, y, z, '#ffb04a', 3, 3); return; }
     if (kind === 'coin') { this.glint(x, y, z, color, 0.6 * k); this.sparks(x, y, z, '#ffd75e', 5, 3.5); return; }
     this.glint(x, y, z, color, (kind === 'glint' ? 0.65 : 0.5) * k); this.sparks(x, y, z, color, kind === 'steel' ? 5 : 3, 4.5);
     if (c?.b.armor >= 0.3) this.sparks(x, y, z, '#ffcf8a', 4, 6); // blades ring on armour
   }
   blast(e) {
     const t = e.tower, f = this.fx, s = styleOf(t), { x, z, r } = e, y = e.air ? 3 : 0.35, big = 1 + (t.level - 1) * 0.12, land = !e.air, k = s.hit;
-    if (k === 'bomb' || k === 'sky' || k === 'fire2' || k === 'pitch') {
-      this.flash(x, y + 0.3, z, '#ffb060', r * 0.65, 0.12); this.flames(x, y, z, k === 'bomb' ? 7 : 10, r * 0.38 * big, s.c === '#1c1310' ? '#ff7a22' : s.c, r * 0.4); this.sparks(x, y + 0.2, z, '#ffc060', 12, 6.5); f.light(x, y + 1, z, '#ff8a3a', 35);
-      f.after(0.07, () => this.smoke(x, y + 0.3, z, '#3d3733', k === 'bomb' ? 8 : 4, r * 0.36, 1.6)); if (land) { f.mark('scorch', x, z, r * 0.95, '#ff6a1a', 2.6, { glow: 0 }); f.mark('ring', x, z, r * 1.1, '#ffd0a0', 0.26, { from: 0.25 }); if (k === 'bomb') { this.debris(x, 0.3, z, '#5b4634', 9, 0.15, 4, 6); this.dust(x, z, r * 0.7); } if (k === 'pitch') f.mark('splat', x, z, r * 0.9, '#120c0a', 2.2, { glow: 0 }); }
-      if (k === 'bomb') this.view.shake = Math.max(this.view.shake, 0.12);
-    } else if (k === 'rock') { this.debris(x, y, z, '#8d8a83', 9, 0.17, 3.8, 5); this.debris(x, y, z, '#6b5138', 5, 0.1, 3, 6); if (land) { this.dust(x, z, r); f.mark('crack', x, z, r, '#c98a50', 1.6, { glow: 0, from: 0.7 }); } else this.smoke(x, y, z, '#a8906c', 5, 0.5); }
-    else if (k === 'tar') { if (land) f.mark('splat', x, z, r, '#120d0b', 2.8, { glow: 0, from: 0.5 }); this.ringOf(10, x, z, 0.3, (a, b, q) => f.puff('drop', a, 0.4, b, { vx: Math.cos(q) * r * 1.5, vz: Math.sin(q) * r * 1.5, vy: R(2.5, 4.5), g: 12, size: R(0.12, 0.24), grow: 0.8, life: 0.7, color: '#1c1310' })); }
-    else if (k === 'ice') { this.flash(x, y + 0.3, z, '#c8f0ff', r * 0.8); if (land) { f.mark('roots', x, z, r, '#c8efff', 1.5, { glow: 0.5 }); this.ringOf(9, x, z, r * 0.55, (a, b) => f.spike(a, b, R(0.5, 1.15), '#bfeaff', R(0.7, 1), 0.45)); f.spike(x, z, 1.4, '#e2f7ff', 0.9, 0.1); } this.smoke(x, y, z, '#d8f0fa', 6, 0.5, 1.4, { alpha: 0.35 }); this.debris(x, y, z, '#d5f3ff', 6, 0.1, 3, 4); }
-    else if (k === 'hex') { this.flash(x, y + 0.2, z, '#b56bff', r * 0.8); if (land) f.mark('sigil', x, z, r * 1.05, t.path === 0 ? '#ff5ad0' : '#b060ff', 1.3); for (let i = f.many(5); i-- > 0;) f.puff('soul', x + R(-r, r) * 0.5, y, z + R(-r, r) * 0.5, { vy: R(1.2, 2.4), size: 0.28, grow: 0.6, life: 0.8, color: '#c08cff', alpha: 0.7, glow: 0.7 }); this.smoke(x, y, z, '#4a2a6a', 5, r * 0.34, 1); }
-    else { f.shaft(x, z, '#ffe9a8', 0.6 * big, 9, 0.3); this.glint(x, y + 0.5, z, '#fff6d0', r * 1.1, 0.3); this.flash(x, y + 0.3, z, '#ffe08a', r); this.ringOf(7, x, z, 0.3, (a, b, q) => f.puff('star', a, y + 0.3, b, { vx: Math.cos(q) * r * 1.8, vz: Math.sin(q) * r * 1.8, vy: 1.6, g: 4, size: 0.32, grow: 0.3, life: 0.6, color: '#ffe9a8', glow: 1 })); if (land) { f.mark('scorch', x, z, r * 0.8, '#ffd060', 1.6, { glow: 0 }); f.mark('ring', x, z, r * 1.1, '#fff0c0', 0.32, { from: 0.2 }); } f.light(x, y + 1.5, z, '#ffe0a0', 45); }
+    if (k === 'bomb' || k === 'sky' || k === 'fire2') {
+      this.flash(x, y + 0.3, z, '#ffb060', r * 0.65, 0.12); this.flames(x, y, z, k === 'bomb' ? 7 : 10, r * 0.38 * big, s.c, r * 0.4); this.sparks(x, y + 0.2, z, '#ffc060', 12, 6.5); f.light(x, y + 1, z, '#ff8a3a', 35);
+      f.after(0.07, () => this.smoke(x, y + 0.3, z, '#3d3733', k === 'bomb' ? 8 : 4, r * 0.36, 1.6)); if (land) { f.mark('scorch', x, z, r * 0.95, '#ff6a1a', 2.6, { glow: 0 }); f.mark('ring', x, z, r * 1.1, '#ffd0a0', 0.26, { from: 0.25 }); if (k === 'bomb') { this.debris(x, 0.3, z, '#5b4634', 9, 0.15, 4, 6); this.dust(x, z, r * 0.7); } }
+      if (k === 'bomb' || k === 'sky') { if (land) f.mark('sigil', x, z, r * 0.95, '#ffdc98', 0.8, { alpha: 0.7 }); f.shaft(x, z, '#ffe2a8', 0.6 * big, 6, 0.35); } if (k === 'bomb') this.view.shake = Math.max(this.view.shake, 0.12);
+    } else if (k === 'rock') { this.debris(x, y, z, '#5a2a26', 6, 0.16, 3.8, 5); this.debris(x, y, z, '#e0d4ba', 4, 0.09, 3, 6, { long: 2.2 }); this.flames(x, y, z, 7, r * 0.36 * big, '#ff7a22', r * 0.35); this.flash(x, y + 0.3, z, '#ff9a4a', r * 0.6, 0.12); if (land) { this.dust(x, z, r); f.mark('splat', x, z, r * 0.85, '#2a100e', 1.8, { glow: 0 }); } else this.smoke(x, y, z, '#a8906c', 5, 0.5); }
+    else if (k === 'ice') { this.flash(x, y + 0.3, z, '#e0d4ec', r * 0.8); if (land) { f.mark('crack', x, z, r, '#b8a8c8', 1.5, { glow: 0.3 }); this.ringOf(9, x, z, r * 0.55, (a, b) => f.spike(a, b, R(0.5, 1.15), '#8f8a9c', R(0.7, 1), 0.45)); f.spike(x, z, 1.4, '#aaa4b8', 0.9, 0.1); } this.smoke(x, y, z, '#a89cb8', 6, 0.5, 1.4, { alpha: 0.35 }); this.debris(x, y, z, '#8f8a9c', 6, 0.1, 3, 4); }
+    else if (k === 'hex') { this.flash(x, y + 0.2, z, '#ff4ab8', r * 0.7); if (land) f.mark('sigil', x, z, r * 1.05, t.path === 0 ? '#ff5ad0' : '#b060ff', 1.3); for (let i = f.many(5); i-- > 0;) f.puff('soul', x + R(-r, r) * 0.5, y, z + R(-r, r) * 0.5, { vy: R(1.2, 2.4), size: 0.28, grow: 0.6, life: 0.8, color: '#c08cff', alpha: 0.7, glow: 0.7 }); this.smoke(x, y, z, '#4a2a6a', 5, r * 0.34, 1); }
+    else { f.shaft(x, z, '#c0ffd8', 0.6 * big, 9, 0.3); this.glint(x, y + 0.5, z, '#f0fff2', r * 1.1, 0.3); this.flash(x, y + 0.3, z, '#8ff0b8', r); this.ringOf(7, x, z, 0.3, (a, b, q) => f.puff('star', a, y + 0.3, b, { vx: Math.cos(q) * r * 1.8, vz: Math.sin(q) * r * 1.8, vy: 1.6, g: 4, size: 0.32, grow: 0.3, life: 0.6, color: '#c0ffd8', glow: 1 })); if (land) { f.mark('scorch', x, z, r * 0.8, '#5fd08a', 1.6, { glow: 0 }); f.mark('ring', x, z, r * 1.1, '#dcffe6', 0.32, { from: 0.2 }); } f.light(x, y + 1.5, z, '#a0ffc0', 45); }
   }
   // Called for each projectile every frame: trail and the light it carries.
   flight(s, o) {
     const st = o.style ??= styleOf(s.tower), f = this.fx, p = o.position, T = this.view.time, k = 1 + (s.tower.level - 1) * 0.15;
     if (!o.trail) o.trail = f.ribbon([], st.trail, st.w * k, 1e9, { trail: true, kind: st.tk || 0, glow: st.tk ? 0 : 1, alpha: st.tk === 1 ? 0.7 : 1 });
-    const q = o.trail.pts, last = q.at(-1); if (!last || Math.hypot(last[0] - p.x, last[1] - p.y, last[2] - p.z) > 0.12) { q.push([p.x, p.y, p.z]); if (q.length > 14) q.shift(); }
+    const q = o.trail.pts, last = q.at(-1); if (st.lit === 'chain') { const m = this.muzzle(s.tower, 0.7); q.length = 0; for (let i = 0; i <= 5; i++) { const u = i / 5; q.push([m[0] + (p.x - m[0]) * u, m[1] + (p.y - m[1]) * u - Math.sin(u * Math.PI) * 0.18, m[2] + (p.z - m[2]) * u]); } } else if (!last || Math.hypot(last[0] - p.x, last[1] - p.y, last[2] - p.z) > 0.12) { q.push([p.x, p.y, p.z]); if (q.length > 14) q.shift(); }
     if (st.lit === 'flame') { f.now('glow', p.x, p.y, p.z, 0.7 * k, '#ff6a1a', 0.7); f.now('flame', p.x, p.y, p.z, 0.36 * k, '#ff9a3a', 1, 0.8, s.id * 0.37 % 1); if (Math.random() < 0.35 * f.density) this.flames(p.x, p.y, p.z, 1, 0.24, '#ff7a22', 0.08); }
     else if (st.lit === 'soul') { f.now('glow', p.x, p.y, p.z, 0.6 * k, st.c, 0.55); f.now('soul', p.x, p.y, p.z, 0.36 * k, st.c, 1, 0.6, s.id * 0.37 % 1); }
     else if (st.lit === 'star') { f.now('glow', p.x, p.y, p.z, 0.5 * k, st.c, 0.7); f.now('star', p.x, p.y, p.z, (s.tower.type === 'star' ? 0.85 : 0.42) * k, st.c, 1, 1, 0, T * 5); }
@@ -147,9 +158,22 @@ export class Battle {
   towerIdle(t, v, dt) { // quiet life in the towers
     const f = this.fx, y = v.root.userData.muzzle * v.root.scale.y;
     if (this.rally > 0) { const k = Math.min(1, this.rally); f.mb.put(t.x, 0.14, t.z, 1.55 + Math.sin(this.view.time * 9 + t.id) * 0.06, colour('#ffcf6a'), 0.75 * k, 11, 0.4, 0.2, 1, 0); if (this.often(dt, 6)) { const a = R(TAU); f.puff('flame', t.x + Math.cos(a) * 0.95, 0.4, t.z + Math.sin(a) * 0.95, { vy: R(1.6, 2.6), size: 0.2, grow: 0.3, life: 0.7, color: '#ffc84a', glow: 1, tall: 1.6 }); } }
-    if (t.type === 'furnace' && this.often(dt, 5)) f.puff('smoke', t.x, y + 1.1, t.z, { vy: 1.1, vx: 0.3, size: 0.22, grow: 3, life: 1.6, color: '#4a4440', alpha: 0.5 });
-    if (t.type === 'wisp' && this.often(dt, 1.6)) f.puff('soul', t.x + R(-0.5, 0.5), y - 0.3, t.z + R(-0.5, 0.5), { vy: 0.6, size: 0.17, grow: 0.7, life: 1.3, color: '#7ff5dc', alpha: 0.7, glow: 0.8 });
+    const near = (size, up, o) => f.puff(o.kind || 'smoke', t.x + R(-size, size), y + up, t.z + R(-size, size), o);
+    if (t.type === 'furnace' && this.often(dt, 5)) near(0.2, 0.5, { vy: 1.1, vx: 0.3, size: 0.22, grow: 3, life: 1.6, color: '#4a4440', alpha: 0.5 });
+    if (t.type === 'wisp' && this.often(dt, 1.6)) near(0.5, -0.3, { kind: 'soul', vy: 0.6, size: 0.17, grow: 0.7, life: 1.3, color: '#6aff8a', alpha: 0.7, glow: 0.8 });
+    if (t.type === 'moonbow' && this.often(dt, 2)) near(0.4, 0.1, { vy: 0.5, size: 0.14, grow: 2, life: 1.4, color: '#7fd89a', alpha: 0.45 });
+    if (t.type === 'volley' && this.often(dt, 5)) near(0.35, 0.5, { kind: 'flame', vy: 1.4, size: 0.3, grow: 0.4, life: 0.6, color: '#fff0d0', glow: 1, tall: 1.6 });
+    if (t.type === 'banshee' && this.often(dt, 3)) near(0.2, 0.9, { kind: 'flame', vy: 1.3, size: 0.3, grow: 0.4, life: 0.6, color: '#a040ff', glow: 1, tall: 1.6 });
+    if (t.type === 'reaper' && this.often(dt, 1.4)) near(0.7, -0.6, { kind: 'soul', vy: 0.5, size: 0.18, grow: 0.7, life: 1.4, color: '#6aff8a', alpha: 0.6, glow: 0.8 });
+    if (t.type === 'crossbow' && this.often(dt, 0.9)) f.puff('smoke', t.x - 0.46, 2, t.z - 0.46, { vy: 0.9, size: 0.12, grow: 3, life: 1, color: '#c8c4c0', alpha: 0.4 });
     if (t.level > 2 && this.often(dt, 2.2)) { const a = R(TAU); f.puff('star', t.x + Math.cos(a) * 0.95, 0.4, t.z + Math.sin(a) * 0.95, { vy: R(0.7, 1.3), size: 0.2, grow: 0.4, life: 1.4, color: CLANS[this.view.clan].color, glow: 1 }); }
+  }
+  core(dt) { // the clan's core at the end of the road: falling silver leaves, candle smoke, embers or a storm of souls
+    const v = this.view, f = this.fx, [x, z] = v.gateAt, T = v.time, orbit = (n, r, y, h, speed, size, color) => { for (let i = 0; i < n; i++) { const a = T * speed + i * TAU / n; f.now('soul', x + 1.3 + Math.cos(a) * r, y + Math.sin(a * 2 + i) * h, z + Math.sin(a) * r, size, color, 0.9, 0.8, i / n); } };
+    if (v.clan === 'elf') { orbit(4, 2.3, 2.7, 0.5, 0.6, 0.34, '#c8ffdc'); if (this.often(dt, 3)) f.puff('leaf', x + 0.8 + R(-2.6, 2.6), 5, z + R(-2.6, 2.6), { vx: R(-0.3, 0.3), vy: -1.1, size: 0.2, grow: 0.9, life: 3.6, color: pick(['#f4faf0', '#9fdcb2']), glow: 0.2, spin: R(-2, 2) }); }
+    else if (v.clan === 'veil') { orbit(f.density > 0.7 ? 9 : 5, 2.7, 3.6, 1.5, 1.5, 0.5, '#3fbf6a'); if (this.often(dt, 3)) f.puff('smoke', x + 1.3 + R(-2, 2), 2.2, z + R(-2, 2), { vy: 1, size: 0.6, grow: 2, life: 1.6, color: '#1f4a34', alpha: 0.4 }); }
+    else if (v.clan === 'ogre') { for (const s of [-1, 1]) if (this.often(dt, 5)) f.puff('flame', x - 0.05, 3.7, z + s * 0.75, { vy: 1.6, size: 0.45, grow: 0.4, life: 0.6, color: '#ff7a22', glow: 1, tall: 1.6 }); if (this.often(dt, 1.5)) f.puff('smoke', x + 0.6, 5.6, z + R(-1, 1), { vy: 1, size: 0.5, grow: 2.4, life: 1.8, color: '#3a302c', alpha: 0.4 }); }
+    else if (this.often(dt, 1.5)) f.puff('smoke', x + 0.6, 7, z + pick([-1.95, 1.95]), { vy: 0.8, size: 0.4, grow: 2.6, life: 2, color: '#4a4650', alpha: 0.35 });
   }
   work(e, up) { // built, sold, improved or raised a level
     const { x, z } = e.tower, f = this.fx, c = CLANS[this.view.clan].color;
@@ -166,18 +190,19 @@ export class Battle {
   }
   look(v, name) { // change the surface of every part at once
     if (v.now === name) return; v.now = name;
-    v.root.userData.look = name ? [MODE[name], 0, 0] : null;
+    v.root.userData.look = name ? TINT[name] || [MODE[name], 0, 0] : null;
   }
   edge(c) { return c.burnT > 0 || kind(c) === 'imp' || kind(c) === 'azhgar' ? '#ff9a4a' : SPIRIT.has(kind(c)) ? '#9cf5e0' : DARK.has(kind(c)) ? '#c08cff' : '#ff9a4a'; }
   status(c, v, y, dt, step) {
     const f = this.fx, T = this.view.time, s = c.b.size, h = y + s * (v.wings ? 0.4 : v.float || v.arm ? 1.75 : 1.15), mid = y + s * 0.6, g = c.b.air ? null : 0.125;
     v.flash = Math.max(0, (v.flash || 0) - dt);
-    this.look(v, v.flash > 0.52 && !f.calm ? 'hit' : c.stunT > 0 ? 'stun' : c.burnT > 0 ? 'burn' : c.slowT > 0 && !c.b.resist && (v.held || 'ice') === 'ice' ? 'frost' : c.curseT > 0 || c.fearT > 0 ? 'curse' : null);
+    this.look(v, v.flash > 0.52 && !f.calm ? 'hit' : c.stunT > 0 ? 'stun' : c.burnT > 0 ? { moonbow: 'poison', thorn: 'poison', volley: 'holy', banshee: 'hell' }[c.burnBy?.type] || 'burn' : c.slowT > 0 && !c.b.resist && (v.held || 'ice') === 'ice' ? 'frost' : c.curseT > 0 || c.fearT > 0 ? 'curse' : null);
     const under = (kind, size, color, alpha, age = 0.4, glow = 1) => g && f.mb.put(c.x, g, c.z, size * s, colour(color), alpha, kind, age, c.id % 7 / 7, glow, 0);
     if (c.stunT > 0) for (let i = 0; i < 3; i++) { const a = T * 5 + i * TAU / 3; f.now('star', c.x + Math.cos(a) * 0.42 * s, h + 0.18 + Math.sin(a * 2) * 0.05, c.z + Math.sin(a) * 0.42 * s, 0.22 + s * 0.05, '#ffe98a', 1, 1, 0, a); }
-    if (c.burnT > 0) { under(8, 1.1, '#ff6a1a', 0.55); if (this.often(dt, 9 + s * 4)) this.flames(c.x, mid - 0.15 * s, c.z, 1.4, 0.36 * s, '#ff7a22', 0.28 * s); if (this.often(dt, 3)) f.puff('smoke', c.x, h, c.z, { vy: 1.2, size: 0.2 * s, grow: 2.4, life: 0.8, color: '#3a3430', alpha: 0.45 }); }
+    if (c.burnT > 0) { const [hot, ash] = BURN[c.burnBy?.type] || FLAME, toxic = TOXIC.has(c.burnBy?.type); under(8, 1.1, hot, 0.55); if (toxic) { if (this.often(dt, 5)) f.puff('smoke', c.x + R(-0.3, 0.3) * s, mid, c.z + R(-0.3, 0.3) * s, { vy: 0.9, size: 0.26 * s, grow: 1.9, life: 0.8, color: hot, alpha: 0.5 }); } else { if (this.often(dt, 9 + s * 4)) this.flames(c.x, mid - 0.15 * s, c.z, 1.4, 0.36 * s, hot, 0.28 * s); if (this.often(dt, 3)) f.puff('smoke', c.x, h, c.z, { vy: 1.2, size: 0.2 * s, grow: 2.4, life: 0.8, color: ash, alpha: 0.45 }); } }
     if (c.slowT > 0 && !c.b.resist) {
       if (v.held === 'vine') { under(7, 1.35, '#8fd048', 1); for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + c.id, q = 0.56 * s; f.now('leaf', c.x + Math.cos(a) * q, y + (0.28 + i % 3 * 0.14) * s, c.z + Math.sin(a) * q, 0.27 * s, i % 2 ? '#a4dc5a' : '#6aa83a', 1, 0, 0, a + Math.sin(T * 3 + i) * 0.25, 1.5); } if (this.often(dt, 2)) f.puff('leaf', c.x + R(-0.3, 0.3), mid, c.z, { vy: 0.7, g: 1.5, vx: R(-0.6, 0.6), size: 0.11, grow: 0.8, life: 0.9, color: '#8cc455', spin: 3 }); }
+      else if (v.held === 'hand') { under(7, 1.3, '#3fbf62', 0.8); for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + c.id, q = 0.5 * s; f.now('leaf', c.x + Math.cos(a) * q, y + (0.2 + i % 2 * 0.14) * s, c.z + Math.sin(a) * q, 0.3 * s, i % 2 ? '#efe2c8' : '#cbbd9c', 1, 0, 0, a + Math.sin(T * 4 + i) * 0.3, 1.7); } }
       else if (v.held === 'goo') { under(4, 1.05, '#120d0b', 0.95, 0.5, 0); if (this.often(dt, 7)) f.puff('drop', c.x + R(-0.35, 0.35) * s, mid, c.z + R(-0.3, 0.3) * s, { vy: -0.2, g: 5, size: 0.12 * s, grow: 0.8, life: 0.5, color: '#1c1310' }); }
       else { under(7, 0.85, '#bfeaff', 0.65); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + T * 0.9 + c.id; f.now('star', c.x + Math.cos(a) * 0.5 * s, y + 0.25 * s + Math.sin(T * 2 + i * 2) * 0.08, c.z + Math.sin(a) * 0.5 * s, 0.16 * s, '#d8f6ff', 0.9, 1, 0, a); } if (this.often(dt, 2.5)) f.puff('smoke', c.x + R(-0.3, 0.3), y + 0.2, c.z + R(-0.3, 0.3), { size: 0.24 * s, grow: 2, life: 0.8, color: '#d8f2ff', alpha: 0.3 }); }
     }

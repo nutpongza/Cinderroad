@@ -18,6 +18,8 @@ A 3D tower defence game with an original fantasy setting: four clans, six towers
 
 Characters follow one anime style: `eye`, `lock` (hair and spikes), `head`, `ogreHead` and `beast` in `src/models.js` draw the faces, and `ink` adds the dark outline as part of each shape, so it costs no extra draw calls.
 
+Look and roles: anime dark fantasy. Elf is green and white (poison, roots, moonlight), Human is gothic steel and clockwork, Ogre is rust and bone, Devil & Ghost is green and purple soul fire. Each clan has five themed towers and one kept from the first version, and its own core at the end of the road (`makeGate` in `src/models.js`, looks only). Tower ids in the code are the original ones, so old saves still load; the names players see are in `src/data.js`.
+
 The tower menu and the shop open along the bottom of the screen in place of the build bar. If the menu would cover the chosen tower, `reveal` in `src/view.js` slides the camera and slides it back on closing.
 
 After editing `src`, run `npm install` once, then `npm run build` to regenerate `index.html`.

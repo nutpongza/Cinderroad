@@ -52,32 +52,32 @@ export const REST = 20; // seconds between rounds before the next one starts by 
 // Specials: airDmg = bonus against flyers, income = coins after each wave, limit = most you can own,
 //           push = knocks foes back along the road, execute = finishes foes below this share of health
 export const TOWERS = {
-  moonbow: { clan: 'elf', family: 'bow', name: 'Moonbow Archer', cost: 70, dmg: 11, rate: 1.5, range: 8, type: 'physical', attack: 'shot', air: true, note: 'Fast arrows at one target' },
-  thorn: { clan: 'elf', family: 'wild', name: 'Thorn Grove', cost: 90, dmg: 12, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, note: 'Roots slow everything nearby' },
-  star: { clan: 'elf', family: 'magic', name: 'Starcaller', cost: 140, dmg: 24, rate: 0.75, range: 7.5, type: 'magic', attack: 'chain', chain: 3, air: true, note: 'Starlight jumps between 3 foes' },
-  longwatch: { clan: 'elf', family: 'bow', name: 'Longwatch', cost: 190, dmg: 88, rate: 0.4, range: 13, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Huge range, pierces 3 foes' },
-  moonwell: { clan: 'elf', family: 'wild', name: 'Moonwell', cost: 125, dmg: 20, rate: 0.85, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { crit: 0.12 }, note: 'Nearby towers gain +12% critical chance' },
-  hawk: { clan: 'elf', family: 'wild', name: 'Hawk Roost', cost: 155, dmg: 56, rate: 0.85, range: 10, type: 'physical', attack: 'shot', air: true, airDmg: 1, note: 'Double damage to flyers' },
+  moonbow: { clan: 'elf', family: 'wild', name: 'Soul-Eater Blossom', cost: 70, dmg: 9, rate: 1.5, range: 8, type: 'magic', attack: 'shot', air: true, burn: 1.2, note: 'Poison spores that keep eating life' },
+  thorn: { clan: 'elf', family: 'wild', name: 'Cursed Root Snare', cost: 90, dmg: 11, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, stun: 0.06, burn: 0.6, note: 'Cursed roots slow, wound and hold legs' },
+  star: { clan: 'elf', family: 'magic', name: 'Wraith-Fae Shrine', cost: 140, dmg: 24, rate: 0.75, range: 7.5, type: 'magic', attack: 'chain', chain: 3, air: true, note: 'A pale fae hunts through 3 foes' },
+  longwatch: { clan: 'elf', family: 'bow', name: 'Shadow-Bow Gazebo', cost: 190, dmg: 106, rate: 0.42, range: 13, type: 'physical', attack: 'shot', air: true, crit: 0.15, note: 'Huge range, one deadly arrow' },
+  moonwell: { clan: 'elf', family: 'magic', name: 'Eclipse Moon Spire', cost: 135, dmg: 42, rate: 0.55, range: 8, type: 'magic', attack: 'pierce', pierce: 4, pen: 0.35, air: true, note: 'Beam through 4 foes, ignores wards' },
+  hawk: { clan: 'elf', family: 'wild', name: 'White-Hawk Roost', cost: 155, dmg: 56, rate: 0.85, range: 10, type: 'physical', attack: 'shot', air: true, airDmg: 1, note: 'Double damage to flyers' },
 
-  crossbow: { clan: 'human', family: 'bow', name: 'Crossbow Post', cost: 65, dmg: 21, rate: 1.05, range: 7.5, type: 'physical', attack: 'shot', air: true, note: 'Cheap and dependable' },
-  lancer: { clan: 'human', family: 'blade', name: 'Lancer Guard', cost: 120, dmg: 70, rate: 0.85, range: 4.2, type: 'physical', attack: 'melee', air: false, curse: 0.15, note: 'Hits hard, foes take +15% damage' },
-  chapel: { clan: 'human', family: 'magic', name: 'Dawn Chapel', cost: 130, dmg: 30, rate: 0.85, range: 7, type: 'magic', attack: 'shot', air: true, aura: { dmg: 0.18 }, note: 'Nearby towers deal +18% damage' },
-  mortar: { clan: 'human', family: 'siege', name: 'Siege Mortar', cost: 150, dmg: 60, rate: 0.45, range: 10, type: 'physical', attack: 'splash', splash: 2.6, air: false, note: 'Long-range blast' },
-  volley: { clan: 'human', family: 'bow', name: 'Volley Tower', cost: 145, dmg: 23, rate: 0.95, range: 8, type: 'physical', attack: 'volley', volley: 4, air: true, note: 'Shoots 4 foes at once' },
-  toll: { clan: 'human', family: 'wild', name: 'Toll House', cost: 120, dmg: 10, rate: 0.9, range: 6, type: 'physical', attack: 'shot', air: true, income: 25, limit: 3, note: 'Pays 25 coins after each wave' },
+  crossbow: { clan: 'human', family: 'bow', name: 'Clockwork Repeater', cost: 65, dmg: 7.5, rate: 3, range: 7.5, type: 'physical', attack: 'shot', air: true, note: 'A steady stream of iron bolts' },
+  lancer: { clan: 'human', family: 'blade', name: 'Penitent Knights', cost: 120, dmg: 70, rate: 0.85, range: 4.2, type: 'physical', attack: 'melee', air: false, curse: 0.15, note: 'Hits hard, foes take +15% damage' },
+  chapel: { clan: 'human', family: 'magic', name: "Inquisitor's Bell Tower", cost: 130, dmg: 26, rate: 0.7, range: 5.6, type: 'magic', attack: 'pulse', air: true, stun: 0.14, note: 'Holy toll hurts all around, can stun' },
+  mortar: { clan: 'human', family: 'siege', name: 'Purgatory Cannon', cost: 150, dmg: 60, rate: 0.45, range: 10, type: 'physical', attack: 'splash', splash: 2.6, air: false, note: 'Blessed shells, long-range blast' },
+  volley: { clan: 'human', family: 'magic', name: 'Pyre of Zealotry', cost: 145, dmg: 34, rate: 0.9, range: 4.8, type: 'magic', attack: 'pulse', air: true, burn: 0.8, note: 'White fire burns all who come close' },
+  toll: { clan: 'human', family: 'wild', name: 'Tithe House', cost: 120, dmg: 10, rate: 0.9, range: 6, type: 'physical', attack: 'shot', air: true, income: 25, limit: 3, note: 'Pays 25 coins after each wave' },
 
-  hurler: { clan: 'ogre', family: 'siege', name: 'Rock Hurler', cost: 80, dmg: 36, rate: 0.65, range: 7.5, type: 'physical', attack: 'splash', splash: 1.8, air: true, note: 'Boulders with a small blast' },
-  brute: { clan: 'ogre', family: 'blade', name: 'Club Brute', cost: 110, dmg: 55, rate: 0.7, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.12, note: 'Slams the ground, can stun' },
-  drum: { clan: 'ogre', family: 'wild', name: 'War Drum', cost: 120, dmg: 20, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { spd: 0.2 }, note: 'Nearby towers attack 20% faster' },
-  furnace: { clan: 'ogre', family: 'siege', name: 'Furnace Belcher', cost: 160, dmg: 43, rate: 0.9, range: 6.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.6, note: 'Fireballs that keep burning' },
-  tar: { clan: 'ogre', family: 'siege', name: 'Tar Kettle', cost: 95, dmg: 17, rate: 0.6, range: 7, type: 'physical', attack: 'splash', splash: 2.5, air: false, slow: 0.4, note: 'Sticky blast slows by 40%' },
-  shaman: { clan: 'ogre', family: 'magic', name: 'Storm Shaman', cost: 170, dmg: 38, rate: 0.7, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, stun: 0.1, note: 'Lightning jumps 4 times, can stun' },
+  hurler: { clan: 'ogre', family: 'siege', name: 'Carcass Catapult', cost: 80, dmg: 34, rate: 0.65, range: 7.5, type: 'physical', attack: 'splash', splash: 1.8, air: true, burn: 0.2, note: 'Burning carcasses with a small blast' },
+  brute: { clan: 'ogre', family: 'blade', name: 'Frenzied Brute Cage', cost: 110, dmg: 55, rate: 0.7, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.12, note: 'Slams the ground in rage, can stun' },
+  drum: { clan: 'ogre', family: 'wild', name: 'War-Drum Totem', cost: 120, dmg: 20, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { spd: 0.2 }, note: 'Nearby towers attack 20% faster' },
+  furnace: { clan: 'ogre', family: 'siege', name: 'Slag-Iron Cauldron', cost: 160, dmg: 43, rate: 0.9, range: 6.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.6, note: 'Molten slag that keeps burning' },
+  tar: { clan: 'ogre', family: 'bow', name: 'Meat-Hook Ballista', cost: 130, dmg: 54, rate: 0.5, range: 9, type: 'physical', attack: 'shot', air: false, push: 2, stun: 0.25, note: 'Hooks a foe, drags it back, can stun' },
+  shaman: { clan: 'ogre', family: 'magic', name: 'Bone-Storm Shaman', cost: 170, dmg: 38, rate: 0.7, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, stun: 0.1, note: 'Lightning jumps 4 times, can stun' },
 
-  wisp: { clan: 'veil', family: 'magic', name: 'Wisp Lantern', cost: 75, dmg: 18, rate: 1.2, range: 7, type: 'magic', attack: 'shot', air: true, note: 'Quick soul bolts' },
-  bone: { clan: 'veil', family: 'bow', name: 'Bone Ballista', cost: 110, dmg: 46, rate: 0.5, range: 9.5, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Pierces 3 foes in a line' },
-  hex: { clan: 'veil', family: 'magic', name: 'Hex Idol', cost: 120, dmg: 16, rate: 0.7, range: 7, type: 'magic', attack: 'splash', splash: 2, air: true, slow: 0.2, curse: 0.2, note: 'Slows, foes take +20% damage' },
-  reaper: { clan: 'veil', family: 'blade', name: 'Soul Reaper', cost: 150, dmg: 35, rate: 0.8, range: 4.4, type: 'magic', attack: 'pulse', air: true, greed: 0.3, note: 'Sweeps all nearby, +30% coins' },
-  banshee: { clan: 'veil', family: 'wild', name: 'Banshee Spire', cost: 145, dmg: 34, rate: 0.6, range: 5.2, type: 'magic', attack: 'pulse', air: true, push: 2, note: 'Screams foes back down the road' },
+  wisp: { clan: 'veil', family: 'magic', name: 'Soul-Siphon Obelisk', cost: 75, dmg: 14.5, rate: 1.2, range: 7, type: 'magic', attack: 'melee', air: true, drain: 0.12, note: 'Drains one foe, harder with each sip' },
+  bone: { clan: 'veil', family: 'bow', name: "Lich's Phylactery Spire", cost: 110, dmg: 46, rate: 0.5, range: 9.5, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Bone lances pierce 3 foes in a line' },
+  hex: { clan: 'veil', family: 'magic', name: 'Eldritch Gaze Tower', cost: 120, dmg: 16, rate: 0.7, range: 7, type: 'magic', attack: 'splash', splash: 2, air: true, slow: 0.2, curse: 0.2, note: 'Slows, foes take +20% damage' },
+  reaper: { clan: 'veil', family: 'wild', name: 'Grasping Graveyard', cost: 120, dmg: 23, rate: 0.8, range: 4.8, type: 'magic', attack: 'pulse', air: false, slow: 0.35, note: 'Dead hands slow everything nearby' },
+  banshee: { clan: 'veil', family: 'siege', name: 'Wailing Soul Furnace', cost: 150, dmg: 32, rate: 0.65, range: 5.4, type: 'magic', attack: 'pulse', air: true, burn: 0.6, note: 'Wide waves of purple hellfire' },
   headsman: { clan: 'veil', family: 'blade', name: 'Headsman', cost: 170, dmg: 125, rate: 0.75, range: 4.2, type: 'physical', attack: 'melee', air: false, execute: 0.15, note: 'Finishes foes below 15% health' },
 };
 
@@ -85,55 +85,55 @@ export const TOWERS = {
 // x multiplies the tower's own numbers; everything else replaces or adds the effect of that name.
 // bossDmg = bonus against bosses, crit and pen add to the tower's own.
 export const PATHS = {
-  moonbow: [{ name: 'Moonhail', note: 'Shoots 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Deadeye', note: 'Slow, huge, far shots, +20% critical', crit: 0.2, x: { dmg: 2.7, rate: 0.5, range: 1.3 } }],
-  thorn: [{ name: 'Strangleroot', note: 'Slows by 55%, can stun', slow: 0.55, stun: 0.1 }, { name: 'Venom Briar', note: 'More damage, poison keeps hurting', burn: 0.9, x: { dmg: 1.3 } }],
-  star: [{ name: 'Constellation', note: 'Jumps between 6 foes', chain: 6 }, { name: 'Falling Star', note: 'Heavy blasts instead of beams', attack: 'splash', splash: 2.2, x: { dmg: 1.7 } }],
-  longwatch: [{ name: 'Boltpiercer', note: 'Pierces 7 foes, shoots faster', pierce: 7, x: { rate: 1.2 } }, { name: 'Kingslayer', note: '+80% damage to bosses', bossDmg: 0.8, x: { dmg: 1.3 } }],
-  moonwell: [{ name: 'Full Moon', note: 'Nearby towers gain +22% critical', aura: { crit: 0.22 } }, { name: 'Tidecaller', note: 'Double damage, slows by 35%', slow: 0.35, x: { dmg: 2 } }],
-  hawk: [{ name: 'Eagle Eyrie', note: 'Triple damage to flyers, more range', airDmg: 2, x: { range: 1.3, dmg: 1.25 } }, { name: 'Talon Flock', note: 'Sends 3 hawks at once', attack: 'volley', volley: 3, x: { dmg: 0.75 } }],
+  moonbow: [{ name: 'Spore Swarm', note: 'Spores at 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Nightmare Bloom', note: 'Slow, huge, far spores, +20% critical', crit: 0.2, x: { dmg: 2.7, rate: 0.5, range: 1.3 } }],
+  thorn: [{ name: 'Strangler Roots', note: 'Slows by 55%, holds legs more often', slow: 0.55, stun: 0.14 }, { name: 'Venom Thorns', note: 'More damage, poison keeps hurting', burn: 1.4, x: { dmg: 1.3 } }],
+  star: [{ name: 'Fae Court', note: 'Hunts through 6 foes', chain: 6 }, { name: 'Falling Wraith', note: 'Heavy blasts instead of a hunt', attack: 'splash', splash: 2.2, x: { dmg: 1.7 } }],
+  longwatch: [{ name: 'Shadow Volley', note: 'Shoots 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Kingslayer', note: '+80% damage to bosses', bossDmg: 0.8, x: { dmg: 1.3 } }],
+  moonwell: [{ name: 'Pale Moon', note: 'Nearby towers gain +22% critical', aura: { crit: 0.22 }, x: { dmg: 1.2 } }, { name: 'Total Eclipse', note: 'Double damage through 7 foes', pierce: 7, x: { dmg: 2 } }],
+  hawk: [{ name: 'Storm Hawk', note: 'Triple damage to flyers, more range', airDmg: 2, x: { range: 1.3, dmg: 1.25 } }, { name: 'Pale Flock', note: 'Sends 3 hawks at once', attack: 'volley', volley: 3, x: { dmg: 0.75 } }],
 
-  crossbow: [{ name: 'Arbalest', note: 'Heavy bolts ignore 40% of armour', pen: 0.4, x: { dmg: 1.6 } }, { name: 'Repeater', note: 'Shoots 75% faster', x: { rate: 1.75 } }],
-  lancer: [{ name: 'Dragoon', note: 'Foes take +30% damage', curse: 0.3, x: { dmg: 1.3 } }, { name: 'Shield Captain', note: 'Stuns; nearby towers deal +15%', stun: 0.18, aura: { dmg: 0.15 } }],
-  chapel: [{ name: 'Cathedral', note: 'Nearby towers deal +30% damage', aura: { dmg: 0.3 } }, { name: 'Sunfire Altar', note: 'Double damage that burns', burn: 0.5, x: { dmg: 2.1 } }],
-  mortar: [{ name: 'Earthshaker', note: 'Wider blast that can stun', splash: 3.5, stun: 0.15 }, { name: 'Skyburst', note: 'Hits flyers, fires 50% faster', air: true, x: { rate: 1.5 } }],
-  volley: [{ name: 'Arrow Storm', note: 'Shoots 8 foes at once', volley: 8 }, { name: 'Fire Arrows', note: 'Every arrow burns', burn: 0.8 }],
-  toll: [{ name: 'Merchant Bank', note: 'Pays 45 coins after each wave', income: 45 }, { name: 'Bounty Office', note: 'Triple damage, double coins from kills', greed: 1, x: { dmg: 3 } }],
+  crossbow: [{ name: 'Iron Spikes', note: 'Heavy bolts ignore 40% of armour', pen: 0.4, x: { dmg: 1.6 } }, { name: 'Overdrive', note: 'Shoots 75% faster', x: { rate: 1.75 } }],
+  lancer: [{ name: 'Black Penance', note: 'Foes take +30% damage', curse: 0.3, x: { dmg: 1.3 } }, { name: 'Oathbound Captain', note: 'Stuns; nearby towers deal +15%', stun: 0.18, aura: { dmg: 0.15 } }],
+  chapel: [{ name: 'Hymn of Wrath', note: 'Nearby towers deal +30% damage', aura: { dmg: 0.3 }, x: { dmg: 1.2 } }, { name: 'Judgement Toll', note: 'Double damage, stuns more often', stun: 0.24, x: { dmg: 2 } }],
+  mortar: [{ name: 'Penance Shell', note: 'Wider blast that can stun', splash: 3.5, stun: 0.15 }, { name: 'Heavenfire', note: 'Hits flyers, fires 50% faster', air: true, x: { rate: 1.5 } }],
+  volley: [{ name: 'White Inferno', note: 'Fire reaches 35% further', x: { range: 1.35, dmg: 1.3 } }, { name: 'Martyr Flame', note: 'Burns three times as hot', burn: 2.4, x: { dmg: 1.2 } }],
+  toll: [{ name: 'Golden Reliquary', note: 'Pays 45 coins after each wave', income: 45 }, { name: 'Bounty Office', note: 'Triple damage, double coins from kills', greed: 1, x: { dmg: 3 } }],
 
-  hurler: [{ name: 'Boulder Lord', note: 'Bigger rocks, bigger blast', splash: 2.7, x: { dmg: 1.3 } }, { name: 'Skullcracker', note: 'Throws faster, often stuns', stun: 0.22, x: { rate: 1.3 } }],
-  brute: [{ name: 'Quake Maker', note: 'Reaches further, stuns more', stun: 0.2, x: { range: 1.35 } }, { name: 'Berserker', note: 'Slams 75% faster', x: { rate: 1.75 } }],
-  drum: [{ name: 'War Anthem', note: 'Nearby towers attack 35% faster', aura: { spd: 0.35 } }, { name: 'Thunder Drum', note: 'Far more damage, slows by 25%', slow: 0.25, x: { dmg: 2.4 } }],
-  furnace: [{ name: 'Dragon Maw', note: 'Burns more than twice as hot', burn: 1.4 }, { name: 'Magma Lobber', note: 'Longer range, wider blast', splash: 2.6, x: { range: 1.25 } }],
-  tar: [{ name: 'Black Mire', note: 'Slows by 60% over a wide area', slow: 0.6, splash: 3.2 }, { name: 'Fire Pitch', note: 'Tar that burns fiercely', burn: 1.6, x: { dmg: 1.6 } }],
+  hurler: [{ name: 'Corpse Mountain', note: 'Bigger carcasses, bigger blast', splash: 2.7, x: { dmg: 1.3 } }, { name: 'Skullcracker', note: 'Throws faster, often stuns', stun: 0.22, x: { rate: 1.3 } }],
+  brute: [{ name: 'Quake Fists', note: 'Reaches further, stuns more', stun: 0.2, x: { range: 1.35 } }, { name: 'Blood Frenzy', note: 'Slams 75% faster', x: { rate: 1.75 } }],
+  drum: [{ name: 'Blood Anthem', note: 'Nearby towers attack 35% faster', aura: { spd: 0.35 } }, { name: 'Thunder Drum', note: 'Far more damage, slows by 25%', slow: 0.25, x: { dmg: 2.4 } }],
+  furnace: [{ name: 'White-Hot Slag', note: 'Burns more than twice as hot', burn: 1.4 }, { name: 'Slag Flood', note: 'Longer range, wider blast', splash: 2.6, x: { range: 1.25 } }],
+  tar: [{ name: 'Barbed Chains', note: 'Hooks 3 foes, slows by 40%', attack: 'volley', volley: 3, slow: 0.4, x: { dmg: 0.75 } }, { name: 'Titan Hook', note: 'Double damage, +50% to bosses, longer drag', push: 3.5, bossDmg: 0.5, x: { dmg: 2 } }],
   shaman: [{ name: 'Stormcaller', note: 'Lightning jumps 8 times', chain: 8 }, { name: 'Thunderlord', note: 'Harder bolts that often stun', stun: 0.22, x: { dmg: 1.6 } }],
 
-  wisp: [{ name: 'Soul Swarm', note: 'Bolts at 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Haunting', note: 'Foes take +25% damage', curse: 0.25, x: { dmg: 1.4 } }],
-  bone: [{ name: 'Marrow Lance', note: 'Pierces 8 foes, more range', pierce: 8, x: { range: 1.2 } }, { name: "Giant's Rib", note: 'Double damage, +50% to bosses', bossDmg: 0.5, x: { dmg: 2, rate: 0.85 } }],
-  hex: [{ name: 'Deep Curse', note: 'Foes take +40% damage', curse: 0.4 }, { name: 'Frozen Idol', note: 'Slows by 45%, can stun', slow: 0.45, stun: 0.1, x: { dmg: 1.3 } }],
-  reaper: [{ name: 'Grave Robber', note: '+90% coins from its kills', greed: 0.9, x: { dmg: 1.2 } }, { name: 'Harvester', note: 'Wider, deadlier sweep', x: { range: 1.25, dmg: 1.4 } }],
-  banshee: [{ name: 'Wailing Queen', note: 'Pushes foes much further back', push: 3.5, x: { range: 1.2 } }, { name: 'Dread Choir', note: 'Double damage, foes take +15%', curse: 0.15, x: { dmg: 2.1 } }],
+  wisp: [{ name: 'Many Mouths', note: 'Drinks from 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 1.1 } }, { name: 'Black Hunger', note: 'Foes take +25% damage', curse: 0.25, x: { dmg: 1.4 } }],
+  bone: [{ name: 'Risen Lances', note: 'Pierces 8 foes, more range', pierce: 8, x: { range: 1.2 } }, { name: 'Deathless King', note: 'Double damage, +50% to bosses', bossDmg: 0.5, x: { dmg: 2, rate: 0.85 } }],
+  hex: [{ name: 'Unblinking Curse', note: 'Foes take +40% damage', curse: 0.4 }, { name: 'Petrifying Stare', note: 'Slows by 45%, can stun', slow: 0.45, stun: 0.1, x: { dmg: 1.3 } }],
+  reaper: [{ name: 'Grave Robbers', note: '+90% coins from its kills', greed: 0.9, x: { dmg: 1.4 } }, { name: 'Mass Grave', note: 'Wider and deadlier, slows by 50%', slow: 0.5, x: { range: 1.25, dmg: 1.5 } }],
+  banshee: [{ name: 'Howling Gale', note: 'Wider waves that push foes back', push: 2.5, x: { range: 1.2 } }, { name: 'Hell Choir', note: 'Double damage, foes take +15%', curse: 0.15, x: { dmg: 2.1 } }],
   headsman: [{ name: 'Executioner', note: 'Finishes foes below 30% health', execute: 0.3 }, { name: 'Butcher', note: 'Swings hit everything nearby', attack: 'pulse', x: { dmg: 0.75, range: 1.15 } }],
 };
 
 // One free power per clan. It recharges only while a wave is running.
 export const POWER_WAIT = 60;
 export const POWERS = {
-  elf: { name: 'Moonlit Volley', note: 'Arrows rain on every foe', hurt: 1 },
+  elf: { name: 'Pale Moon Volley', note: 'Arrows rain on every foe', hurt: 1 },
   human: { name: 'Rally', note: 'All towers attack 70% faster for 9 seconds', rally: 0.7, time: 9 },
   ogre: { name: 'Earthquake', note: 'Hurts and stuns every foe on the ground', hurt: 0.35, stun: 2.5 },
   veil: { name: 'Night Terror', note: 'Foes flee back down the road and take +25% damage', fear: 2.6, curse: 0.25, time: 6 },
 };
 
 export const CLANS = {
-  elf: { name: 'Elf', house: 'Court of Silverbough', perk: '+10% critical chance, +8% range', style: 'Precise and long-ranged', color: '#7fd6bd', mod: { crit: 0.10, range: 0.08 } },
-  human: { name: 'Human', house: 'Free Holds of Marrowick', perk: '+30% coins from every kill', style: 'Balanced and wealthy', color: '#e9b949', mod: { coin: 0.3 } },
-  ogre: { name: 'Ogre', house: 'Clan Mudtooth', perk: '+20% damage', style: 'Short reach, heavy blasts', color: '#e5733f', mod: { dmg: 0.2 } },
-  veil: { name: 'Devil & Ghost', house: 'The Hollow Choir', perk: 'Ignores 30% of armour and ward', style: 'Curses and drains', color: '#b58cf0', mod: { pen: 0.3 } },
+  elf: { name: 'Elf', house: 'Court of Silverbough', perk: '+10% critical chance, +8% range', style: 'Poison, roots and cold moonlight', color: '#7fd6bd', mod: { crit: 0.10, range: 0.08 } },
+  human: { name: 'Human', house: 'Free Holds of Marrowick', perk: '+30% coins from every kill', style: 'Dark faith, clockwork and coin', color: '#e9b949', mod: { coin: 0.3 } },
+  ogre: { name: 'Ogre', house: 'Clan Mudtooth', perk: '+20% damage', style: 'Rust, bone and burning slag', color: '#e5733f', mod: { dmg: 0.2 } },
+  veil: { name: 'Devil & Ghost', house: 'The Hollow Choir', perk: 'Ignores 30% of armour and ward', style: 'Soul fire and curses', color: '#b58cf0', mod: { pen: 0.3 } },
 };
 for (const id in CLANS) CLANS[id].towers = Object.keys(TOWERS).filter(t => TOWERS[t].clan === id);
 
 // Weapon families. Special items fit only one of them.
 export const FAMILIES = {
-  bow: { name: 'Bows and crossbows' }, blade: { name: 'Blades and clubs' }, siege: { name: 'Siege weapons' }, magic: { name: 'Magic weapons' }, wild: { name: 'Nature and sound' },
+  bow: { name: 'Bows and bolts' }, blade: { name: 'Blades and clubs' }, siege: { name: 'Siege weapons' }, magic: { name: 'Magic weapons' }, wild: { name: 'Nature and spirits' },
 };
 // Gear: three slots per tower, and a fourth to buy late in the game. wave: on sale after this wave. Items with a family are special: one of each per tower.
 // multi = extra foes, splash = wider blasts, echo = chance to attack again at once. The rest work like the tower specials above.

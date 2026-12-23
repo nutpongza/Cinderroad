@@ -58,6 +58,7 @@ export class Game {
     if (save) {
       Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, minis: save.minis ?? MINIS.filter(m => save.wave > m[0]).length, endless: !!save.endless, powerCd: save.powerCd || 0, bag: save.bag, kills: save.kills, earned: save.earned });
       for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, path: s.path ?? null, level: s.level ?? (s.path == null ? 1 : Object.values(s.ranks).reduce((a, b) => a + b) >= 14 ? 3 : 2), gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
+      for (const t of this.towers) t.gear = t.gear.map(id => { const f = id && GEAR[id].family; if (!f || TOWERS[t.type].family === f) return id; this.bag.push(id); return null; }); // a special item whose tower changed kind goes back to the bag
       this.recalc();
     }
   }
@@ -326,6 +327,7 @@ export class Game {
     if (c.dead) return;
     const b = t.form, s = t.stats, crit = this.rng() < s.crit;
     const block = (b.type === 'magic' ? c.b.ward : c.b.armor) * (1 - s.pen);
+    if (b.drain && b.attack === 'melee') { t.sips = t.prey === c.id ? Math.min(5, t.sips + 1) : 0; t.prey = c.id; mult *= 1 + b.drain * t.sips; } // a siphon pulls harder the longer it holds on
     const dmg = s.dmg * mult * (crit ? 2 : 1) * (1 - block) * (c.b.air ? 1 + (b.airDmg || 0) : 1) * (c.b.boss ? 1 + (b.bossDmg || 0) : 1);
     const k = this.grip(c), h = this.hold(c);
     if (s.slow) { if (c.slowT <= 0 || s.slow * h >= c.slow) { c.slow = s.slow * h; c.slowT = 1.6; } }
