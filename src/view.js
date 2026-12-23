@@ -5,13 +5,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { COLS, ROWS, CELL, cellX, cellZ, CLANS } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, CLANS, MINIS, WAVES, waveList } from './data.js';
 import { getMap, pathAt } from './sim.js';
 import { air, solidMat, plantMat, groundMat, roadMat, waterMat, lavaMat } from './surface.js';
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
 import { Battle } from './battle.js';
-import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
+import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
@@ -281,13 +281,18 @@ export class View {
     for (const [id, v] of this.towers) if (!seen.has(id)) { drop(v.root); this.towers.delete(id); }
   }
   syncCreeps(game, live, dt) {
+    let spare = 1; const eye = this.camera.position, close = this.quality.fine ? 1 : 0.6; // at most one new shape is built per frame
+    if (game.phase === 'build' && live && (this.warmT = (this.warmT || 0) + dt) > 0.35) { // the next round's shapes are made during the rest, one at a time
+      this.warmT = 0; const n = game.wave + 1; if (n <= WAVES.length || game.endless) for (const t of [...waveList(n, game.map.id).map(g => g[0]), ...MINIS.filter(m => m[0] === game.wave).map(m => m[1])]) if (warm(t)) break;
+    }
     const seen = new Set(); let bars = 0; const T = game.time;
     for (const c of game.creeps) {
       if (c.dead) continue; seen.add(c.id);
       let v = this.creeps.get(c.id);
-      if (!v) { v = makeCreep(c.type); v.flinch = 0; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); if (!this.quality.fine) for (const l of [...(v.legs || []), ...(v.segs || []).filter((_, i) => i % 3)]) l.traverse(m => { m.castShadow = false; }); }
+      if (!v) { v = makeCreep(c.type); v.type = c.type; v.flinch = 0; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); if (!this.quality.fine) for (const l of [...(v.legs || []), ...(v.segs || []).filter((_, i) => i % 3)]) l.traverse(m => { m.castShadow = false; }); }
       const moving = c.stunT > 0 ? 0 : 1, w = c.d * 3.4 / Math.sqrt(c.b.size), y = c.b.air ? 3 + Math.sin(T * 3 + c.id) * 0.2 : v.float ? 0.12 + Math.sin(T * 3 + c.id) * 0.1 : Math.abs(Math.sin(w)) * 0.06 * moving;
       v.root.position.set(c.x, y, c.z);
+      const far = Math.hypot(eye.x - c.x, eye.y - y, eye.z - c.z) / Math.sqrt(c.b.size) / close; if (v.near ? far > 23 : far < 19 && (!warm(v.type, true) || spare-- > 0)) refine(v, v.type, !v.near);
       let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - v.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.root.rotation.y += d * (live ? 0.2 : 0);
       v.flinch = Math.max(0, v.flinch - 0.12); const q = c.b.size * (1 + v.flinch * 0.08); v.root.scale.set(q, c.b.size * (1 - v.flinch * 0.08), q);
       v.legs?.forEach((l, i) => { if (v.crawl) l.rotation.z = Math.sin(w * 2 + i * 1.7) * 0.22; else l.rotation.x = Math.sin(w + (i % 2) * Math.PI) * 0.65; });

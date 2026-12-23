@@ -22,7 +22,7 @@ float ripples(vec2 p){ float s = 0.; for (int i = 0; i < 2; i++) { vec2 q = p * 
 const uniforms = s => Object.assign(s.uniforms, air);
 
 // Kinds of surface, stored per vertex.
-export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8 };
+export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9 };
 
 // Status looks for creeps. Same shader, different settings, so switching one is only a change of material.
 const MODE = { none: 0, hit: 1, burn: 2, frost: 3, curse: 4, stun: 5, die: 6 };
@@ -40,33 +40,37 @@ function sculpted(o, rim, sway = 0, look = 'none', die = 0, edge = '#ff9a4a') {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { int k = int(vKind + .5); vec3 p = vObj; float px = length(fwidth(p)), hgt = 0., amt = 0., big = fbm(p * 2.2), fine = 0., soak = 1.;
           if (k == 5) normal = normalize(vNormal);
+          if (k == 6) normal = normalize(mix(normal, normalize(vNormal), .85));
           if (uFine > .5) {
             if (k == 1) { fine = vn(p * vec3(9., 60., 9.)) * keep(px, 40.); hgt = vn(p * 14.); amt = .01; }
-            else if (k == 2) { float c = fbm(p * 6.); fine = vn(p * 34.) * keep(px, 34.); hgt = c + fine * .3; amt = .075; }
+            else if (k == 2) { float c = fbm(p * 6.); fine = vn(p * 34.) * keep(px, 34.); hgt = c + fine * .15; amt = .05; }
             else if (k == 3) { fine = vn(p * vec3(26., 3.2, 26.)) * keep(px, 26.); hgt = fine + vn(p * vec3(9., 1.2, 9.)); amt = .022; }
-            else if (k == 4) { fine = vn(p * 30.) * keep(px, 30.); hgt = vn(p * 9.) + fine * .25; amt = .014; }
-            else if (k == 6) { fine = vn(p * vec3(42., 42., 11.)) * keep(px, 40.); hgt = fine + vn(p * vec3(14., 14., 5.)); amt = .035; }
-            else if (k == 7) { vec3 q = p * 15.; q.x += floor(q.z) * .5; vec2 f = abs(fract(q.xz) - .5); fine = (1. - max(f.x, f.y) * 2.) * keep(px, 15.); hgt = fine; amt = .02; }
+            else if (k == 4) { fine = vn(p * 95.) * keep(px, 95.); vec3 q = p + .035 * vec3(vn(p * 17.), vn(p * 15. + 4.), vn(p * 16. + 8.)); float crease = 1. - abs(vn(q * vec3(31., 47., 31.)) * 2. - 1.); hgt = vn(p * 9.) * .5 + fine * .2 - crease * crease * .1 * keep(px, 40.); amt = .013; }
+            else if (k == 6) { fine = vn(p * vec3(46., 40., 46.)) * keep(px, 40.); hgt = fine * .6 + vn(p * 11.) * .5; amt = .012; }
+            else if (k == 7) { fine = vn(p * 60.) * keep(px, 60.); hgt = vn(p * 13.) * .6 + fine * .3; amt = .016; }
+            else if (k == 9) { vec3 a = abs(cross(dFdx(p), dFdy(p))); vec2 q = (a.y > a.x && a.y > a.z ? p.xz : a.x > a.z ? p.yz : p.xy) * 13.; q = vec2(q.x + q.y, q.x - q.y); vec2 f = abs(fract(q) - .5); fine = smoothstep(.5, .36, max(f.x, f.y)) * keep(px, 15.); hgt = fine; amt = .007; }
             else if (k == 0) { fine = vn(p * 52.) * keep(px, 52.); hgt = vn(p * vec3(11., 2.5, 11.)) + fine * .15; amt = .03; }
             else { fine = vn(p * vec3(30., 6., 30.)) * keep(px, 30.); }
             if (amt > 0.) normal = bump(normal, -vViewPosition, hgt, amt * keep(px, 9.));
           }
           vec3 up = inverseTransformDirection(normal, viewMatrix);
           float v = (big - .5);
-          if (k == 1) { float worn = smoothstep(.5, .72, big); metalnessFactor = .92 - worn * .35; roughnessFactor = .3 + worn * .35 + fine * .12; diffuseColor.rgb *= 1. - worn * .35; soak = .15; }
+          if (k == 1) { float worn = smoothstep(.46, .7, big), nick = smoothstep(.74, .8, vn(p * vec3(70., 9., 40.))) * keep(px, 50.) * .35; metalnessFactor = .5 - worn * .35; roughnessFactor = .42 + worn * .3 + fine * .14; diffuseColor.rgb = mix(diffuseColor.rgb * vec3(1.45, 1.28, 1.05), diffuseColor.rgb * vec3(.72, .5, .36), worn * .6) + nick * .12; soak = .15; }
           else if (k == 2) { diffuseColor.rgb *= .84 + v * .75 + fine * .22; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .74, .46), smoothstep(.52, .78, big) * .55 * clamp(up.y + .5, 0., 1.)); roughnessFactor = .93; }
           else if (k == 3) { diffuseColor.rgb *= .72 + fine * .42 + v * .4; roughnessFactor = .84; }
-          else if (k == 4) { diffuseColor.rgb *= .93 + v * .3 + fine * .08; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, .84, .78), smoothstep(.45, .7, big) * .5); roughnessFactor = .52; soak = .4; }
+          else if (k == 4) { diffuseColor.rgb *= .93 + v * .3 + fine * .08; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, .84, .78), smoothstep(.45, .7, big) * .5); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.72, .78, .62), smoothstep(.55, .8, vn(p * 5.3 + 11.)) * .6); diffuseColor.rgb *= 1. - .35 * smoothstep(.72, .9, vn(p * 27. + 3.)) * keep(px, 27.); roughnessFactor = .62 - fine * .14 - big * .12; soak = .4; }
           else if (k == 5) { diffuseColor.rgb *= .8 + v * .7; roughnessFactor = .88; soak = .5; }
-          else if (k == 6) { diffuseColor.rgb *= .62 + fine * .62 + v * .5; roughnessFactor = .95; }
-          else if (k == 7) { diffuseColor.rgb *= .75 + fine * .35 + v * .4; roughnessFactor = .36; soak = .2; }
+          else if (k == 6) { diffuseColor.rgb *= .84 + fine * .3 + v * .4; roughnessFactor = .92; }
+          else if (k == 7) { diffuseColor.rgb *= .82 + fine * .2 + v * .5; roughnessFactor = .38 + fine * .2; soak = .2; }
+          else if (k == 9) { diffuseColor.rgb *= .8 + fine * .26 + v * .4; roughnessFactor = .62; soak = .2; }
           else if (k == 8) { diffuseColor.rgb *= .78 + fine * .2 + v * .5; roughnessFactor = .55; soak = .4; }
           else { diffuseColor.rgb *= .84 + v * .45 + fine * .12; roughnessFactor = .93; }
           float top = clamp(up.y, 0., 1.);
           diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .38 * top * (.5 + big));
           diffuseColor.rgb *= 1. - uWet * .32 * soak; roughnessFactor = mix(roughnessFactor, .2, uWet * (.35 + .4 * top) * (k == 6 ? .5 : 1.));
         }`)
-      .replace('#include <opaque_fragment>', `if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * (vKind > 1.5 && vKind < 3.5 ? .22 : .55); }
+      .replace('#include <opaque_fragment>', `if (vKind > 3.5 && vKind < 4.5) { float thin = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 2.); outgoingLight += diffuseColor.rgb * vec3(.42, .13, .07) * (.25 + thin * .5) * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .35 + .06); }
+        if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * (vKind > 1.5 && vKind < 3.5 ? .22 : .55); }
         if (uMode > .5) { int k = int(uMode + .5); float lum = dot(outgoingLight, vec3(.3, .55, .15)), fr = pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 1e-4), 2.);
           if (k == 1) outgoingLight = outgoingLight * 1.25 + vec3(.1, .075, .05) + vec3(1., .72, .42) * fr * .85;
           else if (k == 2) { float n = vn(vObj * 7. + vec3(0., -uTime * 1.4, 0.)), c = 1. - smoothstep(0., .075, abs(n - .5)); outgoingLight = outgoingLight * .62 + vec3(2.1, .5, .06) * c + vec3(1., .3, .05) * fr * .8; }
