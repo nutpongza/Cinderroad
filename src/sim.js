@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, CREEPS, WAVES, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, earlyHp, CREEPS, WAVES, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -214,7 +214,7 @@ export class Game {
     return true;
   }
   spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1) {
-    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * (b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
+    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * earlyHp(this.wave, this.map.id) * (b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
     const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
     this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
   }
