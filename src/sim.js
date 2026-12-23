@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, earlyHp, CREEPS, WAVES, rivalOf, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, EXTRA_SLOT, crowdHp, earlyHp, CREEPS, SURGE, surgeList, WAVES, rivalOf, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -54,16 +54,16 @@ export const MODES = ['First', 'Strongest', 'Nearest'];
 export class Game {
   constructor(clan, { rng = Math.random, save = null, map = 'vale' } = {}) {
     this.map = getMap(MAPS[save?.map] ? save.map : save ? 'vale' : map); // saves from draft 1 have no map
-    Object.assign(this, { clan, lane: 0, minis: 0, mini: null, endless: false, powerCd: 0, rallyT: 0, hero: { kills: 0, dealt: 0, stats: { greed: 0 } }, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
+    Object.assign(this, { clan, lane: 0, minis: 0, mini: null, endless: false, powerCd: 0, rallyT: 0, hero: { kills: 0, dealt: 0, stats: { greed: 0 } }, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], surges: {}, penny: 0, bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
     if (save) {
-      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, minis: save.minis ?? MINIS.filter(m => save.wave > m[0]).length, endless: !!save.endless, powerCd: save.powerCd || 0, bag: save.bag, kills: save.kills, earned: save.earned });
+      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, minis: save.minis ?? MINIS.filter(m => save.wave > m[0]).length, endless: !!save.endless, powerCd: save.powerCd || 0, bag: save.bag, kills: save.kills, earned: save.earned, surges: { ...save.surges } });
       for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, path: s.path ?? null, level: s.level ?? (s.path == null ? 1 : Object.values(s.ranks).reduce((a, b) => a + b) >= 14 ? 3 : 2), gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
       for (const t of this.towers) t.gear = t.gear.map(id => { const f = id && GEAR[id].family; if (!f || TOWERS[t.type].family === f) return id; this.bag.push(id); return null; }); // a special item whose tower changed kind goes back to the bag
       this.recalc();
     }
   }
   serialize() {
-    return { map: this.map.id, clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, minis: this.minis, endless: this.endless, powerCd: this.powerCd, bag: this.bag, kills: this.kills, earned: this.earned,
+    return { map: this.map.id, clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, minis: this.minis, endless: this.endless, powerCd: this.powerCd, bag: this.bag, kills: this.kills, earned: this.earned, surges: { [this.wave + 1]: this.surges[this.wave + 1] },
       towers: this.towers.map(({ type, c, r, ranks, path, level, gear, mode, spent, kills, dealt }) => ({ type, c, r, ranks, path, level, gear, mode, spent, kills, dealt })) };
   }
   emit(t, data) { this.events.push({ t, ...data }); }
@@ -125,7 +125,10 @@ export class Game {
   miniDue() { const m = MINIS[this.minis]; return m && this.wave === m[0] ? rivalOf(this.clan, m[1]) : null; }
   get round() { const mini = this.phase === 'build' ? this.miniDue() : this.mini; return { mini, n: this.wave + (this.phase === 'build' && !mini ? 1 : 0) }; }
   get weather() { return weatherAt(this.round.n); }
-  roundList() { const r = this.round; return r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id, this.clan); }
+  roundList() { const r = this.round, list = r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id, this.clan); return r.mini || r.n < SURGE.from ? list : surgeList(list, this.surges[r.n] ??= this.rng()); }
+  get surge() { // how many more creeps this round has than usual, in percent
+    const r = this.round; if (r.mini || r.n < SURGE.from) return 0; const sum = l => l.reduce((n, g) => n + (CREEPS[g[0]].boss ? 0 : g[1]), 0), base = sum(waveList(r.n, this.map.id, this.clan)); return Math.round((sum(this.roundList()) / base - 1) * 100);
+  }
   grip(c) { return c.b.boss && !c.b.minion ? 0.5 : 1; }
   hold(c) { return this.grip(c) * (1 - (c.b.resist || 0)); } // how much of a slow, root or stun works. Ordinary bosses shrug off half of slows and stuns; bosses that call helpers do not
   gearUnlocked(id) { return this.wave - (this.phase === 'wave' && !this.mini) >= GEAR[id].wave; } // counts finished waves
@@ -209,14 +212,14 @@ export class Game {
     this.wave = n; this.mini = mini; if (mini) this.minis++;
     this.phase = 'wave'; this.queue = [];
     let at = 0.5;
-    for (const [type, n, gap] of list) for (let i = 0; i < n; i++) { this.queue.push({ type, at }); at += gap; }
-    this.time = 0; this.recalc();
+    for (const [type, n, gap, share] of list) for (let i = 0; i < n; i++) { this.queue.push({ type, at, share }); at += gap; }
+    this.time = this.penny = 0; this.recalc();
     this.emit('wave', { n: this.wave, mini, boss: list.map(g => g[0]).find(t => CREEPS[t].boss) });
     return true;
   }
-  spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1) {
+  spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1, share = 1) {
     const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * earlyHp(this.wave, this.map.id) * (b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
-    const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
+    const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, share, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
     this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
   }
   place(c) {
@@ -226,7 +229,7 @@ export class Game {
   update(dt) {
     if (this.phase === 'won' || this.phase === 'lost') return;
     this.time += dt; this.rallyT -= dt; if (this.phase === 'wave') this.powerCd = Math.max(0, this.powerCd - dt);
-    while (this.queue.length && this.queue[0].at <= this.time) { const q = this.queue.shift(); this.spawn(q.type, 0, undefined, q.haste); }
+    while (this.queue.length && this.queue[0].at <= this.time) { const q = this.queue.shift(); this.spawn(q.type, 0, undefined, q.haste, q.share); }
     for (const c of [...this.creeps]) this.moveCreep(c, dt);
     for (const t of this.towers) this.fire(t, dt);
     for (const s of this.shots) this.moveShot(s, dt);
@@ -347,9 +350,9 @@ export class Game {
     t.dealt += Math.min(dmg, c.hp); c.hp -= dmg;
     if (c.hp > 0) return;
     c.dead = true; t.kills++; this.kills++;
-    const val = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + (WEATHER[this.weather].coin || 0) + t.stats.greed)));
+    const full = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + (WEATHER[this.weather].coin || 0) + t.stats.greed))), val = Math.floor(full * c.share + this.penny + 1e-6); this.penny += full * c.share - val; // fractions carry over to the next kill
     this.drops.push({ id: this.uid++, x: c.x, z: c.z, val, age: 0, big: !!c.b.boss });
-    if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn(c.b.brood || 'spiderling', c.d - i * 0.35, c.path);
+    if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn(c.b.brood || 'spiderling', c.d - i * 0.35, c.path, 1, c.share);
     this.emit('die', { creep: c });
     if (c.b.boss) this.loot(c);
   }

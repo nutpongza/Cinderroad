@@ -9,23 +9,23 @@ export const cellZ = r => (r - (ROWS - 1) / 2) * CELL;
 // hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers.
 export const MAPS = {
   vale: {
-    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.6, crowd: 0.8, stage: [-14.2, 5.6],
+    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.81, crowd: 0.8, early: 0.885, stage: [-14.2, 5.6],
     roads: [[[-1, 2], [6, 2], [6, 6], [2, 6], [2, 11], [9, 11], [9, 3], [14, 3], [14, 10], [18, 10], [18, 5], [21, 5]]],
     blocked: [[0, 0], [3, 0], [12, 0], [20, 1], [21, 2], [0, 4], [8, 10], [0, 9], [0, 12], [12, 13], [6, 13], [16, 1], [11, 8], [16, 13], [20, 12], [21, 9], [17, 3], [12, 5]],
   },
   bridges: {
-    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.35, crowd: 1.5, stage: [-15.4, 5.4],
+    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.43, crowd: 1.5, early: 0.945, stage: [-15.4, 5.4],
     roads: [[[-1, 2], [19, 2], [19, 6], [2, 6], [2, 11], [21, 11]]],
     blocked: [[0, 0], [5, 0], [15, 0], [21, 0], [0, 4], [21, 4], [0, 8], [21, 8], [16, 13], [4, 13], [7, 4], [16, 9]],
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.5, crowd: 0.1, early: 0.8, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.75, crowd: 0.1, early: 0.69, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
   pass: {
-    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.0, crowd: 1, stage: [-18.4, 5],
+    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.22, crowd: 1, early: 0.9, stage: [-18.4, 5],
     roads: [[[-1, 4], [13, 4], [13, 10], [6, 10], [6, 1], [18, 1], [18, 7], [21, 7]]],
     blocked: [[0, 0], [3, 1], [0, 2], [2, 6], [21, 1], [20, 3], [21, 10], [0, 12], [4, 12], [20, 13], [9, 12], [10, 2], [15, 3], [8, 8], [12, 13], [19, 10], [16, 5], [4, 8]],
     river: { kind: 'lava', width: 1.7, pts: [[20, 34], [17, 19], [16, 13], [16, 9], [14.5, 7], [11.5, 7], [9.6, 6.4]] },
@@ -278,6 +278,13 @@ export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.0
 export const earlyHp = (n, map) => { const e = MAPS[map].early ?? 1; return e + (1 - e) * Math.min(1, Math.max(0, (n - 10) / 10)); };
 // Late waves: ordinary creeps gain extra health step by step from wave 11 to 18, up to the map's 'crowd' share. Bosses and their helpers do not.
 export const crowdHp = (n, map) => 1 + MAPS[map].crowd * Math.min(1, Math.max(0, (n - 10) / 8));
+// Surge: after the second mini boss every wave brings a random 5-20% more ordinary creeps. They share the wave's usual coins, so the total stays the same.
+export const SURGE = { from: 21, min: 0.05, max: 0.2 };
+export function surgeList(list, roll) { // roll: 0..1. Returns the longer list, each entry with the share of its coins that one creep still pays
+  const many = list.filter(([t]) => !CREEPS[t].boss), total = many.reduce((n, g) => n + g[1], 0), lo = Math.max(1, Math.ceil(total * SURGE.min)), hi = Math.max(lo, Math.floor(total * SURGE.max + 1e-9));
+  const extra = new Map(many.map(g => [g, 0])); for (let i = Math.round(lo + (hi - lo) * roll); i-- > 0;) { const g = many.reduce((a, b) => (extra.get(b) + 1) / b[1] < (extra.get(a) + 1) / a[1] ? b : a); extra.set(g, extra.get(g) + 1); }
+  return list.map(g => { const x = extra.get(g) || 0; return [g[0], g[1] + x, g[2], g[1] / (g[1] + x)]; });
+}
 export const waveCoin = n => 7 + 0.9 * n;
 export const waveBonus = n => 20 + 5 * n;
 
