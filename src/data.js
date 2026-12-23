@@ -9,23 +9,23 @@ export const cellZ = r => (r - (ROWS - 1) / 2) * CELL;
 // hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers.
 export const MAPS = {
   vale: {
-    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1, stage: [-14.2, 5.6],
+    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.6, stage: [-14.2, 5.6],
     roads: [[[-1, 2], [6, 2], [6, 6], [2, 6], [2, 11], [9, 11], [9, 3], [14, 3], [14, 10], [18, 10], [18, 5], [21, 5]]],
     blocked: [[0, 0], [3, 0], [12, 0], [20, 1], [21, 2], [0, 4], [8, 10], [0, 9], [0, 12], [12, 13], [6, 13], [16, 1], [11, 8], [16, 13], [20, 12], [21, 9], [17, 3], [12, 5]],
   },
   bridges: {
-    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 0.88, stage: [-15.4, 5.4],
+    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.35, stage: [-15.4, 5.4],
     roads: [[[-1, 2], [19, 2], [19, 6], [2, 6], [2, 11], [21, 11]]],
     blocked: [[0, 0], [5, 0], [15, 0], [21, 0], [0, 4], [21, 4], [0, 8], [21, 8], [16, 13], [4, 13], [7, 4], [16, 9]],
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.07, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.5, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
   pass: {
-    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 1.48, stage: [-18.4, 5],
+    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.0, stage: [-18.4, 5],
     roads: [[[-1, 4], [13, 4], [13, 10], [6, 10], [6, 1], [18, 1], [18, 7], [21, 7]]],
     blocked: [[0, 0], [3, 1], [0, 2], [2, 6], [21, 1], [20, 3], [21, 10], [0, 12], [4, 12], [20, 13], [9, 12], [10, 2], [15, 3], [8, 8], [12, 13], [19, 10], [16, 5], [4, 8]],
     river: { kind: 'lava', width: 1.7, pts: [[20, 34], [17, 19], [16, 13], [16, 9], [14.5, 7], [11.5, 7], [9.6, 6.4]] },
@@ -42,8 +42,10 @@ export const ATTRS = {
   sight: { name: 'Sight', gives: '+4% range', icon: 'eye' },
   fate: { name: 'Fate', gives: '+4% critical chance', icon: 'star' },
 };
-// Total ranks at which a tower ascends (bigger model, +25% damage each time).
-export const ASCEND = [6, 14];
+// Tower levels. cost is a share of the tower's own price; dmg multiplies its damage. Level 2 also picks a path.
+export const LEVELS = [{ cost: 0, dmg: 1, spd: 0, range: 0 }, { cost: 1.2, dmg: 1.7, spd: 0, range: 0.04 }, { cost: 2.6, dmg: 2.9, spd: 0.15, range: 0.08 }];
+export const MAX_TOWERS = 12;
+export const REST = 20; // seconds between rounds before the next one starts by itself
 
 // attack: shot = homing projectile, splash = projectile that bursts, chain = jumping beam,
 //         volley = arrows at several foes at once, pierce = line shot, pulse = hits everything around the tower, melee = single close hit
@@ -79,7 +81,7 @@ export const TOWERS = {
   headsman: { clan: 'veil', name: 'Headsman', cost: 170, dmg: 125, rate: 0.75, range: 4.2, type: 'physical', attack: 'melee', air: false, execute: 0.15, note: 'Finishes foes below 15% health' },
 };
 
-// At the first ascend a tower takes one of two paths, for good.
+// At level 2 a tower takes one of two paths, for good.
 // x multiplies the tower's own numbers; everything else replaces or adds the effect of that name.
 // bossDmg = bonus against bosses, crit and pen add to the tower's own.
 export const PATHS = {
@@ -165,20 +167,21 @@ export const CREEPS = {
   imp: { name: 'Cinder Imps', hp: 0.9, speed: 3.9, coin: 1, armor: 0, ward: 0.6, size: 0.85 },
   // Bosses
   greymaw: { name: 'Old Greymaw', boss: true, hp: 16, speed: 2.1, coin: 14, armor: 0.1, ward: 0.1, size: 2 },
-  gorrund: { name: 'Gorrund Twice-Fed', boss: true, hp: 19, speed: 1.9, coin: 16, armor: 0.35, ward: 0.1, size: 2.2 },
   skitter: { name: 'Queen Skitter', boss: true, hp: 18, speed: 2.2, coin: 16, armor: 0.2, ward: 0.2, split: 10, size: 2.3, tag: 'Splits' },
-  aldous: { name: 'Ser Aldous the Oathless', boss: true, hp: 19, speed: 2, coin: 18, armor: 0.55, ward: 0.25, size: 2 },
   wyrm: { name: 'The Drowned Wyrm', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.4, tag: 'Heals' },
-// Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 82, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 82, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 83, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 78, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
+  // Mini bosses: a round of their own after waves 10 and 20. They call helpers like the final bosses do.
+  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 42, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
+  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 48, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
+  // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 77, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 86, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 100, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 99, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
 // The final boss calls this many groups of helpers, this often (seconds). They enter at the start of the road
 // (gap seconds apart, with pause seconds between groups) and move this much faster than usual.
-export const SUMMON = { groups: 2, size: 5, gap: 0.45, pause: 2, every: 20, haste: 1.45 };
+export const SUMMON = { groups: 2, size: 5, miniSize: 3, gap: 0.45, pause: 2, every: 20, haste: 1.45 };
 
 // Each wave: groups of [creep, count, seconds between spawns]. 'final' is the map's own last boss.
 export const WAVES = [
@@ -191,7 +194,7 @@ export const WAVES = [
   [['raider', 7, 1.6]],
   [['ghost', 12, 0.9]],
   [['bat', 20, 0.45]],
-  [['boar', 8, 0.9], ['gorrund', 1, 1]],
+  [['boar', 14, 0.8]],
   [['stag', 13, 0.7]],
   [['outcast', 14, 0.7]],
   [['scorpion', 12, 1]],
@@ -201,7 +204,7 @@ export const WAVES = [
   [['imp', 20, 0.5]],
   [['serpent', 12, 1]],
   [['wolf', 14, 0.4], ['stag', 12, 0.5]],
-  [['oathless', 8, 0.9], ['aldous', 1, 1]],
+  [['oathless', 15, 0.8]],
   [['bat', 24, 0.35], ['raven', 10, 0.5]],
   [['raider', 16, 0.9]],
   [['ghost', 14, 0.5], ['imp', 12, 0.5]],
@@ -215,7 +218,7 @@ export const WAVES = [
 ];
 
 // Difficulty curve (n = 1..30)
-export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.04 ** (n - 1);
+export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.055 ** (n - 1);
 export const waveCoin = n => 7 + 0.9 * n;
 export const waveBonus = n => 20 + 5 * n;
 
@@ -224,4 +227,19 @@ export function waveList(n, map) {
   const past = Math.max(0, n - WAVES.length), base = past ? WAVES[10 + (past - 1) % 20] : WAVES[n - 1];
   return base.map(([t, c, gap]) => t === 'final' ? [MAPS[map].boss, 1, gap] : [t, CREEPS[t].boss ? c : Math.round(c * (1 + past * 0.03)), gap]);
 }
+// Mini boss rounds: the wave they follow, and who comes.
+export const MINIS = [[10, 'gorrund'], [20, 'aldous']];
+
+// Tropical day: the look changes every few waves, in this order, and nudges the fight a little.
+// range, spd, magic, burn, bolt (lightning and beams), coin are bonuses; pace is creep speed.
+export const WEATHER = {
+  morning: { name: 'Misty morning', note: 'Cool air: towers attack 5% faster', spd: 0.05 },
+  noon: { name: 'Blazing noon', note: 'Burning hurts 25% more', burn: 0.25 },
+  dust: { name: 'Dust haze', note: 'Tower range is 7% shorter', range: -0.07 },
+  rain: { name: 'Monsoon rain', note: 'Creeps walk 6% slower, jumping bolts +20%, burning -30%', pace: -0.06, bolt: 0.2, burn: -0.3 },
+  dusk: { name: 'Golden dusk', note: 'Creeps drop 10% more coins', coin: 0.1 },
+  night: { name: 'Moonlit night', note: 'Range is 5% shorter, magic +10%', range: -0.05, magic: 0.1 },
+};
+export const WEATHER_WAVES = 3;
+export const weatherAt = n => Object.keys(WEATHER)[Math.floor(Math.max(0, n - 1) / WEATHER_WAVES) % 6];
 export const endlessHp = n => 1.05 ** Math.max(0, n - WAVES.length);

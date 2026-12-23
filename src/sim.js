@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, ASCEND, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -50,35 +50,34 @@ export function getMap(id) {
 }
 
 export const MODES = ['First', 'Strongest', 'Nearest'];
-export const totalRanks = t => t.ranks.might + t.ranks.swift + t.ranks.sight + t.ranks.fate;
-export const tierOf = t => ASCEND.filter(n => totalRanks(t) >= n).length;
 
 export class Game {
   constructor(clan, { rng = Math.random, save = null, map = 'vale' } = {}) {
     this.map = getMap(MAPS[save?.map] ? save.map : save ? 'vale' : map); // saves from draft 1 have no map
-    Object.assign(this, { clan, lane: 0, endless: false, powerCd: 0, rallyT: 0, hero: { kills: 0, dealt: 0, stats: { greed: 0 } }, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
+    Object.assign(this, { clan, lane: 0, minis: 0, mini: null, endless: false, powerCd: 0, rallyT: 0, hero: { kills: 0, dealt: 0, stats: { greed: 0 } }, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
     if (save) {
-      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, endless: !!save.endless, powerCd: save.powerCd || 0, bag: save.bag, kills: save.kills, earned: save.earned });
-      for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, path: s.path ?? null, gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
+      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, minis: save.minis ?? MINIS.filter(m => save.wave > m[0]).length, endless: !!save.endless, powerCd: save.powerCd || 0, bag: save.bag, kills: save.kills, earned: save.earned });
+      for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, path: s.path ?? null, level: s.level ?? (s.path == null ? 1 : Object.values(s.ranks).reduce((a, b) => a + b) >= 14 ? 3 : 2), gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
       this.recalc();
     }
   }
   serialize() {
-    return { map: this.map.id, clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, endless: this.endless, powerCd: this.powerCd, bag: this.bag, kills: this.kills, earned: this.earned,
-      towers: this.towers.map(({ type, c, r, ranks, path, gear, mode, spent, kills, dealt }) => ({ type, c, r, ranks, path, gear, mode, spent, kills, dealt })) };
+    return { map: this.map.id, clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, minis: this.minis, endless: this.endless, powerCd: this.powerCd, bag: this.bag, kills: this.kills, earned: this.earned,
+      towers: this.towers.map(({ type, c, r, ranks, path, level, gear, mode, spent, kills, dealt }) => ({ type, c, r, ranks, path, level, gear, mode, spent, kills, dealt })) };
   }
   emit(t, data) { this.events.push({ t, ...data }); }
 
   /* ---------- player actions ---------- */
   makeTower(type, c, r) {
-    return { id: this.uid++, type, c, r, x: cellX(c), z: cellZ(r), ranks: { might: 0, swift: 0, sight: 0, fate: 0 }, path: null, form: TOWERS[type], gear: Array(SLOTS).fill(null), mode: 0, cd: 0, spent: TOWERS[type].cost, kills: 0, dealt: 0 };
+    return { id: this.uid++, type, c, r, x: cellX(c), z: cellZ(r), ranks: { might: 0, swift: 0, sight: 0, fate: 0 }, path: null, level: 1, form: TOWERS[type], gear: Array(SLOTS).fill(null), mode: 0, cd: 0, spent: TOWERS[type].cost, kills: 0, dealt: 0 };
   }
   towerAt(c, r) { return this.towers.find(t => t.c === c && t.r === r); }
   canBuild(c, r) { return this.map.buildable(c, r) && !this.towerAt(c, r); }
+  full() { return this.towers.length >= MAX_TOWERS; }
   atLimit(type) { const n = TOWERS[type].limit; return !!n && this.towers.filter(t => t.type === type).length >= n; }
   pay(n) { if (this.coins < n) return false; this.coins -= n; return true; }
   build(type, c, r) {
-    if (!this.canBuild(c, r) || TOWERS[type].clan !== this.clan || this.atLimit(type) || !this.pay(TOWERS[type].cost)) return null;
+    if (!this.canBuild(c, r) || TOWERS[type].clan !== this.clan || this.full() || this.atLimit(type) || !this.pay(TOWERS[type].cost)) return null;
     const t = this.makeTower(type, c, r);
     this.towers.push(t); this.recalc(); this.emit('build', { tower: t });
     return t;
@@ -92,16 +91,16 @@ export class Game {
   }
   rankCost(t, attr) { return Math.round((22 + TOWERS[t.type].cost * 0.2) * 1.3 ** t.ranks[attr]); }
   enhance(t, attr) {
-    const cost = this.rankCost(t, attr), tier = tierOf(t);
+    const cost = this.rankCost(t, attr);
     if (t.ranks[attr] >= MAX_RANK || !this.pay(cost)) return false;
-    t.ranks[attr]++; t.spent += cost; this.recalc();
-    this.emit(tierOf(t) > tier ? 'ascend' : 'enhance', { tower: t });
+    t.ranks[attr]++; t.spent += cost; this.recalc(); this.emit('enhance', { tower: t });
     return true;
   }
-  canChoose(t) { return t.path === null && tierOf(t) > 0; }
-  choosePath(t, i) {
-    if (!this.canChoose(t) || !PATHS[t.type][i]) return false;
-    t.path = i; this.recalc(); this.emit('path', { tower: t });
+  levelCost(t) { return t.level < LEVELS.length ? Math.round(TOWERS[t.type].cost * LEVELS[t.level].cost / 5) * 5 : 0; }
+  levelUp(t, path = t.path) { // level 2 needs a path (0 or 1); level 3 keeps it
+    const cost = this.levelCost(t);
+    if (!cost || !PATHS[t.type][path] || (t.path !== null && t.path !== path) || !this.pay(cost)) return false;
+    t.level++; t.path = path; t.spent += cost; this.recalc(); this.emit('level', { tower: t });
     return true;
   }
   // The clan's power. Damage is a share of the wave's base health, so it stays useful all game.
@@ -120,8 +119,13 @@ export class Game {
     this.rev++; this.emit('power', { clan: this.clan });
     return true;
   }
-  goEndless() { if (this.phase !== 'won') return; this.endless = true; this.phase = 'build'; this.rev++; }
-  grip(c) { return c.b.boss && !c.b.final ? 0.5 : 1; } // ordinary bosses shrug off half of slows and stuns; final bosses do not
+  goEndless() { if (this.phase !== 'won') return; this.endless = true; this.phase = 'build'; this.recalc(); }
+  // What the next (or current) round is: a wave number, and a mini boss when one is due.
+  miniDue() { const m = MINIS[this.minis]; return m && this.wave === m[0] ? m[1] : null; }
+  get round() { const mini = this.phase === 'build' ? this.miniDue() : this.mini; return { mini, n: this.wave + (this.phase === 'build' && !mini ? 1 : 0) }; }
+  get weather() { return weatherAt(this.round.n); }
+  roundList() { const r = this.round; return r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id); }
+  grip(c) { return c.b.boss && !c.b.minion ? 0.5 : 1; } // ordinary bosses shrug off half of slows and stuns; bosses that call helpers do not
   gearUnlocked(id) { return this.wave >= GEAR[id].wave; }
   buyGear(id, t, slot) {
     if (t.gear[slot] || !this.gearUnlocked(id) || !this.pay(GEAR[id].cost)) return false;
@@ -138,13 +142,13 @@ export class Game {
 
   // Works out each tower's final numbers. Runs only when something changes.
   recalc() {
-    const mod = CLANS[this.clan].mod;
+    const mod = CLANS[this.clan].mod, sky = WEATHER[this.weather];
     for (const t of this.towers) {
       const { x = {}, name, note, ...more } = PATHS[t.type][t.path] || {}, base = TOWERS[t.type];
       t.form = { ...base, ...more, dmg: base.dmg * (x.dmg || 1), rate: base.rate * (x.rate || 1), range: base.range * (x.range || 1) };
     }
     for (const t of this.towers) {
-      const b = t.form, s = { dmg: 0, spd: t.path !== null && tierOf(t) > 1 ? 0.15 : 0, range: 0, crit: b.crit || 0, slow: b.slow || 0, burn: b.burn || 0, greed: b.greed || 0, pen: 1 - (1 - (mod.pen || 0)) * (1 - (b.pen || 0)), arc: 0 };
+      const b = t.form, lv = LEVELS[t.level - 1], s = { dmg: 0, spd: lv.spd + (sky.spd || 0), range: lv.range + (sky.range || 0), crit: b.crit || 0, slow: b.slow || 0, burn: b.burn || 0, greed: b.greed || 0, pen: 1 - (1 - (mod.pen || 0)) * (1 - (b.pen || 0)), arc: 0 };
       for (const id of t.gear) if (id) {
         const g = GEAR[id];
         for (const k of ['dmg', 'spd', 'range', 'crit', 'greed', 'arc']) s[k] += g[k] || 0;
@@ -157,11 +161,11 @@ export class Game {
       }
       const k = t.ranks;
       t.stats = {
-        dmg: b.dmg * (1 + 0.18 * k.might) * 1.25 ** tierOf(t) * (1 + s.dmg + (s.aDmg || 0) + (mod.dmg || 0)),
+        dmg: b.dmg * (1 + 0.18 * k.might) * lv.dmg * (b.attack === 'chain' ? 1 + (sky.bolt || 0) : 1) * (b.type === 'magic' ? 1 + (sky.magic || 0) : 1) * (1 + s.dmg + (s.aDmg || 0) + (mod.dmg || 0)),
         rate: b.rate * (1 + 0.08 * k.swift) * (1 + s.spd + (s.aSpd || 0)),
         range: b.range * (1 + 0.04 * k.sight) * (1 + s.range + (mod.range || 0)),
         crit: Math.min(1, 0.05 + 0.04 * k.fate + s.crit + (s.aCrit || 0) + (mod.crit || 0)),
-        slow: s.slow, burn: s.burn, greed: s.greed, pen: s.pen, arc: s.arc, curse: b.curse || 0, stun: b.stun || 0,
+        slow: s.slow, burn: s.burn * (1 + (sky.burn || 0)), greed: s.greed, pen: s.pen, arc: s.arc, curse: b.curse || 0, stun: b.stun || 0,
       };
     }
     this.rev++;
@@ -170,12 +174,13 @@ export class Game {
   /* ---------- waves ---------- */
   startWave() {
     if (this.phase !== 'build') return false;
-    this.wave++; this.phase = 'wave'; this.queue = [];
+    const { mini, n } = this.round, list = this.roundList();
+    this.wave = n; this.mini = mini; if (mini) this.minis++;
+    this.phase = 'wave'; this.queue = [];
     let at = 0.5;
-    const list = waveList(this.wave, this.map.id);
     for (const [type, n, gap] of list) for (let i = 0; i < n; i++) { this.queue.push({ type, at }); at += gap; }
-    this.time = 0; this.rev++;
-    this.emit('wave', { n: this.wave, boss: list.map(g => g[0]).find(t => CREEPS[t].boss) });
+    this.time = 0; this.recalc();
+    this.emit('wave', { n: this.wave, mini, boss: list.map(g => g[0]).find(t => CREEPS[t].boss) });
     return true;
   }
   spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1) {
@@ -203,10 +208,10 @@ export class Game {
   endWave() {
     for (const d of this.drops) this.collect(d);
     this.drops = []; this.shots = [];
-    const toll = this.towers.reduce((n, t) => n + (t.form.income || 0), 0), bonus = waveBonus(this.wave) + toll;
+    const toll = this.towers.reduce((n, t) => n + (t.form.income || 0), 0), mini = this.mini, bonus = waveBonus(this.wave) * (mini ? 2 : 1) + toll;
     this.coins += bonus; this.earned += bonus;
-    this.phase = this.wave >= WAVES.length && !this.endless ? 'won' : 'build'; this.rev++;
-    this.emit(this.phase === 'won' ? 'won' : 'cleared', { n: this.wave, bonus });
+    this.phase = this.wave >= WAVES.length && !this.endless ? 'won' : 'build'; this.mini = null; this.recalc();
+    this.emit(this.phase === 'won' ? 'won' : 'cleared', { n: this.wave, mini, bonus });
   }
   moveCreep(c, dt) {
     if (c.dead) return;
@@ -215,16 +220,17 @@ export class Game {
     if (c.burnT > 0) { c.burnT -= dt; this.wound(c, c.burn * dt, c.burnBy); if (c.dead) return; }
     if (c.b.minion && (c.callT -= dt) <= 0) { // the final boss keeps calling, even while stunned
       c.callT += SUMMON.every;
-      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < SUMMON.size; i++) this.queue.push({ type: c.b.minion, at: this.time + (g * SUMMON.size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
+      const size = c.b.mini ? SUMMON.miniSize : SUMMON.size;
+      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < size; i++) this.queue.push({ type: c.b.minion, at: this.time + (g * size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
       this.emit('summon', { creep: c });
     }
     if (c.stunT > 0) return;
     if (c.fearT > 0) { c.fearT -= dt; c.d = Math.max(0, c.d - c.b.speed * 0.9 * dt); this.place(c); return; }
-    c.d += c.b.speed * c.haste * (c.slowT > 0 ? 1 - c.slow : 1) * dt;
+    c.d += c.b.speed * c.haste * (1 + (WEATHER[this.weather].pace || 0)) * (c.slowT > 0 ? 1 - c.slow : 1) * dt;
     this.place(c);
     if (c.d >= c.path.total) {
       c.dead = true;
-      const n = c.b.final ? this.lives : c.b.boss ? 5 : 1;
+      const n = c.b.final ? this.lives : c.b.mini ? 10 : c.b.boss ? 5 : 1;
       this.lives = Math.max(0, this.lives - n); this.emit('leak', { creep: c, n });
       if (this.lives === 0 && this.phase !== 'lost') { this.phase = 'lost'; this.rev++; this.emit('lost', {}); }
     }
@@ -308,7 +314,7 @@ export class Game {
     t.dealt += Math.min(dmg, c.hp); c.hp -= dmg;
     if (c.hp > 0) return;
     c.dead = true; t.kills++; this.kills++;
-    const val = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + t.stats.greed)));
+    const val = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + (WEATHER[this.weather].coin || 0) + t.stats.greed)));
     this.drops.push({ id: this.uid++, x: c.x, z: c.z, val, age: 0, big: !!c.b.boss });
     if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn('spiderling', c.d - i * 0.35, c.path);
     this.emit('die', { creep: c });

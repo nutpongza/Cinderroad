@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Cinderroad</title>
-<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside the road on four maps, collect coins from fallen creeps, enhance towers, choose upgrade paths, use a clan power, and survive 30 waves, a final boss for each map and an endless mode. Sculpted fantasy diorama look.">
+<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside the road on four maps, collect coins from fallen creeps, enhance towers, choose upgrade paths, use a clan power, and survive 30 waves, mini bosses, a final boss for each map and an endless mode, through changing tropical weather and time of day.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>/*CSS*/</style>
 </head>
@@ -18,6 +18,7 @@
   <div id="maps" role="radiogroup" aria-label="Choose your map"></div>
   <p id="mapnote" aria-live="polite"></p>
   <section id="about" aria-live="polite"></section>
+  <div id="gfx"></div>
   <div class="row"><button id="begin" class="main">Hold the road</button><button id="resume" hidden></button></div>
 </main>
 
@@ -25,6 +26,7 @@
   <header id="top">
     <span id="gate" class="stat" title="Gate strength"><b id="lives"></b></span>
     <span id="purse" class="stat" title="Coins"><b id="coins"></b></span>
+    <span id="count" class="stat" title="Towers built"><b id="towers"></b></span>
     <span id="wave"></span>
     <span class="tools">
       <button data-act="speed" title="Game speed (F)"></button><button data-act="pause"></button>
@@ -32,7 +34,7 @@
     </span>
   </header>
   <div id="boss" role="status" hidden><b></b><span></span></div>
-  <aside id="left"><div id="next"></div><button id="go" class="main" data-act="go"></button><button id="power" data-act="power" disabled><b></b><span></span><kbd>Q</kbd></button><button data-act="auto" aria-pressed="false">Auto-start waves</button></aside>
+  <aside id="left"><div id="next"></div><button id="go" class="main" data-act="go"></button><button id="power" data-act="power" disabled><b></b><span></span><kbd>Q</kbd></button></aside>
   <aside id="panel" aria-label="Tower" hidden></aside>
   <nav id="build" aria-label="Build a tower"></nav>
 </div>
