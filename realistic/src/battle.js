@@ -49,7 +49,7 @@ export class Battle {
   sparks(x, y, z, color, n, speed = 4) { this.view.burst(x, y, z, color, this.fx.many(n), speed, 0.6); }
   smoke(x, y, z, color, n, size, speed = 1, o = {}) { for (let i = this.fx.many(n); i-- > 0;) { const a = R(TAU); this.fx.puff('smoke', x + Math.cos(a) * size * 0.3, y + R(size * 0.3), z + Math.sin(a) * size * 0.3, { vx: Math.cos(a) * R(speed), vz: Math.sin(a) * R(speed), vy: R(0.3, 1.2), drag: 2, size: size * R(0.5, 0.9), grow: 2.1, life: R(0.6, 1.2), color, alpha: 0.6, spin: R(-0.8, 0.8), ...o }); } }
   flames(x, y, z, n, size, color = '#ff7a22', spread = 0.4) { for (let i = this.fx.many(n); i-- > 0;) this.fx.puff('flame', x + R(-spread, spread), y + R(spread * 0.5), z + R(-spread, spread), { vy: R(0.8, 2.2), size: size * R(0.6, 1.1), grow: 0.7, life: R(0.3, 0.6), color, glow: 0.85, tall: 1.35 }); }
-  flash(x, y, z, color, size, life = 0.14) { this.fx.puff('glow', x, y, z, { size, grow: 1.4, life, color, glow: 1 }); }
+  flash(x, y, z, color, size, life = 0.14) { this.fx.puff('glow', x, y, z, { size: size * 0.85, grow: 1.4, life, color, alpha: 0.62, glow: 1 }); }
   glint(x, y, z, color, size, life = 0.2) { this.fx.puff('star', x, y, z, { size, grow: 0.5, life, color, glow: 1, rot: R(0.8) }); }
   debris(x, y, z, color, n, size, speed = 3.5, up = 4, o) { for (let i = this.fx.many(n); i-- > 0;) this.fx.chunk(x, y, z, color, size, speed, up, o); }
   ringOf(n, x, z, r, fn) { n = Math.max(4, Math.round(n * (this.fx.density + 1) / 2)); const o = R(TAU); for (let i = 0; i < n; i++) { const a = o + i / n * TAU + R(-0.15, 0.15); fn(x + Math.cos(a) * r, z + Math.sin(a) * r, a, i); } }
@@ -318,7 +318,7 @@ export class Battle {
   }
   die(e, v) {
     const c = e.creep, f = this.fx, s = c.b.size, y = y0(c), edge = this.edge(c), hot = c.burnT > 0;
-    if (v) { this.view.creeps.delete(c.id); v.root.traverse(m => { m.castShadow = false; }); this.dead.push({ v, t: 0, life: c.b.boss ? 1.7 : 0.55, edge, side: R() < 0.5 ? -1 : 1, air: c.b.air, y: v.root.position.y, ry: v.root.rotation.y }); }
+    if (v) { this.view.creeps.delete(c.id); this.dead.push({ v, t: 0, life: c.b.boss ? 2.6 : v.pose && !c.b.air ? 1.25 : 0.7, c, edge, side: R() < 0.5 ? -1 : 1, air: c.b.air, y: v.root.position.y, ry: v.root.rotation.y, lean: v.root.rotation.x }); }
     if (c.b.boss) return this.fall(c, s, edge);
     if (SPIRIT.has(kind(c))) for (let i = f.many(3); i-- > 0;) f.puff('soul', c.x + R(-0.2, 0.2), y, c.z, { vy: R(1.4, 2.6), vx: R(-0.5, 0.5), size: 0.32 * s, grow: 0.6, life: 0.9, color: '#a8f5e6', alpha: 0.8, glow: 0.7 });
     if (c.slowT > 0 && !hot) { this.debris(c.x, y, c.z, '#cdefff', 7, 0.11 * s, 2.6, 4); this.flash(c.x, y, c.z, '#c8efff', 0.7 * s); return; } // frozen foes shatter
@@ -391,8 +391,8 @@ export class Battle {
     this.budget = Math.ceil(12 * this.fx.density); this.rally = Math.max(0, (this.rally || 0) - dt);
     this.dead = this.dead.filter(d => {
       d.t += dt; const k = d.t / d.life, r = d.v.root; if (k >= 1) { r.removeFromParent(); return false; }
-      r.userData.look = [MODE.die, 0.12 + k * 0.8, EDGE[d.edge]]; if (k > 0.35 && !d.dim) { d.dim = true; r.traverse(m => { if (m.isMesh && m.material.type === 'MeshBasicMaterial') m.visible = false; }); }
-      if (d.air) { d.y = Math.max(0.3, d.y - dt * 5); r.rotation.z += dt * 4 * d.side; } else r.rotation.z = d.side * Math.min(1, k * 1.6) * 0.75; r.position.y = d.y - (d.air ? 0 : k * k * 0.2); return true;
+      const gone = d.v.pose ? Math.max(0, (k - 0.42) / 0.58) : k; r.userData.look = [MODE.die, k < 0.06 ? 0 : 0.1 + gone * 0.82, EDGE[d.edge]]; if (gone > 0.35 && !d.dim) { d.dim = true; r.traverse(m => { m.castShadow = false; if (m.isMesh && m.material.type === 'MeshBasicMaterial') m.visible = false; }); }
+      this.view.drop(d, dt, k); return true;
     });
     this.fx.update(dt, camera);
   }

@@ -43,8 +43,10 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 `realistic/` is a second game with the same rules, waves, sounds and music, but lifelike models, photographed surfaces and much richer magic. It has its own page, `realistic/index.html`, and its own saves, so the two never touch each other.
 
 - `realistic/build.mjs`: run `node realistic/build.mjs` from the project folder after editing `realistic/src`
-- `realistic/src/sim.js`, `data.js`, `shop.js`, `audio.js`, `crowd.js`, `sky.js`, `icons.js`: exact copies of the main game's files. Change rules in both places
+- `realistic/src/sim.js`, `data.js`, `shop.js`, `audio.js`, `sky.js`, `icons.js`: exact copies of the main game's files. Change rules in both places
 - `realistic/src/models.js`, `sculpt.js`: the lifelike characters, towers and scenery
+- `realistic/src/rig.js`: skeletons. Joins each creature into one skin held by bones; the graphics chip bends it (`surface.js`), many copies at once (`crowd.js`)
+- `realistic/src/motion.js`: how everything moves: walking, galloping, crawling, flying, fighting, being hit and falling. Steps follow the distance covered, so feet do not slide; capes, tails and heads hang on springs
 - `realistic/src/surface.js`: one shader for every material. It lays the photographs over the models from three sides, so models need no texture coordinates
 - `realistic/photos`: the photographs, 16 kinds of surface packed into two pictures. All are CC0 from Poly Haven (`CREDITS.md`); `realistic/tools/photos.py` packs them
 - `realistic/src/magic.js`: magic circles, orbs, domes, storms and pillars for each tower, boss and clan power, on top of `battle.js`. `fx.js` draws them all in about seven draw calls

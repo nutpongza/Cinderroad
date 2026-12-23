@@ -12,6 +12,7 @@ import { air, setFine, crowdMats, solidMat, plantMat, groundMat, roadMat, waterM
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
 import { Arcane } from './magic.js';
+import { Mover, move, fight, topple } from './motion.js';
 import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeFlask, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
 
@@ -187,7 +188,7 @@ export class View {
     if (river) for (let i = 1; i < river.pts.length; i++) { const [a, b] = [river.pts[i - 1], river.pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k < L; k += 0.8) for (const s of [-1, 1]) { const w = river.width * (0.98 + rnd() * 0.2) * s, x = a[0] + (b[0] - a[0]) * k / L - (b[1] - a[1]) / L * w, z = a[1] + (b[1] - a[1]) * k / L + (b[0] - a[0]) / L * w; if (rnd() < 0.75 && map.riverDist(x, z) > river.width * 0.8 && !seen.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.7)) bank2.push([x, z, 0.28 + rnd() * 0.42, -0.2]); } }
     scatter(makeTree(t), trees, 0.28); for (const [make, list] of [[makeTree(t, true), far], [makePalm(t), palms], [makeBanana(t), bananas]]) { const near = q => Math.abs(q[0]) < 32 && Math.abs(q[1]) < 23; scatter(make, list.filter(near), 0.3); scatter(make, list.filter(q => !near(q)), 0.3, false); } scatter(makeRock(lava ? '#4a3f3f' : t.stone), rocks, 0.2); scatter(makePebble(lava ? '#4a3f3f' : t.stone, 2), bank2, 0.25); scatter(makePebble(t.stone), pebbles, 0.25, false); scatter(makeTuft(t, this.quality.fine ? 13 : 8), tufts, 0.3, false); scatter(makeFlower(t), flowers, 0.1, false);
     const gate = makeGate(CLANS[clan].color, clan), e = this.gateAt = map.paths[0].pts.at(-1); gate.position.set(e[0] + 0.6, 0, e[1]); this.world.add(gate);
-    const shop = this.shop = makeShop(CLANS[clan].color); shop.position.set(e[0] + 0.9, 0, e[1] + (e[1] > 0 ? -10.8 : 10.8)); shop.rotation.y = -0.45; shop.scale.setScalar(1.3); this.world.add(shop); // off the board, past the end of the wall
+    const shop = this.shop = makeShop(CLANS[clan].color); shop.position.set(e[0] + 0.9, 0, e[1] + (e[1] > 0 ? -10.8 : 10.8)); shop.rotation.y = -0.45; shop.scale.setScalar(1.3); this.world.add(shop); if (this.peddler) { this.peddler.removeFromParent(); this.peddler.traverse(m => m.geometry?.dispose()); } { const who = this.peddler = shop.userData.who; shop.updateMatrix(); who.updateMatrix(); who.applyMatrix4(shop.matrix); this.units.add(who); who.base = who.rotation.y; } // off the board, past the end of the wall
     for (const { pts: [s] } of map.paths) { const cave = makeCave(); cave.position.set(s[0] - 0.6, 0, s[1]); this.world.add(cave); }
   }
   // Clears all units; on the title screen the clan's towers are put on show.
@@ -198,7 +199,7 @@ export class View {
     if (show) {
       this.stage = new THREE.Group();
       CLANS[show].towers.forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
-      this.scene.add(this.stage);
+      this.units.add(this.stage);
       const wide = this.camera.aspect > 1.05;
       const [x, z] = this.map.stage; this.stage.position.set(x, 0, z);
       if (wide) { this.controls.target.set(x + 1.5, 1.1, z - 1); this.camera.position.set(x + 1.5, 8.4, z + 14.5); }
@@ -228,7 +229,7 @@ export class View {
   }
   setGhost(type) {
     this.ghost?.removeFromParent(); this.ghost = null; this.tiles.visible = !!type;
-    if (type) { this.ghost = makeTower(type, this.clan, false); this.ghost.visible = false; this.fx.add(this.ghost); this.ghostType = type; }
+    if (type) { this.ghost = makeTower(type, this.clan, false); this.ghost.visible = false; this.units.add(this.ghost); this.ghostType = type; }
     if (!type && !this.selected) this.range.visible = false;
   }
   moveGhost(c, r, ok, range) {
@@ -255,8 +256,8 @@ export class View {
   }
   handle(e) {
     const v = e.tower && this.towers.get(e.tower.id), c = e.t === 'hit' && this.creeps.get(e.creep.id);
-    if (e.t === 'fire' && v) { v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.kick = 1; }
-    if (c) { c.flinch = 1; if (!(c.flash > 0)) c.flash = 0.6; } // a short flash, then a rest, so a crowd under fire never turns white
+    if (e.t === 'fire' && v) { v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.kick = 1; v.fired = 0; }
+    if (c) { if (c.mover && e.tower) c.mover.knock(Math.atan2(e.creep.x - e.tower.x, e.creep.z - e.tower.z) + Math.PI - c.root.rotation.y, 0.8 / e.creep.b.size); c.flinch = 1; if (!(c.flash > 0)) c.flash = 0.6; } // a short flash, then a rest, so a crowd under fire never turns white
     this.battle.event(e);
   }
 
@@ -272,7 +273,7 @@ export class View {
     this.parts = this.parts.filter(p => (p.age += dt) < p.life);
     for (const p of this.parts) { p.vy -= 9 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt; const s = p.size * (1 - p.age / p.life); this.sparks.setMatrixAt(n, M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(E.set(p.age * 9, p.age * 7, 0)), S.set(s, s, s))); this.sparks.setColorAt(n++, C.set(p.color)); }
     this.flush(this.sparks, n);
-    if (this.shop) { const { who, arm } = this.shop.userData; who.rotation.y = 0.25 + Math.sin(T * 0.5) * 0.18; arm.rotation.x = -0.75 + Math.sin(T * 1.3) * 0.08; }
+    if (this.peddler) { const p = this.peddler; p.rotation.y = p.base + Math.sin(T * 0.4) * 0.14; fight(p.children[0].pose, p.mover ??= new Mover(4), 0, 9, 1, dt); }
     if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
     this.prepare(game); if (this.gateAt) this.battle.core(dt); this.battle.update(dt, this.camera); this.contacts();
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
@@ -294,11 +295,11 @@ export class View {
   }
   contacts() { // contact patches under towers and walkers
     let i = 0; const put = (p, r) => { if (i < 260) this.shades.setMatrixAt(i++, M.compose(V.set(p.x, 0.085, p.z), Q.identity(), S.set(r, 1, r))); };
-    for (const t of this.towers.values()) put(t.root.position, 3.5 * t.root.scale.x); for (const c of this.creeps.values()) if (c.root.position.y < 2) put(c.root.position, 1.7 * c.root.scale.x); if (this.stage) for (const o of this.stage.children) put(V.copy(o.position).add(this.stage.position), 3.5);
+    for (const t of this.towers.values()) put(t.root.position, 3.5 * t.root.scale.x); for (const c of this.creeps.values()) if (c.root.position.y < 2) put(c.root.position, 1.7 * c.root.scale.x); for (const d of this.battle.dead) if (d.t < d.life * 0.5 && !d.air) put(d.v.root.position, 1.9 * d.c.b.size); if (this.stage) for (const o of this.stage.children) put(V.copy(o.position).add(this.stage.position), 3.5);
     this.shades.count = i; this.shades.instanceMatrix.needsUpdate = true;
   }
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  idle(o, T, dt) { const u = o.userData; if (u.still) return; if (u.spin) u.head.rotation.y += dt * 0.9; else u.head.rotation.y += Math.sin(T * 0.8 + o.position.x) * 0.002; if (u.bob) u.head.position.y = u.y + Math.sin(T * 2) * 0.07; if (u.arm) u.arm.rotation.x = -0.9 + Math.sin(T * 1.6 + o.position.x) * 0.06; }
+  idle(o, T, dt) { const u = o.userData; if (u.still) return; if (u.spin) u.head.rotation.y += dt * 0.9; else u.head.rotation.y += Math.sin(T * 0.8 + o.position.x) * 0.002; if (u.bob) u.head.position.y = u.y + Math.sin(T * 2) * 0.07; if (u.arm) u.arm.rotation.x = -0.9 + Math.sin(T * 1.6 + o.position.x) * 0.06; if (u.pose && !u.tower) fight(u.pose, u.mover ??= new Mover(o.position.x * 3 + o.position.z), 0, 9, 1, dt); }
   syncTowers(game, dt) {
     const eye = this.camera.position, close = this.quality.fine ? 1 : 0.6;
     const seen = new Set();
@@ -312,8 +313,11 @@ export class View {
       const u = v.root.userData, s = (1 + tier * 0.09) * (this.calm ? 1 : 1 - (1 - v.pop) ** 2 + Math.sin(v.pop * Math.PI) * 0.15);
       v.root.scale.setScalar(Math.max(0.01, s));
       this.idle(v.root, this.time, dt);
-      if (!u.spin && !u.still) { let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); u.head.rotation.y += d * Math.min(1, dt * 14); }
-      if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else u.head.position.y = u.y - v.kick * (u.still ? 0.28 : 0.1) + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
+      if (!u.spin && !u.still) { let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.turn = ((v.turn || 0) + d * 260 * dt) / (1 + 26 * dt + 260 * dt * dt); u.head.rotation.y += v.turn * dt; } // swings round with some weight
+      if (!u.pose && !u.spin) { const m = u.mover ??= new Mover(t.id), h = u.head; if (v.fired === 0) { (m.s.back ??= m.fresh()).v = -9; v.fired = 9; } h.rotation.order = 'YXZ'; const b = m.spring('back', 0, 3.4, 0.3, dt), green = u.still ? 0 : game.clan === 'elf' ? 1 : 0.15; // guns kick back and settle, plants sway
+        h.position.x = Math.sin(h.rotation.y) * b * (u.still ? 0 : 0.32); h.position.z = Math.cos(h.rotation.y) * b * (u.still ? 0 : 0.32); h.rotation.x = (u.still ? 0 : b * 0.2) + Math.sin(this.time * 1.1 + t.id) * 0.03 * green; h.rotation.z = Math.sin(this.time * 0.9 + t.id * 2) * 0.045 * green; }
+      if (u.pose) { v.fired = (v.fired ?? 9) + dt; const foe = game.creeps.find(c => !c.dead && Math.hypot(c.x - t.x, c.z - t.z) < t.stats.range), m = u.mover ??= new Mover(t.id); if (foe && t.cd > 0) v.aim = Math.atan2(foe.x - t.x, foe.z - t.z); fight(u.pose, m, foe ? 1 - Math.min(1, t.cd / 0.32) : 0, v.fired, t.stats.rate, dt, !!foe); }
+      if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else if (!u.pose) u.head.position.y = u.y - v.kick * (u.still ? 0.28 : 0.1) + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
       this.battle.towerIdle(t, v, dt);
     }
     for (const [id, v] of this.towers) if (!seen.has(id)) { v.root.removeFromParent(); this.towers.delete(id); }
@@ -330,16 +334,12 @@ export class View {
     for (const c of game.creeps) {
       if (c.dead) continue; seen.add(c.id);
       let v = this.creeps.get(c.id);
-      if (!v) { v = makeCreep(c.type); v.type = c.type; v.flinch = 0; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); if (!this.quality.fine) for (const l of [...(v.legs || []), ...(v.segs || []).filter((_, i) => i % 3)]) l.traverse(m => { m.castShadow = false; }); }
-      const moving = c.stunT > 0 ? 0 : 1, w = c.d * 3.4 / Math.sqrt(c.b.size), y = c.b.air ? 3 + Math.sin(T * 3 + c.id) * 0.2 : v.float ? 0.12 + Math.sin(T * 3 + c.id) * 0.1 : Math.abs(Math.sin(w)) * 0.06 * moving;
-      v.root.position.set(c.x, y, c.z);
-      const far = Math.hypot(eye.x - c.x, eye.y - y, eye.z - c.z) / Math.sqrt(c.b.size) / close; if (v.near ? far > 23 : far < 19 && spare > 0 && (warm(v.type, true) || spare-- < 0)) refine(v, v.type, !v.near);
-      let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - v.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.root.rotation.y += d * (live ? 0.2 : 0);
-      v.flinch = Math.max(0, v.flinch - 0.12); const q = c.b.size * (1 + v.flinch * 0.08); v.root.scale.set(q, c.b.size * (1 - v.flinch * 0.08), q);
-      v.legs?.forEach((l, i) => { if (v.crawl) l.rotation.z = Math.sin(w * 2 + i * 1.7) * 0.22; else l.rotation.x = Math.sin(w + (i % 2) * Math.PI) * 0.65; });
-      v.wings?.forEach((l, i) => { l.rotation.z = (i ? 1 : -1) * Math.sin(T * 13 + c.id) * 0.65; });
-      v.wheels?.forEach(l => { l.rotation.x = c.d * v.roll; });
-      v.segs?.forEach((l, i) => { l.position.x = Math.sin(w * 0.8 - i * 0.75) * 0.2 * Math.min(1, i * 0.5 + 0.3); });
+      if (!v) { v = makeCreep(c.type); v.type = c.type; v.flinch = 0; v.mover = new Mover(c.id); v.root.rotation.order = 'YXZ'; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); }
+      const m = v.mover, size = c.b.size, r = v.root, y = c.b.air ? 3 + Math.sin(T * 1.7 + c.id) * 0.16 : v.float ? 0.14 + Math.sin(T * 1.9 + c.id) * 0.09 : 0; r.position.set(c.x, y, c.z);
+      const far = Math.hypot(eye.x - c.x, eye.y - y, eye.z - c.z) / Math.sqrt(size) / close; if (v.near ? far > 23 : far < 19 && spare > 0 && (warm(v.type, true) || spare-- < 0)) refine(v, v.type, !v.near);
+      let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const by = live ? d * (1 - Math.exp(-dt * (c.b.boss ? 4 : 8))) : 0; r.rotation.y += by; if (dt > 0) m.turn += (by / dt - m.turn) * Math.min(1, dt * 10); // big ones turn slowly
+      v.flinch = Math.max(0, v.flinch - dt * 6); if (v.pose) move(v, c, dt); else this.roll(v, c, dt);
+      const w = m.phase * Math.PI * 2;
       const top = y + c.b.size * (v.wings ? 0.7 : v.float || v.arm ? 1.95 : 1.5) + 0.15, wide = c.b.boss ? 3 : 1.05, tall = c.b.boss ? 0.28 : 0.15, k = Math.max(0, c.hp / c.max);
       if ((k < 1 || c.b.boss) && bars < 199) {
         Q.copy(this.camera.quaternion);
@@ -351,6 +351,24 @@ export class View {
     }
     this.flush(this.barBack, bars); this.flush(this.barFill, bars);
     for (const [id, v] of this.creeps) if (!seen.has(id)) { v.root.removeFromParent(); this.creeps.delete(id); }
+  }
+  // Things without bones: slimes hop and wobble, wagons rattle, boulders bounce.
+  roll(v, c, dt) {
+    const m = v.mover, r = v.root, s = c.b.size, T = m.t += dt, on = c.stunT > 0 ? 0 : 1; m.go += (on - m.go) * Math.min(1, dt * 8); const gone = m.d === null ? 0 : c.d - m.d; m.d = c.d;
+    if (v.wheels) { for (const l of v.wheels) l.rotation.x = c.d * v.roll / s; const rut = Math.sin(c.d * 5.1 + c.id) * 0.5 + Math.sin(c.d * 9.7) * 0.5, one = v.wheels.length === 1; r.position.y += Math.abs(rut) * (one ? 0.09 : 0.025) * s; r.rotation.z = m.spring('z', rut * (one ? 0.05 : 0.035) - m.turn * 0.05 + v.flinch * 0.05, 3, 0.25, dt); r.rotation.x = m.spring('x', Math.sin(c.d * 6.3 + 1) * 0.022 - v.flinch * 0.08, 3, 0.25, dt); return; }
+    if (v.float) { r.rotation.x = m.spring('x', -0.12 * m.go + Math.sin(T * 1.3 + c.id) * 0.06 - v.flinch * 0.2, 0.9, 0.2, dt); r.rotation.z = m.spring('z', Math.sin(T * 1.7 + c.id) * 0.1 - m.turn * 0.15, 0.9, 0.2, dt); return; }
+    m.phase += Math.min(Math.abs(gone) / s / 1.1, 3 * dt); const p = m.phase % 1, up = p > 0.35 ? Math.sin((p - 0.35) / 0.65 * Math.PI) : 0, k = m.spring('k', p < 0.35 ? -0.2 * Math.sin(p / 0.35 * Math.PI) : up * 0.16, 4, 0.3, dt) * m.go - v.flinch * 0.12 + Math.sin(T * 5 + c.id) * 0.015; r.position.y += up * 0.24 * s * m.go; r.scale.set(s * (1 - k * 0.55), s * (1 + k), s * (1 - k * 0.55)); r.rotation.x = (p - 0.6) * 0.16 * m.go * (up > 0 ? 1 : 0.3); // gathers, leaps, lands with a splat
+  }
+  // A body falling over: limbs give way first, then the weight goes down and settles.
+  drop(d, dt, k) {
+    const v = d.v, r = v.root, m = v.mover, c = d.c, s = c.b.size, kind = v.pose?.rig.kind, side = d.side;
+    if (d.air) { d.vy = (d.vy ?? 1) - 14 * dt; d.y += d.vy * dt; if (d.y < 0.2 * s) { d.y = 0.2 * s; d.vy *= -0.25; } else { r.rotation.z += dt * 3.4 * side; r.rotation.x += dt * 1.6; } r.position.y = d.y; m.fall = k; if (v.pose) move(v, c, dt); return; }
+    if (!v.pose) { r.rotation.z = side * Math.min(1, k * 1.6) * (v.wheels ? 0.75 : 0); if (!v.wheels) { r.scale.set(s * (1 + k * 0.7), s * Math.max(0.12, 1 - k), s * (1 + k * 0.7)); } r.position.y = d.y - k * k * 0.2; return; }
+    const time = kind === 'walker' ? 0.5 * Math.sqrt(s) : 0.34 * Math.sqrt(s), t = topple(d.t, time); m.fall = Math.min(1, d.t / time); move(v, c, dt); // taller ones take longer
+    if (kind === 'walker') { r.rotation.x = d.lean + t * 1.5 * (m.dir || side); r.rotation.z = t * 0.22 * side; r.position.y = d.y + t * 0.1 * s; }
+    else if (kind === 'beast') { r.rotation.z = side * t * 1.38; r.position.y = d.y + t * 0.1 * s; }
+    else if (kind === 'crawler') { r.position.y = d.y - t * 0.24 * s; r.rotation.z = side * t * 0.3; }
+    else if (kind === 'shade') { r.position.y = d.y - k * 0.5 * s; r.scale.set(s * (1 - k * 0.35), s * (1 + k * 0.25), s * (1 - k * 0.35)); }
   }
   syncShots(game, live) {
     const seen = new Set();

@@ -72,6 +72,17 @@ function noisePicture(n = 512) {
 }
 air.uNoise.value = noisePicture();
 const uniforms = s => Object.assign(s.uniforms, air);
+// Skins bent by bones (rig.js). Every bone is two pixels of one picture: its turn, then its shift and size. Copies without bones have no "hold" and pass through unchanged.
+export const BONES = 1024, boneRows = 16; const boneData = new Float32Array(BONES * boneRows * 4);
+export const bones = new THREE.DataTexture(boneData, BONES, boneRows, THREE.RGBAFormat, THREE.FloatType); bones.needsUpdate = true;
+const BEND = `attribute vec4 bone, hold; uniform highp sampler2D uBones;
+void bend(inout vec3 p, inout vec3 n, float look){ if (hold.x <= 0.) return; int b = int(look + .5) / 8; vec3 P = vec3(0.), N = vec3(0.);
+  for (int i = 0; i < 4; i++) { float w = hold[i]; if (w <= 0.) break; int t = b + int(bone[i] + .5) * 2; vec4 q = texelFetch(uBones, ivec2(t & ${BONES - 1}, t >> 10), 0), o = texelFetch(uBones, ivec2((t + 1) & ${BONES - 1}, t >> 10), 0);
+    vec3 v = p * o.w; P += w * (v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v) + o.xyz); N += w * (n + 2. * cross(q.xyz, cross(q.xyz, n) + q.w * n)); }
+  p = P; n = N; }`;
+const bending = s => { s.uniforms.uBones = { value: bones }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef USE_INSTANCING_COLOR\n' + BEND + '\n#endif'); };
+// Shadows bend too.
+export const shadowMat = new THREE.MeshDepthMaterial(); shadowMat.onBeforeCompile = s => { bending(s); s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING_COLOR\n{ vec3 n = vec3(0., 1., 0.); bend(transformed, n, instanceColor.x); }\n#endif'); }; shadowMat.customProgramCacheKey = () => 'bent-shadow';
 
 // Materials that have a detailed and a light version of their shader.
 const both = []; let detailed = true;
@@ -86,7 +97,7 @@ export const MODE = { none: 0, hit: 1, burn: 2, frost: 3, curse: 4, stun: 5, die
 function sculpted(o, rim, sway = 0, crowd = false, dying = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, ...o });
   m.onBeforeCompile = s => {
-    uniforms(s); if (crowd) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color; vLook = instanceColor;\n#endif').replace('#include <common>', '#include <common>\nvarying vec3 vLook;');
+    uniforms(s); if (crowd) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color; vLook = vec3(mod(instanceColor.x, 8.), instanceColor.yz);\n#endif').replace('#include <common>', '#include <common>\nvarying vec3 vLook;').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 bent = position;\n#ifdef USE_INSTANCING_COLOR\nbend(bent, objectNormal, instanceColor.x);\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = bent;'); if (crowd) bending(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind, vBig; varying vec3 vObj, vObjN; uniform float uTime, uRain;\n' + NOISE)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = kind; vObj = position; vObjN = normal; vBig = fbm(position * 2.2);${sway ? `
         #ifdef USE_INSTANCING
@@ -126,7 +137,7 @@ function sculpted(o, rim, sway = 0, crowd = false, dying = false) {
           #endif
           if (kd != 5) { float f = edge * edge * edge; outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * (kd == 2 || kd == 3 ? .22 : .55); } }
 ${crowd ? `        if (vLook.x > .5) { int k = int(vLook.x + .5); float lum = dot(outgoingLight, vec3(.3, .55, .15)), fr = pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 1e-4), 2.);
-          if (k == 1) outgoingLight = outgoingLight * 1.25 + vec3(.1, .075, .05) + vec3(1., .72, .42) * fr * .85;
+          if (k == 1) outgoingLight = outgoingLight * 1.12 + vec3(.02, .014, .008) + vec3(1., .62, .3) * fr * fr * .7;
           else if (k == 2) { float n = vn(vObj * 7. + vec3(0., -uTime * 1.4, 0.)), c = 1. - smoothstep(0., .075, abs(n - .5)); vec3 hot = vLook.y < .5 ? vec3(2.1, .5, .06) : vLook.y < 1.5 ? vec3(1.9, 1.5, .95) : vec3(1.1, .28, 2.); outgoingLight = outgoingLight * .62 + hot * (c + fr * .42); } // fire, holy fire, hellfire
           else if (k == 3) { float ice = smoothstep(.35, .65, vn(vObj * 5.) * .6 + clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.) * .5); outgoingLight = mix(mix(outgoingLight, lum * vec3(.6, 1., 1.45) + vec3(.02, .06, .1), .7), vec3(.75, .92, 1.05) * (.45 + lum), ice * .7) + vec3(.2, .5, .8) * fr * .6; }
           else if (k == 4) { float v = smoothstep(.06, 0., abs(vn(vObj * 6. + uTime * .3) - .5)); bool green = vLook.y > .5; outgoingLight = mix(outgoingLight, lum * (green ? vec3(.5, 1., .6) : vec3(.75, .45, 1.1)), .55) + (green ? vec3(.12, .8, .3) : vec3(.85, .12, 1.25)) * (fr * .9 + v * .7); } // curse or poison
@@ -150,7 +161,7 @@ glowMat.onBeforeCompile = s => { // hot in the middle, deeper colour towards the
 };
 
 // The batch versions of the three materials units are made of.
-const spirit = { transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, glowing = glowMat.clone(); glowing.onBeforeCompile = s => { glowMat.onBeforeCompile(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color;\n#endif'); }; glowing.customProgramCacheKey = () => 'glow-crowd';
+const spirit = { transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, glowing = glowMat.clone(); glowing.onBeforeCompile = s => { glowMat.onBeforeCompile(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 bentN = normal;\n#ifdef USE_INSTANCING_COLOR\nbend(transformed, bentN, instanceColor.x);\n#endif').replace('normalMatrix * normal', 'normalMatrix * bentN'); bending(s); }; glowing.customProgramCacheKey = () => 'glow-crowd';
 const CROWD = new Map([[solidMat, { alive: sculpted({}, 1.2, 0, true), dying: sculpted({}, 1.2, 0, true, true) }], [ghostMat, { alive: sculpted(spirit, 5, 0, true), dying: sculpted(spirit, 5, 0, true, true) }], [glowMat, { alive: glowing, dying: glowing }]]);
 export const crowdOf = m => CROWD.get(m);
 export const crowdMats = () => [...CROWD.values()].flatMap(c => [c.alive, c.dying]);
