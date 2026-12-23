@@ -52,33 +52,33 @@ export const REST = 20; // seconds between rounds before the next one starts by 
 // Specials: airDmg = bonus against flyers, income = coins after each wave, limit = most you can own,
 //           push = knocks foes back along the road, execute = finishes foes below this share of health
 export const TOWERS = {
-  moonbow: { clan: 'elf', name: 'Moonbow Archer', cost: 70, dmg: 11, rate: 1.5, range: 8, type: 'physical', attack: 'shot', air: true, note: 'Fast arrows at one target' },
-  thorn: { clan: 'elf', name: 'Thorn Grove', cost: 90, dmg: 8, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, note: 'Roots slow everything nearby' },
-  star: { clan: 'elf', name: 'Starcaller', cost: 140, dmg: 24, rate: 0.75, range: 7.5, type: 'magic', attack: 'chain', chain: 3, air: true, note: 'Starlight jumps between 3 foes' },
-  longwatch: { clan: 'elf', name: 'Longwatch', cost: 190, dmg: 88, rate: 0.4, range: 13, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Huge range, pierces 3 foes' },
-  moonwell: { clan: 'elf', name: 'Moonwell', cost: 125, dmg: 20, rate: 0.85, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { crit: 0.12 }, note: 'Nearby towers gain +12% critical chance' },
-  hawk: { clan: 'elf', name: 'Hawk Roost', cost: 155, dmg: 56, rate: 0.85, range: 10, type: 'physical', attack: 'shot', air: true, airDmg: 1, note: 'Double damage to flyers' },
+  moonbow: { clan: 'elf', family: 'bow', name: 'Moonbow Archer', cost: 70, dmg: 11, rate: 1.5, range: 8, type: 'physical', attack: 'shot', air: true, note: 'Fast arrows at one target' },
+  thorn: { clan: 'elf', family: 'wild', name: 'Thorn Grove', cost: 90, dmg: 8, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, note: 'Roots slow everything nearby' },
+  star: { clan: 'elf', family: 'magic', name: 'Starcaller', cost: 140, dmg: 24, rate: 0.75, range: 7.5, type: 'magic', attack: 'chain', chain: 3, air: true, note: 'Starlight jumps between 3 foes' },
+  longwatch: { clan: 'elf', family: 'bow', name: 'Longwatch', cost: 190, dmg: 88, rate: 0.4, range: 13, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Huge range, pierces 3 foes' },
+  moonwell: { clan: 'elf', family: 'wild', name: 'Moonwell', cost: 125, dmg: 20, rate: 0.85, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { crit: 0.12 }, note: 'Nearby towers gain +12% critical chance' },
+  hawk: { clan: 'elf', family: 'wild', name: 'Hawk Roost', cost: 155, dmg: 56, rate: 0.85, range: 10, type: 'physical', attack: 'shot', air: true, airDmg: 1, note: 'Double damage to flyers' },
 
-  crossbow: { clan: 'human', name: 'Crossbow Post', cost: 65, dmg: 21, rate: 1.05, range: 7.5, type: 'physical', attack: 'shot', air: true, note: 'Cheap and dependable' },
-  lancer: { clan: 'human', name: 'Lancer Guard', cost: 120, dmg: 70, rate: 0.85, range: 4.2, type: 'physical', attack: 'melee', air: false, curse: 0.15, note: 'Hits hard, foes take +15% damage' },
-  chapel: { clan: 'human', name: 'Dawn Chapel', cost: 130, dmg: 30, rate: 0.85, range: 7, type: 'magic', attack: 'shot', air: true, aura: { dmg: 0.18 }, note: 'Nearby towers deal +18% damage' },
-  mortar: { clan: 'human', name: 'Siege Mortar', cost: 150, dmg: 60, rate: 0.45, range: 10, type: 'physical', attack: 'splash', splash: 2.6, air: false, note: 'Long-range blast' },
-  volley: { clan: 'human', name: 'Volley Tower', cost: 145, dmg: 23, rate: 0.95, range: 8, type: 'physical', attack: 'volley', volley: 4, air: true, note: 'Shoots 4 foes at once' },
-  toll: { clan: 'human', name: 'Toll House', cost: 120, dmg: 10, rate: 0.9, range: 6, type: 'physical', attack: 'shot', air: true, income: 25, limit: 3, note: 'Pays 25 coins after each wave' },
+  crossbow: { clan: 'human', family: 'bow', name: 'Crossbow Post', cost: 65, dmg: 21, rate: 1.05, range: 7.5, type: 'physical', attack: 'shot', air: true, note: 'Cheap and dependable' },
+  lancer: { clan: 'human', family: 'blade', name: 'Lancer Guard', cost: 120, dmg: 70, rate: 0.85, range: 4.2, type: 'physical', attack: 'melee', air: false, curse: 0.15, note: 'Hits hard, foes take +15% damage' },
+  chapel: { clan: 'human', family: 'magic', name: 'Dawn Chapel', cost: 130, dmg: 30, rate: 0.85, range: 7, type: 'magic', attack: 'shot', air: true, aura: { dmg: 0.18 }, note: 'Nearby towers deal +18% damage' },
+  mortar: { clan: 'human', family: 'siege', name: 'Siege Mortar', cost: 150, dmg: 60, rate: 0.45, range: 10, type: 'physical', attack: 'splash', splash: 2.6, air: false, note: 'Long-range blast' },
+  volley: { clan: 'human', family: 'bow', name: 'Volley Tower', cost: 145, dmg: 23, rate: 0.95, range: 8, type: 'physical', attack: 'volley', volley: 4, air: true, note: 'Shoots 4 foes at once' },
+  toll: { clan: 'human', family: 'wild', name: 'Toll House', cost: 120, dmg: 10, rate: 0.9, range: 6, type: 'physical', attack: 'shot', air: true, income: 25, limit: 3, note: 'Pays 25 coins after each wave' },
 
-  hurler: { clan: 'ogre', name: 'Rock Hurler', cost: 80, dmg: 36, rate: 0.65, range: 7.5, type: 'physical', attack: 'splash', splash: 1.8, air: true, note: 'Boulders with a small blast' },
-  brute: { clan: 'ogre', name: 'Club Brute', cost: 110, dmg: 55, rate: 0.7, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.12, note: 'Slams the ground, can stun' },
-  drum: { clan: 'ogre', name: 'War Drum', cost: 120, dmg: 20, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { spd: 0.2 }, note: 'Nearby towers attack 20% faster' },
-  furnace: { clan: 'ogre', name: 'Furnace Belcher', cost: 160, dmg: 43, rate: 0.9, range: 6.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.6, note: 'Fireballs that keep burning' },
-  tar: { clan: 'ogre', name: 'Tar Kettle', cost: 95, dmg: 17, rate: 0.6, range: 7, type: 'physical', attack: 'splash', splash: 2.5, air: false, slow: 0.4, note: 'Sticky blast slows by 40%' },
-  shaman: { clan: 'ogre', name: 'Storm Shaman', cost: 170, dmg: 38, rate: 0.7, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, stun: 0.1, note: 'Lightning jumps 4 times, can stun' },
+  hurler: { clan: 'ogre', family: 'siege', name: 'Rock Hurler', cost: 80, dmg: 36, rate: 0.65, range: 7.5, type: 'physical', attack: 'splash', splash: 1.8, air: true, note: 'Boulders with a small blast' },
+  brute: { clan: 'ogre', family: 'blade', name: 'Club Brute', cost: 110, dmg: 55, rate: 0.7, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.12, note: 'Slams the ground, can stun' },
+  drum: { clan: 'ogre', family: 'wild', name: 'War Drum', cost: 120, dmg: 20, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { spd: 0.2 }, note: 'Nearby towers attack 20% faster' },
+  furnace: { clan: 'ogre', family: 'siege', name: 'Furnace Belcher', cost: 160, dmg: 43, rate: 0.9, range: 6.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.6, note: 'Fireballs that keep burning' },
+  tar: { clan: 'ogre', family: 'siege', name: 'Tar Kettle', cost: 95, dmg: 17, rate: 0.6, range: 7, type: 'physical', attack: 'splash', splash: 2.5, air: false, slow: 0.4, note: 'Sticky blast slows by 40%' },
+  shaman: { clan: 'ogre', family: 'magic', name: 'Storm Shaman', cost: 170, dmg: 38, rate: 0.7, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, stun: 0.1, note: 'Lightning jumps 4 times, can stun' },
 
-  wisp: { clan: 'veil', name: 'Wisp Lantern', cost: 75, dmg: 18, rate: 1.2, range: 7, type: 'magic', attack: 'shot', air: true, note: 'Quick soul bolts' },
-  bone: { clan: 'veil', name: 'Bone Ballista', cost: 110, dmg: 46, rate: 0.5, range: 9.5, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Pierces 3 foes in a line' },
-  hex: { clan: 'veil', name: 'Hex Idol', cost: 120, dmg: 16, rate: 0.7, range: 7, type: 'magic', attack: 'splash', splash: 2, air: true, slow: 0.2, curse: 0.2, note: 'Slows, foes take +20% damage' },
-  reaper: { clan: 'veil', name: 'Soul Reaper', cost: 150, dmg: 35, rate: 0.8, range: 4.4, type: 'magic', attack: 'pulse', air: true, greed: 0.3, note: 'Sweeps all nearby, +30% coins' },
-  banshee: { clan: 'veil', name: 'Banshee Spire', cost: 145, dmg: 34, rate: 0.6, range: 5.2, type: 'magic', attack: 'pulse', air: true, push: 2, note: 'Screams foes back down the road' },
-  headsman: { clan: 'veil', name: 'Headsman', cost: 170, dmg: 125, rate: 0.75, range: 4.2, type: 'physical', attack: 'melee', air: false, execute: 0.15, note: 'Finishes foes below 15% health' },
+  wisp: { clan: 'veil', family: 'magic', name: 'Wisp Lantern', cost: 75, dmg: 18, rate: 1.2, range: 7, type: 'magic', attack: 'shot', air: true, note: 'Quick soul bolts' },
+  bone: { clan: 'veil', family: 'bow', name: 'Bone Ballista', cost: 110, dmg: 46, rate: 0.5, range: 9.5, type: 'physical', attack: 'pierce', pierce: 3, air: true, note: 'Pierces 3 foes in a line' },
+  hex: { clan: 'veil', family: 'magic', name: 'Hex Idol', cost: 120, dmg: 16, rate: 0.7, range: 7, type: 'magic', attack: 'splash', splash: 2, air: true, slow: 0.2, curse: 0.2, note: 'Slows, foes take +20% damage' },
+  reaper: { clan: 'veil', family: 'blade', name: 'Soul Reaper', cost: 150, dmg: 35, rate: 0.8, range: 4.4, type: 'magic', attack: 'pulse', air: true, greed: 0.3, note: 'Sweeps all nearby, +30% coins' },
+  banshee: { clan: 'veil', family: 'wild', name: 'Banshee Spire', cost: 145, dmg: 34, rate: 0.6, range: 5.2, type: 'magic', attack: 'pulse', air: true, push: 2, note: 'Screams foes back down the road' },
+  headsman: { clan: 'veil', family: 'blade', name: 'Headsman', cost: 170, dmg: 125, rate: 0.75, range: 4.2, type: 'physical', attack: 'melee', air: false, execute: 0.15, note: 'Finishes foes below 15% health' },
 };
 
 // At level 2 a tower takes one of two paths, for good.
@@ -131,7 +131,12 @@ export const CLANS = {
 };
 for (const id in CLANS) CLANS[id].towers = Object.keys(TOWERS).filter(t => TOWERS[t].clan === id);
 
-// Gear: three slots per tower.
+// Weapon families. Special items fit only one of them.
+export const FAMILIES = {
+  bow: { name: 'Bows and crossbows' }, blade: { name: 'Blades and clubs' }, siege: { name: 'Siege weapons' }, magic: { name: 'Magic weapons' }, wild: { name: 'Nature and sound' },
+};
+// Gear: three slots per tower. wave: on sale after this wave. Items with a family are special: one of each per tower.
+// multi = extra foes, splash = wider blasts, echo = chance to attack again at once. The rest work like the tower specials above.
 export const GEAR = {
   whetstone: { name: 'Whetstone', cost: 60, wave: 0, text: '+20% damage', dmg: 0.2 },
   cord: { name: 'Swift Cord', cost: 60, wave: 0, text: '+15% attack speed', spd: 0.15 },
@@ -145,6 +150,17 @@ export const GEAR = {
   knuckle: { name: "Giant's Knuckle", cost: 450, wave: 15, text: '+65% damage, -10% speed', dmg: 0.65, spd: -0.1 },
   glass: { name: 'Hasteglass', cost: 460, wave: 15, text: '+45% attack speed', spd: 0.45 },
   crown: { name: 'Cinder Crown', cost: 650, wave: 15, text: '+35% damage, +15% speed and critical chance', dmg: 0.35, spd: 0.15, crit: 0.15 },
+
+  twin: { family: 'bow', name: 'Twinstring', cost: 620, wave: 10, text: 'Hits 1 more foe, or 2 more if it already hits several', multi: 1 },
+  fletching: { family: 'bow', name: "Hunter's Fletching", cost: 520, wave: 10, text: '+60% damage to bosses and flyers', bossDmg: 0.6, airDmg: 0.6 },
+  headtaker: { family: 'blade', name: 'Headtaker Edge', cost: 580, wave: 10, text: '+20% damage, finishes foes below 12% health', dmg: 0.2, execute: 0.12 },
+  haft: { family: 'blade', name: 'Long Haft', cost: 540, wave: 10, text: '+30% range and +30% damage', range: 0.3, dmg: 0.3 },
+  keg: { family: 'siege', name: 'Blackpowder Keg', cost: 600, wave: 10, text: 'Blasts 35% wider, +25% damage', splash: 0.35, dmg: 0.25 },
+  tremor: { family: 'siege', name: 'Tremor Shell', cost: 540, wave: 10, text: '18% chance to stun everything in the blast', stun: 0.18 },
+  ink: { family: 'magic', name: 'Hex Ink', cost: 560, wave: 10, text: 'Foes it hits take +25% damage', curse: 0.25 },
+  prism: { family: 'magic', name: 'Soul Prism', cost: 580, wave: 10, text: '+40% damage, ignores 40% of wards', dmg: 0.4, pen: 0.4 },
+  echo: { family: 'wild', name: 'Echo Bell', cost: 580, wave: 10, text: '35% chance to attack again at once', echo: 0.35 },
+  heartseed: { family: 'wild', name: 'Heartseed', cost: 540, wave: 10, text: '+20% range and +35% damage', range: 0.2, dmg: 0.35 },
 };
 export const SLOTS = 3;
 
@@ -170,13 +186,13 @@ export const CREEPS = {
   skitter: { name: 'Queen Skitter', boss: true, hp: 18, speed: 2.2, coin: 16, armor: 0.2, ward: 0.2, split: 10, size: 2.3, tag: 'Splits' },
   wyrm: { name: 'The Drowned Wyrm', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.4, tag: 'Heals' },
   // Mini bosses: a round of their own after waves 10 and 20. They call helpers like the final bosses do.
-  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 42, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
-  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 48, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
+  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 47, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
+  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 54, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
   // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 77, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 86, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 100, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 99, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 87, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 97, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 113, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 112, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
 // The final boss calls this many groups of helpers, this often (seconds). They enter at the start of the road

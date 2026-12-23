@@ -29,6 +29,7 @@ export class Battle {
   constructor(view, fx) { this.view = view; this.fx = fx; this.dead = []; this.budget = 0; }
   clear() { for (const d of this.dead) d.v.root.removeFromParent(); this.dead.length = 0; this.fx.clear(); }
   styleOf(t) { return styleOf(t); }
+  ringAt(x, z, r, c, alpha) { this.fx.mb.put(x, 0.2, z, r, colour(c), alpha, 0, 0, 0.2, 1, 0); } // for this frame only
   often(dt, rate) { return Math.random() < rate * dt * this.fx.density; }
   muzzle(t, reach = 0.55) { const v = this.view.towers.get(t.id), a = v ? v.aim : 0; return [t.x + Math.sin(a) * reach, (v?.root.userData.muzzle || 1.5) * (v?.root.scale.y || 1), t.z + Math.cos(a) * reach]; }
 
@@ -224,11 +225,12 @@ export class Battle {
     if (e.clan === 'ogre') { v.shake = 1; for (const p of v.map.paths) for (let i = 4; i < p.pts.length; i += 5) f.after(i * 0.012, () => { const q = p.pts[i]; f.mark('crack', q[0], q[1], 2.6, '#ff8a3a', 2.4, { glow: 0, from: 0.6 }); this.dust(q[0], q[1], 1.3); }); list.forEach(c => { const { x, z } = c.root.position; this.debris(x, 0.2, z, '#6b5644', 5, 0.16, 2.5, 7); f.spike(x + 0.5, z, 1, '#6e5a48', 0.7, 0.5); }); }
     if (e.clan === 'veil') list.forEach(c => { const { x, y, z } = c.root.position; if (y < 2) f.mark('sigil', x, z, 1.3, '#c06bff', 1.5); for (let i = f.many(3); i-- > 0;) f.puff('soul', x + R(-0.6, 0.6), y + 2.6, z + R(-0.6, 0.6), { vy: -2, size: 0.42, grow: 0.6, life: 0.8, color: '#c08cff', alpha: 0.85, glow: 0.7 }); this.smoke(x, y + 0.3, z, '#2a1840', 2, 0.5); });
   }
+  loot(e) { const f = this.fx; f.shaft(e.x, e.z, '#ffd75e', 0.9, 11, 1.6); f.mark('sigil', e.x, e.z, 2.2, '#ffd75e', 2); this.ringOf(10, e.x, e.z, 0.7, (a, b) => f.puff('star', a, 0.4, b, { vy: R(1.5, 3.5), size: 0.34, grow: 0.3, life: 1.2, color: '#ffe9a8', glow: 1 })); }
   leak(at) { const f = this.fx, [x, z] = at; this.view.shake = Math.max(this.view.shake, 0.35); this.flash(x, 1.5, z, '#ff5a45', 2.6, 0.25); f.mark('ring', x, z, 3.4, '#ff5a45', 0.5, { from: 0.15 }); this.debris(x, 2, z, '#a59e8e', 9, 0.2, 3.5, 4); this.sparks(x, 1.5, z, '#ff7a55', 14, 6); this.smoke(x, 1, z, '#8f897b', 6, 0.7); }
   event(e, v) {
     switch (e.t) {
       case 'fire': return this.fire(e); case 'pierce': return this.pierce(e); case 'beam': return this.chain(e); case 'burst': return this.blast(e); case 'hit': return this.hit(e);
-      case 'spawn': return this.spawn(e); case 'die': return this.die(e, this.view.creeps.get(e.creep.id)); case 'summon': return this.call(e); case 'power': return this.power(e); case 'leak': return this.leak(this.view.gateAt);
+      case 'spawn': return this.spawn(e); case 'die': return this.die(e, this.view.creeps.get(e.creep.id)); case 'summon': return this.call(e); case 'power': return this.power(e); case 'loot': return this.loot(e); case 'leak': return this.leak(this.view.gateAt);
       case 'build': case 'sell': return this.work(e, 0); case 'enhance': return this.work(e, 1); case 'level': return this.work(e, 2);
       case 'crit': return void (this.budget-- > 0 && this.glint(e.x, e.air ? 3.2 : 1.1, e.z, '#fff0b0', 1.1));
       case 'push': return this.smoke(e.creep.x, y0(e.creep), e.creep.z, '#bfeee4', 2, 0.35, 1.5, { glow: 0.4, alpha: 0.4 });

@@ -2,11 +2,13 @@
 
 A 3D tower defence game with an original fantasy setting: four clans, six towers each, four maps. Open `index.html` in a browser to play; no install or internet needed.
 
-- `src/data.js`: all tunable numbers (maps, towers, levels and paths, clan powers, creeps, mini and final bosses, weather, 30 waves and endless mode, gear, difficulty curve)
+- `src/data.js`: all tunable numbers (maps, towers, levels and paths, clan powers, creeps, mini and final bosses, weather, 30 waves and endless mode, weapon families, gear and special items, difficulty curve)
 - `src/sim.js`: game rules, no graphics
 - `src/models.js`, `src/view.js`: 3D models and rendering (three.js)
 - `src/surface.js`: the shaders that give stone, wood, skin, metal, ground and water their detail, wetness and dust
 - `src/sky.js`: time of day and weather (light, sky, fog, rain, dust, mist, fireflies)
+- `src/battle.js`, `src/fx.js`: what each weapon and monster looks like in action, and the effects engine behind it
+- `src/shop.js`, `src/icons.js`: the peddler's shop, the bag, dragging items, and the item pictures
 - `src/main.js`, `src/style.css`, `src/page.html`: interface
 - `src/audio.js`: synthesised sound effects
 

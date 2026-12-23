@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, LEVELS, MAX_TOWERS, MINIS, WEATHER, weatherAt, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, PATHS, FAMILIES, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -126,18 +126,33 @@ export class Game {
   get weather() { return weatherAt(this.round.n); }
   roundList() { const r = this.round; return r.mini ? [[r.mini, 1, 1]] : waveList(r.n, this.map.id); }
   grip(c) { return c.b.boss && !c.b.minion ? 0.5 : 1; } // ordinary bosses shrug off half of slows and stuns; bosses that call helpers do not
-  gearUnlocked(id) { return this.wave >= GEAR[id].wave; }
-  buyGear(id, t, slot) {
-    if (t.gear[slot] || !this.gearUnlocked(id) || !this.pay(GEAR[id].cost)) return false;
-    t.gear[slot] = id; this.recalc(); this.emit('enhance', { tower: t });
-    return true;
+  gearUnlocked(id) { return this.wave - (this.phase === 'wave' && !this.mini) >= GEAR[id].wave; } // counts finished waves
+  // Why an item cannot go on a tower, in words, or null when it can. Without a slot it needs an empty one; with a slot it swaps.
+  whyNot(id, t, slot = t.gear.indexOf(null)) {
+    const f = GEAR[id].family;
+    if (f && TOWERS[t.type].family !== f) return `Only for ${FAMILIES[f].name.toLowerCase()}`;
+    if (f && t.gear.some((g, i) => g === id && i !== slot)) return 'It already has one';
+    return slot < 0 ? 'Its gear slots are full' : null;
   }
-  equipFromBag(i, t, slot) {
-    if (t.gear[slot] || !this.bag[i]) return false;
-    t.gear[slot] = this.bag.splice(i, 1)[0]; this.recalc(); this.emit('enhance', { tower: t });
-    return true;
+  fit(id, t, slot = t.gear.indexOf(null)) { if (t.gear[slot]) this.bag.push(t.gear[slot]); t.gear[slot] = id; this.recalc(); this.emit('enhance', { tower: t }); return true; }
+  buyGear(id, t, slot) { return !this.whyNot(id, t, slot) && this.gearUnlocked(id) && this.pay(GEAR[id].cost) && this.fit(id, t, slot); }
+  buyItem(id) { if (!this.gearUnlocked(id) || !this.pay(GEAR[id].cost)) return false; this.bag.push(id); this.rev++; this.emit('bought', { id }); return true; }
+  itemValue(id) { return Math.round(GEAR[id].cost / 2); }
+  sellItem(i) { const [id] = this.bag.splice(i, 1); if (!id) return false; this.coins += this.itemValue(id); this.rev++; this.emit('bought', { id }); return true; }
+  equipFromBag(i, t, slot) { return !!this.bag[i] && !this.whyNot(this.bag[i], t, slot) && this.fit(this.bag.splice(i, 1)[0], t, slot); }
+  moveGear(a, i, b, slot) { // from one tower to another, or between slots of the same one
+    const id = a.gear[i]; if (!id) return false;
+    if (a === b) { if (slot === undefined || slot === i) return false; [a.gear[i], a.gear[slot]] = [a.gear[slot], id]; this.rev++; return true; }
+    if (this.whyNot(id, b, slot)) return false;
+    a.gear[i] = null; return this.fit(id, b, slot);
   }
   unequip(t, slot) { if (t.gear[slot]) { this.bag.push(t.gear[slot]); t.gear[slot] = null; this.recalc(); } }
+  loot(c) { // a beaten boss leaves a special item that suits one of your towers, a new one if possible
+    const mine = new Set(this.towers.map(t => TOWERS[t.type].family)), have = new Set([...this.bag, ...this.towers.flatMap(t => t.gear)]);
+    const all = Object.keys(GEAR).filter(id => mine.has(GEAR[id].family)), fresh = all.filter(id => !have.has(id)), list = fresh.length ? fresh : all;
+    if (!list.length) return;
+    const id = list[Math.floor(this.rng() * list.length)]; this.bag.push(id); this.rev++; this.emit('loot', { id, creep: c, x: c.x, z: c.z });
+  }
   setMode(t, m) { t.mode = m; this.rev++; }
 
   // Works out each tower's final numbers. Runs only when something changes.
@@ -146,6 +161,15 @@ export class Game {
     for (const t of this.towers) {
       const { x = {}, name, note, ...more } = PATHS[t.type][t.path] || {}, base = TOWERS[t.type];
       t.form = { ...base, ...more, dmg: base.dmg * (x.dmg || 1), rate: base.rate * (x.rate || 1), range: base.range * (x.range || 1) };
+      for (const id of t.gear) if (id) { // items that change how the weapon works
+        const f = t.form, g = GEAR[id];
+        if (g.multi) { if (f.attack === 'shot') { f.attack = 'volley'; f.volley = 1 + g.multi; } else f[f.attack] += g.multi + 1; }
+        if (g.splash && f.splash) f.splash *= 1 + g.splash;
+        for (const k of ['bossDmg', 'airDmg']) if (g[k]) f[k] = (f[k] || 0) + g[k];
+        for (const k of ['execute', 'curse']) if (g[k]) f[k] = Math.max(f[k] || 0, g[k]);
+        if (g.stun) f.stun = (f.stun || 0) + g.stun;
+        if (g.echo) f.echo = g.echo;
+      }
     }
     for (const t of this.towers) {
       const b = t.form, lv = LEVELS[t.level - 1], s = { dmg: 0, spd: lv.spd + (sky.spd || 0), range: lv.range + (sky.range || 0), crit: b.crit || 0, slow: b.slow || 0, burn: b.burn || 0, greed: b.greed || 0, pen: 1 - (1 - (mod.pen || 0)) * (1 - (b.pen || 0)), arc: 0 };
@@ -263,6 +287,7 @@ export class Game {
     } else {
       this.shoot(t, target, b.attack === 'splash' ? 13 : 22);
     }
+    if (b.echo && this.rng() < b.echo) t.cd = 0.14;
   }
   shoot(t, target, speed) {
     this.shots.push({ id: this.uid++, tower: t, target, x: t.x, z: t.z, tx: target.x, tz: target.z, air: target.b.air, p: 0, from: [t.x, t.z], time: Math.max(0.12, Math.hypot(target.x - t.x, target.z - t.z) / speed) });
@@ -318,6 +343,7 @@ export class Game {
     this.drops.push({ id: this.uid++, x: c.x, z: c.z, val, age: 0, big: !!c.b.boss });
     if (c.b.split) for (let i = 0; i < c.b.split; i++) this.spawn('spiderling', c.d - i * 0.35, c.path);
     this.emit('die', { creep: c });
+    if (c.b.boss) this.loot(c);
   }
 
   /* ---------- coins ---------- */

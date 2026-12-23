@@ -11,7 +11,7 @@ import { air, solidMat, plantMat, groundMat, roadMat, waterMat, lavaMat } from '
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
 import { Battle } from './battle.js';
-import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow } from './models.js';
+import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow, makeShop } from './models.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
 const THEMES = {
@@ -152,6 +152,7 @@ export class View {
     if (river) for (let i = 1; i < river.pts.length; i++) { const [a, b] = [river.pts[i - 1], river.pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k < L; k += 0.8) for (const s of [-1, 1]) { const w = river.width * (0.98 + rnd() * 0.2) * s, x = a[0] + (b[0] - a[0]) * k / L - (b[1] - a[1]) / L * w, z = a[1] + (b[1] - a[1]) * k / L + (b[0] - a[0]) / L * w; if (rnd() < 0.75 && map.riverDist(x, z) > river.width * 0.8 && !seen.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.7)) bank2.push([x, z, 0.28 + rnd() * 0.42, -0.2]); } }
     scatter(makeTree(t), trees, 0.28); for (const [make, list] of [[makeTree(t, true), far], [makePalm(t), palms], [makeBanana(t), bananas]]) { const near = q => Math.abs(q[0]) < 32 && Math.abs(q[1]) < 23; scatter(make, list.filter(near), 0.3); scatter(make, list.filter(q => !near(q)), 0.3, false); } scatter(makeRock(lava ? '#4a3f3f' : t.stone), rocks, 0.2); scatter(makePebble(lava ? '#4a3f3f' : t.stone, 2), bank2, 0.25); scatter(makePebble(t.stone), pebbles, 0.25, false); scatter(makeTuft(t), tufts, 0.3, false); scatter(makeFlower(t), flowers, 0.1, false);
     const gate = makeGate(CLANS[clan].color), e = this.gateAt = map.paths[0].pts.at(-1); gate.position.set(e[0] + 0.6, 0, e[1]); this.world.add(gate);
+    const shop = this.shop = makeShop(CLANS[clan].color); shop.position.set(e[0] + 0.9, 0, e[1] + (e[1] > 0 ? -10.8 : 10.8)); shop.rotation.y = -0.45; shop.scale.setScalar(1.3); this.world.add(shop); // off the board, past the end of the wall
     for (const { pts: [s] } of map.paths) { const cave = makeCave(); cave.position.set(s[0] - 0.6, 0, s[1]); this.world.add(cave); }
   }
   // Clears all units; on the title screen the clan's towers are put on show.
@@ -183,6 +184,12 @@ export class View {
     const hits = this.ray.intersectObjects([...this.towers.values()].map(v => v.root), true);
     for (let o = hits[0]?.object; o; o = o.parent) if (o.userData.tower) return o.userData.tower;
     return null;
+  }
+  pickShop(px, py) { this.ground(px, py); return this.ray.intersectObject(this.shop, true).length > 0; }
+  portrait(size = 144) { // a picture of the peddler, taken with the scene as it is now
+    const r = this.renderer, d = r.getPixelRatio(), px = Math.min(size, innerWidth, innerHeight) / d, cam = new THREE.PerspectiveCamera(20, 1, 0.5, 60), who = this.shop.userData.who, at = who.localToWorld(new THREE.Vector3(0, 1.68, 0)), cv = document.createElement('canvas');
+    cam.position.copy(who.localToWorld(new THREE.Vector3(0.55, 1.7, 2.6))); cam.lookAt(at); r.setViewport(0, 0, px, px); r.setScissor(0, 0, px, px); r.setScissorTest(true); r.render(this.scene, cam);
+    r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); const n = Math.round(px * d); cv.width = cv.height = n; cv.getContext('2d').drawImage(r.domElement, 0, r.domElement.height - n, n, n, 0, 0, n, n); return cv.toDataURL('image/jpeg', 0.9);
   }
   setGhost(type) {
     this.ghost?.removeFromParent(); this.ghost = null; this.tiles.visible = !!type;
@@ -221,6 +228,8 @@ export class View {
     this.parts = this.parts.filter(p => (p.age += dt) < p.life);
     for (const p of this.parts) { p.vy -= 9 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt; const s = p.size * (1 - p.age / p.life); this.sparks.setMatrixAt(n, M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(E.set(p.age * 9, p.age * 7, 0)), S.set(s, s, s))); this.sparks.setColorAt(n++, C.set(p.color)); }
     this.flush(this.sparks, n);
+    if (this.shop) { const { who, arm } = this.shop.userData; who.rotation.y = 0.25 + Math.sin(T * 0.5) * 0.18; arm.rotation.x = -0.75 + Math.sin(T * 1.3) * 0.08; }
+    if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
     this.battle.update(dt, this.camera);
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
     if (this.controls.enabled) { this.controls.update(); const g = this.controls.target; g.x = Math.max(-20, Math.min(20, g.x)); g.z = Math.max(-13, Math.min(14, g.z)); g.y = 0; }
@@ -232,7 +241,7 @@ export class View {
   lightLamps() {
     const n = this.sky.now, k = Math.max(n.bugs, n.rain * 0.45); let i = 0;
     const put = (x, z, r, color) => { this.lamps.setMatrixAt(i, M.compose(V.set(x, 0.1, z), Q.identity(), S.set(r, 1, r))); this.lamps.setColorAt(i++, C.set(color).multiplyScalar(k * 0.42)); };
-    if (k > 0.03 && this.map) { put(this.gateAt[0] - 0.8, this.gateAt[1], 10, '#ff9a45'); for (const { pts: [q] } of this.map.paths) put(q[0] + 1.2, q[1], 8, '#ff5a35'); for (const t of this.towers.values()) if (i < 58) put(t.root.position.x, t.root.position.z, 5 + t.tier, '#ffa050'); }
+    if (k > 0.03 && this.map) { put(this.gateAt[0] - 0.8, this.gateAt[1], 10, '#ff9a45'); put(this.shop.position.x - 1, this.shop.position.z + 1, 8, '#ffb050'); for (const { pts: [q] } of this.map.paths) put(q[0] + 1.2, q[1], 8, '#ff5a35'); for (const t of this.towers.values()) if (i < 58) put(t.root.position.x, t.root.position.z, 5 + t.tier, '#ffa050'); }
     this.flush(this.lamps, i);
   }
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }

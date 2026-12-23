@@ -16,6 +16,7 @@ function useMap(id) {
 }
 
 function spend(g, rng, style) {
+  if (style !== 'casual') for (let i = g.bag.length; i--;) { const t = g.towers.filter(t => !g.whyNot(g.bag[i], t)).sort((a, b) => b.spent - a.spent)[0]; if (t) g.equipFromBag(i, t); } // puts on what bosses dropped
   for (let guard = 0; guard < 200; guard++) {
     const maxT = style === 'casual' ? MAX_TOWERS : Math.min(MAX_TOWERS, 4 + g.wave), roll = rng();
     if (g.towers.length < maxT && (roll < 0.5 || g.towers.length < 3)) {
@@ -28,7 +29,7 @@ function spend(g, rng, style) {
       const t = g.towers[Math.floor(rng() * g.towers.length)];
       if (roll < 0.3 && t.level < 3) { if (!g.levelUp(t, t.path ?? (rng() < 0.5 ? 0 : 1))) return; }
       else if (roll > 0.8) {
-        const slot = t.gear.indexOf(null), ids = Object.keys(GEAR).filter(i => g.gearUnlocked(i) && GEAR[i].cost <= g.coins && !['lens', 'charm'].includes(i)).sort((a, b) => GEAR[b].cost - GEAR[a].cost);
+        const slot = t.gear.indexOf(null), ids = Object.keys(GEAR).filter(i => g.gearUnlocked(i) && GEAR[i].cost <= g.coins && !['lens', 'charm'].includes(i) && !g.whyNot(i, t)).sort((a, b) => GEAR[b].cost - GEAR[a].cost);
         if (slot >= 0 && ids.length) g.buyGear(ids[Math.floor(rng() * Math.min(4, ids.length))], t, slot);
       } else {
         const a = ['might', 'might', 'swift', 'fate', 'sight'][Math.floor(rng() * 5)];
