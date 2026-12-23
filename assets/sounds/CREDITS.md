@@ -1,0 +1,71 @@
+# Sounds
+
+All recordings are CC0 1.0 (public domain) according to the npm package [game-sound-effects](https://www.npmjs.com/package/game-sound-effects), which collects them from [Kenney](https://kenney.nl) and authors on [OpenGameArt](https://opengameart.org). They were cut and levelled by `tools/sounds.mjs`. `horn` was modelled there.
+
+| Sound | File in the package |
+|---|---|
+| bow1 | opengameart/arrow-1 |
+| bow2 | opengameart/arrow-1 |
+| bow3 | opengameart/arrow-2 |
+| twig | opengameart/twig_snap-1 |
+| leaves | opengameart/leaves-3 |
+| chime | opengameart/chime-2 |
+| sparkle | opengameart/magic-1 |
+| spell | opengameart/magic-4 |
+| water | opengameart/splash-2 |
+| hawk | opengameart/bird-5 |
+| swish | opengameart/whoosh-4 |
+| swoop | opengameart/whoosh-5 |
+| latch | rpg-audio/metalLatch |
+| blade1 | rpg-audio/drawKnife1 |
+| blade2 | rpg-audio/knifeSlice |
+| clang | opengameart/clang-4 |
+| anvil | opengameart/clang-2 |
+| bell | opengameart/bell-3 |
+| bigbell | impact-sounds/impactBell_heavy_000 |
+| shopbell | opengameart/bell-5 |
+| boom | opengameart/gunshot-1 |
+| blast | sci-fi-sounds/explosionCrunch_004 |
+| deep | sci-fi-sounds/lowFrequency_explosion_001 |
+| coins1 | rpg-audio/handleCoins |
+| coins2 | rpg-audio/handleCoins2 |
+| rock1 | impact-sounds/impactMining_000 |
+| rock2 | impact-sounds/impactMining_002 |
+| slam1 | opengameart/ground_slam-1 |
+| slam2 | opengameart/ground_slam-4 |
+| fire | sci-fi-sounds/thrusterFire_000 |
+| crackle | opengameart/campfire-2 |
+| squish1 | opengameart/squish-1 |
+| squish2 | opengameart/squish-3 |
+| pour | opengameart/pour-1 |
+| zap | opengameart/electric-1 |
+| thunder | opengameart/thunder-1 |
+| ghost | opengameart/portal-4 |
+| moan | opengameart/zombie-1 |
+| scream | opengameart/scream-1 |
+| roar1 | opengameart/roar-1 |
+| roar2 | opengameart/roar-2 |
+| grunt1 | opengameart/roar-4 |
+| grunt2 | opengameart/roar-5 |
+| dog1 | opengameart/dog-1 |
+| dog2 | opengameart/dog-3 |
+| horse | opengameart/horse-1 |
+| wood1 | impact-sounds/impactPlank_medium_000 |
+| wood2 | impact-sounds/impactWood_heavy_000 |
+| chop | opengameart/wood_chop-2 |
+| hammer1 | opengameart/hammer-1 |
+| hammer2 | opengameart/hammer-2 |
+| creak | rpg-audio/creak2 |
+| plate | impact-sounds/impactPlate_heavy_000 |
+| metal | impact-sounds/impactMetal_heavy_000 |
+| punch1 | impact-sounds/impactPunch_heavy_000 |
+| punch2 | impact-sounds/impactPunch_medium_001 |
+| soft | impact-sounds/impactSoft_heavy_000 |
+| ice | opengameart/ice-4 |
+| leather | rpg-audio/handleSmallLeather |
+| laugh | opengameart/laugh-1 |
+| applause | opengameart/applause-1 |
+| rain | opengameart/rain-2 |
+| wind | opengameart/wind-4 |
+| night | opengameart/crickets-2 |
+| birds | opengameart/forest-1 |

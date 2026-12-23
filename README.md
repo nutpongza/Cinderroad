@@ -11,9 +11,10 @@ A 3D tower defence game with an original fantasy setting: four clans, six towers
 - `src/sky.js`: time of day and weather (light, sky, fog, rain, dust, mist, fireflies)
 - `src/crowd.js`: draws towers and creeps in batches, one call per shape, which is what keeps phones smooth
 - `src/battle.js`, `src/fx.js`: what each weapon and monster looks like in action, and the effects engine behind it
-- `src/shop.js`, `src/icons.js`: the peddler's shop, the bag, dragging items, and the item pictures
+- `src/shop.js`, `src/icons.js`: the peddler's shop, the bag, dragging items, and the item and tower pictures
 - `src/main.js`, `src/style.css`, `src/page.html`: interface
-- `src/audio.js`: synthesised sound effects
+- `src/audio.js`: which sounds each tower, creep, power and weather makes, and how they are mixed
+- `assets/sounds`: the recordings, all CC0 (sources in `assets/sounds/CREDITS.md`). `tools/sounds.mjs` cuts them; the build puts them inside `index.html`
 
 After editing `src`, run `npm install` once, then `npm run build` to regenerate `index.html`.
 `npm run balance` plays simulated games with a simple bot and prints how far each clan gets on each map.

@@ -1,45 +1,124 @@
-// Small synthesised sounds, so there are no audio files to load.
-let ctx, out, muted = false; const last = {};
-export const setMuted = m => { muted = m; };
-export function unlock() { try { ctx ??= new AudioContext(); ctx.resume(); if (!out) { out = ctx.createGain(); out.gain.value = 0.22; out.connect(ctx.destination); } } catch { /* sound is optional */ } }
-function tone(f, to, len, type = 'triangle', vol = 1, delay = 0) {
-  const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len);
+// Sound: short recordings (assets/sounds) layered, pitched and placed left or right by where they happen. The build puts them in the page.
+let ctx, master, dry, wet, muted = false, ear = null, live = 0; const LOUD = 1.1, bank = {}, last = {}, beds = {};
+export const setMuted = m => { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : LOUD, ctx.currentTime, 0.03); };
+export const setEar = fn => { ear = fn; }; // (x, z) => [left/right from -1 to 1, loudness]
+export function unlock() { // browsers allow sound only after a tap
+  try {
+    if (!ctx) {
+      ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = muted ? 0 : LOUD;
+      const squeeze = ctx.createDynamicsCompressor(); Object.entries({ threshold: -16, knee: 12, ratio: 5, attack: 0.004, release: 0.18 }).forEach(([k, v]) => { squeeze[k].value = v; }); // crowded fights stay clear instead of crackling
+      dry = ctx.createGain(); dry.connect(master).connect(squeeze).connect(ctx.destination);
+      const room = ctx.createConvolver(), n = ctx.sampleRate * 1.3 | 0, b = ctx.createBuffer(2, n, ctx.sampleRate); // echo of an open valley
+      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let q = 0; for (let i = 0; i < n; i++) { const t = i / n; q += (Math.random() * 2 - 1 - q) * (0.55 - 0.45 * t); d[i] = i < ctx.sampleRate * 0.018 ? 0 : q * (1 - t) ** 3; } }
+      room.buffer = b; wet = ctx.createGain(); wet.gain.value = 0.3; wet.connect(room).connect(master); load();
+    }
+    if (ctx.state !== 'running') ctx.resume();
+  } catch { /* sound is optional */ }
 }
-function noise(len, f, vol, delay = 0) { // filtered hiss, for thunder
-  const t = ctx.currentTime + delay, s = ctx.createBufferSource(), q = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss(); s.loop = true; q.type = 'lowpass'; q.frequency.setValueAtTime(f, t); q.frequency.exponentialRampToValueAtTime(50, t + len);
-  g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(q).connect(g).connect(out); s.start(t); s.stop(t + len);
+async function load() { // one after another, the common ones first; decoding happens outside the main thread
+  const data = JSON.parse(document.getElementById('sounds').textContent);
+  for (const name in data) try {
+    const raw = atob(data[name]), a = new Uint8Array(raw.length); for (let i = 0; i < a.length; i++) a[i] = raw.charCodeAt(i);
+    const b = await ctx.decodeAudioData(a.buffer), d = b.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < 0.015) i++; b.from = i / b.sampleRate; bank[name] = b; // skip the silence MP3 adds in front
+  } catch { /* one missing sound is no reason to stop */ }
 }
-let hissBuf; const hiss = () => { if (!hissBuf) { hissBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = hissBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } return hissBuf; };
-let rain; // steady rain, faded in and out with the weather
-export function setRain(level) {
-  if (!ctx || !out || (!rain && !level)) return;
-  if (!rain) { const s = ctx.createBufferSource(), q = ctx.createBiquadFilter(); rain = ctx.createGain(); s.buffer = hiss(); s.loop = true; q.type = 'bandpass'; q.frequency.value = 2600; q.Q.value = 0.4; rain.gain.value = 0; s.connect(q).connect(rain).connect(out); s.start(); }
-  const v = muted ? 0 : level * 0.16; if (rain.want !== v) { rain.want = v; rain.gain.setTargetAtTime(v, ctx.currentTime, 0.4); }
+
+const R = (a, b) => a + Math.random() * (b - a), one = v => Array.isArray(v) ? v[Math.random() * v.length | 0] : v;
+// One layer: a sound (or several to choose from), loudness, speed, delay, and optionally lp/hp (cut the highs/lows) and echo.
+function hit(name, vol = 1, rate = 1, delay = 0, o = {}) { return { name, vol, rate, delay, ...o }; }
+function voice(l, pan, loud) {
+  const b = bank[one(l.name)]; if (!b || live > 26) return;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + l.delay; let end = s; s.buffer = b; s.playbackRate.value = l.rate * R(0.94, 1.06);
+  for (const k of ['lp', 'hp']) if (l[k]) { const f = ctx.createBiquadFilter(); f.type = k === 'lp' ? 'lowpass' : 'highpass'; f.frequency.value = l[k]; end = end.connect(f); }
+  g.gain.value = l.vol * loud * R(0.85, 1); end = end.connect(g);
+  if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
+  end.connect(dry); const e = ctx.createGain(); e.gain.value = l.echo ?? 0.5; end.connect(e).connect(wet);
+  live++; s.onended = () => { live--; end.disconnect(); e.disconnect(); }; s.start(t, b.from);
 }
-const SOUND = {
-  thunder: () => { noise(2.6, 420, 1.5, 0.35); noise(1.4, 160, 1.3, 1.1); },
-  fire: () => tone(520 + Math.random() * 120, 220, 0.07, 'triangle', 0.22),
-  burst: () => tone(140, 45, 0.22, 'sawtooth', 0.35),
-  coin: () => { tone(1250, 1300, 0.06, 'square', 0.12); tone(1800, 1850, 0.1, 'square', 0.1, 0.05); },
-  build: () => { tone(180, 90, 0.12, 'square', 0.4); tone(260, 130, 0.12, 'square', 0.3, 0.1); },
-  bought: () => { tone(1100, 1150, 0.06, 'square', 0.12); tone(700, 720, 0.12, 'triangle', 0.4, 0.05); },
-  loot: () => [659, 880, 1109, 1319].forEach((f, i) => tone(f, f, 0.4, 'triangle', 0.45, i * 0.09)),
-  shop: () => { tone(990, 985, 0.35, 'sine', 0.35); tone(1480, 1475, 0.4, 'sine', 0.2, 0.07); },
-  sell: () => tone(300, 120, 0.2, 'triangle', 0.5),
-  enhance: () => { tone(520, 540, 0.1, 'triangle', 0.5); tone(780, 800, 0.16, 'triangle', 0.5, 0.08); },
-  level: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.3, 'triangle', 0.5, i * 0.07)),
-  power: () => { tone(90, 40, 0.8, 'sawtooth', 0.6); [330, 440, 660].forEach((f, i) => tone(f, f * 1.5, 0.5, 'triangle', 0.45, i * 0.08)); },
-  summon: () => { tone(110, 70, 0.6, 'sawtooth', 0.5); tone(165, 98, 0.6, 'sawtooth', 0.35, 0.15); },
-  leak: () => tone(220, 60, 0.45, 'sawtooth', 0.6),
-  wave: e => (e.boss ? [98, 92, 73] : [147, 196]).forEach((f, i) => tone(f, f * 0.98, 0.55, 'sawtooth', 0.45, i * 0.28)),
-  cleared: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.25, 'triangle', 0.45, i * 0.1)),
-  won: () => [392, 494, 587, 784, 988].forEach((f, i) => tone(f, f, 0.6, 'triangle', 0.5, i * 0.16)),
-  lost: () => [294, 233, 185, 147].forEach((f, i) => tone(f, f * 0.96, 0.7, 'sawtooth', 0.35, i * 0.24)),
+
+const BOW = ['bow1', 'bow2', 'bow3'], ROCK = ['rock1', 'rock2'], SLAM = ['slam1', 'slam2'], COIN = ['coins1', 'coins2'], SQUISH = ['squish1', 'squish2'], GRUNT = ['grunt1', 'grunt2'], PUNCH = ['punch1', 'punch2'];
+const FIRE = { // a tower attacks
+  moonbow: () => [hit(BOW, 0.3, 1.12)],
+  thorn: () => [hit('leaves', 0.3, 0.9), hit('twig', 0.35, 0.8, 0.06), hit('creak', 0.12, 0.8)],
+  star: () => [hit('chime', 0.26, 1.5, 0, { echo: 1 }), hit('sparkle', 0.12, 1.5)],
+  longwatch: () => [hit(BOW, 0.55, 0.78), hit('swish', 0.16, 1.4, 0.05), hit('wood2', 0.25, 1.3)],
+  moonwell: () => [hit('water', 0.26, 0.85), hit('chime', 0.14, 1, 0.05, { echo: 1 })],
+  hawk: () => [hit('hawk', 0.32, 1.05), hit('swoop', 0.2, 0.7, 0.1)],
+  crossbow: () => [hit('latch', 0.25, 0.9), hit(BOW, 0.35, 0.95, 0.02), hit('wood2', 0.16, 1.6)],
+  lancer: () => [hit('swish', 0.14, 1.5), hit('blade2', 0.3, 0.95), hit('clang', 0.3, 0.8, 0.1)],
+  chapel: () => [hit('bell', 0.24, 0.9, 0, { echo: 1 })],
+  mortar: () => [hit('boom', 0.6, 0.62, 0, { lp: 2600 }), hit('soft', 0.6, 0.8)],
+  volley: () => [0, 0.05, 0.1].map(d => hit(BOW, 0.2, R(0.95, 1.2), d)),
+  toll: () => [hit(COIN, 0.22, 1.1)],
+  hurler: () => [hit('creak', 0.16, 0.7), hit('swoop', 0.4, 0.45, 0.05), hit('wood2', 0.3, 0.8)],
+  brute: () => [hit(SLAM, 0.5, 0.75), hit(GRUNT, 0.14, 1.15), hit('wood1', 0.25, 0.8)],
+  drum: () => [hit('soft', 0.8, 0.95, 0, { echo: 0.9 }), hit('soft', 0.55, 1.25, 0.16, { echo: 0.9 })],
+  furnace: () => [hit('fire', 0.42, 1.15, 0, { lp: 3200 }), hit('swoop', 0.3, 0.5)],
+  tar: () => [hit('pour', 0.25, 0.65), hit('wood2', 0.25, 0.7)],
+  shaman: () => [hit('zap', 0.3, 1.1), hit('thunder', 0.22, 1.7, 0.02)],
+  wisp: () => [hit('ghost', 0.13, 1.7, 0, { hp: 300, echo: 1 })],
+  bone: () => [hit('creak', 0.14, 1.2), hit(BOW, 0.45, 0.7, 0.03), hit('chop', 0.28, 0.8, 0.02)],
+  hex: () => [hit('spell', 0.17, 0.6, 0, { echo: 1 }), hit('moan', 0.08, 0.7)],
+  reaper: () => [hit('swish', 0.22, 0.85), hit('blade2', 0.26, 0.75, 0.03, { echo: 0.9 })],
+  banshee: () => [hit('scream', 0.17, 1.12, 0, { echo: 1, hp: 350 })],
+  headsman: () => [hit('swish', 0.18, 1.1), hit('chop', 0.5, 0.75, 0.12), hit('metal', 0.25, 0.8, 0.12)],
 };
+const BURST = { // where a shot with a blast lands
+  mortar: () => [hit('blast', 0.42, 1.05, 0, { echo: 0.9 }), hit('deep', 0.4, 1.1), hit(ROCK, 0.2, 0.8, 0.06)],
+  hurler: () => [hit(ROCK, 0.42, 0.75), hit(SLAM, 0.3, 0.8)],
+  furnace: () => [hit('fire', 0.38, 0.9, 0, { lp: 2600 }), hit('deep', 0.2, 1.5), hit('crackle', 0.35, 1, 0.1)],
+  tar: () => [hit(SQUISH, 0.35, 0.6), hit('pour', 0.25, 0.8)],
+  hex: () => [hit('ghost', 0.16, 0.8, 0, { echo: 1 })],
+};
+const thud = [hit(PUNCH, 0.3, 1), hit('soft', 0.3, 1.15, 0.12)], horse = [hit('horse', 0.17, 1), ...thud], plated = [hit('plate', 0.3, 0.95), hit('metal', 0.2, 0.8, 0.09), hit('soft', 0.3, 1, 0.1)], bug = [hit(SQUISH, 0.35, 0.95)], spirit = [hit('ghost', 0.2, 1.25, 0, { echo: 1 }), hit('moan', 0.09, 1.35)], ogre = [hit(GRUNT, 0.26, 0.95), hit('soft', 0.45, 0.8, 0.15)], tree = [hit('creak', 0.3, 0.75), hit(['wood1', 'chop'], 0.4, 0.8, 0.1), hit('leaves', 0.2, 1, 0.1)];
+const DIE = { // by what it was made of
+  rat: [hit('dog1', 0.12, 2.1), hit(PUNCH, 0.15, 1.4)], wolf: [hit(['dog1', 'dog2'], 0.24, 1.15), ...thud], boar: [hit('grunt1', 0.2, 1.5), ...thud], raven: [hit('hawk', 0.17, 0.75), hit('swoop', 0.2, 0.8)], hawk: [hit('hawk', 0.2, 1.15), hit('swoop', 0.2, 0.8)], bat: [hit('hawk', 0.1, 1.9), hit('swoop', 0.2, 1)],
+  spider: bug, spiderling: bug, scorpion: [hit(SQUISH, 0.35, 0.8), hit('chop', 0.25, 1.2)], serpent: [hit(SQUISH, 0.3, 0.7), hit('soft', 0.3, 1)], stag: horse, charger: horse, courier: horse, runner: horse, ram: [hit('horse', 0.17, 0.85), ...plated],
+  raider: ogre, runt: [hit(GRUNT, 0.16, 1.7), ...thud], bogshaman: ogre, ghost: spirit, lantern: [hit('ice', 0.22, 1.3), ...spirit], moonling: [hit('chime', 0.16, 1.2, 0, { echo: 1 }), ...thud], sprite: [hit('leaves', 0.2, 1.3), hit(PUNCH, 0.2, 1.2)], treant: tree,
+  oathless: plated, levy: [hit('wood1', 0.35, 1.1), hit('metal', 0.15, 1), ...thud], boneguard: [hit('chop', 0.35, 1.3), hit('twig', 0.35, 0.7, 0.05), hit('metal', 0.2, 0.9, 0.1)], cart: [hit('wood1', 0.5, 0.8), hit('creak', 0.25, 0.9), hit('chop', 0.3, 0.8, 0.14)], boulder: [hit(ROCK, 0.5, 0.8)], imp: [hit('fire', 0.22, 1.7), hit('grunt2', 0.12, 1.9)], acolyte: [hit('moan', 0.1, 1.2), ...thud], outcast: thud,
+};
+const SOUND = {
+  thunder: () => [hit('thunder', 1, R(0.75, 1), 0.35, { echo: 0.8 })],
+  fire: e => FIRE[e.tower.type]?.(), burst: e => BURST[e.tower.type]?.(),
+  die: e => e.creep.b.boss ? [hit('roar2', 0.7, 0.8, 0, { echo: 1 }), hit('slam1', 0.8, 0.5, 0.7), hit('deep', 0.8, 0.7, 1.1), hit('blast', 0.4, 0.7, 1.2)] : DIE[e.creep.b.look || e.creep.type] || thud,
+  execute: () => [hit('blade1', 0.4, 0.85)], coin: () => [hit('coins2', 0.2, 1.15, 0, { echo: 0.2 })],
+  build: e => [hit('hammer1', 0.5, 0.95), hit('hammer2', 0.5, 1.05, 0.17), hit(e.tower.family === 'siege' ? 'rock2' : 'wood1', 0.4, 0.95, 0.34)],
+  sell: () => [hit('wood1', 0.45, 0.85), hit('coins1', 0.4, 1, 0.1)], bought: () => [hit('coins1', 0.45, 1, 0, { echo: 0.2 }), hit('leather', 0.3, 1, 0.1)],
+  shop: () => [hit('shopbell', 0.3, 1, 0, { echo: 0.3 })], loot: () => [hit('coins1', 0.4, 0.9), hit('sparkle', 0.28, 1, 0.12), hit('chime', 0.3, 1.2, 0.2)],
+  enhance: () => [hit('leather', 0.35, 0.9), hit('anvil', 0.22, 1.25, 0.08)], level: () => [hit('anvil', 0.4, 1), hit('anvil', 0.4, 1.02, 0.24), hit('anvil', 0.45, 1.2, 0.48), hit('bell', 0.18, 1.2, 0.6, { echo: 1 })],
+  power: e => ({
+    elf: () => [hit('chime', 0.5, 0.8, 0, { echo: 1 }), hit('sparkle', 0.3, 0.8), ...Array.from({ length: 7 }, (_, i) => hit(BOW, 0.4, R(0.8, 1.2), 0.15 + i * 0.09)), hit('swish', 0.4, 0.8, 0.3)],
+    human: () => [hit('horn', 0.6, 1.33, 0, { echo: 1 }), hit('horn', 0.45, 2, 0.35, { echo: 1 }), hit('bell', 0.35, 0.7, 0.5), hit('blade1', 0.4, 0.9, 0.6)],
+    ogre: () => [hit('blast', 0.7, 0.6), hit('deep', 0.9, 0.6), hit('rock1', 0.6, 0.6, 0.15), hit('rock2', 0.6, 0.55, 0.4), hit('slam1', 0.8, 0.5, 0.7), hit('roar1', 0.35, 0.8, 0.1)],
+    veil: () => [hit('scream', 0.35, 0.62, 0, { echo: 1, lp: 3500 }), hit('moan', 0.4, 0.6, 0.1, { echo: 1 }), hit('ghost', 0.4, 0.5, 0.2, { echo: 1 }), hit('laugh', 0.25, 0.7, 0.7, { echo: 1 })],
+  })[e.clan]?.(),
+  summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), hit('horn', 0.45, 0.9, 0.3, { echo: 1 })],
+  leak: () => [hit('wood1', 0.8, 0.6), hit('slam1', 0.6, 0.7), hit('creak', 0.4, 0.7, 0.15), hit('bigbell', 0.4, 0.8, 0.1)],
+  wave: e => e.boss ? [hit('soft', 1, 0.7), hit('soft', 1, 0.7, 0.45), hit('horn', 0.6, 0.75, 0.1, { echo: 1 }), hit('roar2', 0.6, 0.85, 1.1, { echo: 1 })] : [hit('soft', 0.8, 0.9), hit('horn', 0.4, 1, 0.08, { echo: 1 })],
+  cleared: () => [hit('horn', 0.26, 1.5, 0, { echo: 1 }), hit('horn', 0.26, 2, 0.32, { echo: 1 }), hit('bell', 0.2, 1, 0.7, { echo: 1 })],
+  won: () => [hit('horn', 0.4, 1.33), hit('horn', 0.4, 1.68, 0.4), hit('horn', 0.45, 2, 0.8, { echo: 1 }), hit('bigbell', 0.4, 1, 0.9), hit('applause', 0.5, 1, 0.9)],
+  lost: () => [hit('bigbell', 0.7, 0.6, 0, { echo: 1 }), hit('bigbell', 0.7, 0.55, 1.1, { echo: 1 }), hit('horn', 0.4, 0.6, 0.3, { echo: 1 }), hit('blast', 0.4, 0.6, 0.2)],
+  pick: () => [hit('leather', 0.2, 1.2, 0, { echo: 0.1 })],
+};
+const GAP = { fire: 0.09, burst: 0.09, die: 0.07, coin: 0.08 }; // the same sound never restarts faster than this
 export function play(e) {
-  if (!ctx || muted || !SOUND[e.t]) return;
-  const now = ctx.currentTime; if (now - (last[e.t] || -1) < 0.06) return;
-  last[e.t] = now; SOUND[e.t](e);
+  if (!ctx || muted || ctx.state !== 'running' || !SOUND[e.t]) return;
+  const now = ctx.currentTime, what = e.t === 'die' ? e.creep.b.look || e.creep.type : e.t === 'fire' || e.t === 'burst' ? e.tower.type : '', key = e.t + what; if (now - (last[key] ?? -1) < (GAP[e.t] || 0.06)) return;
+  const l = SOUND[e.t](e); if (!l) return; last[key] = now;
+  const p = e.creep && !e.creep.b.boss ? e.creep : e.t === 'burst' || e.t === 'coin' ? e : e.tower, [pan, loud] = p && ear ? ear(p.x, p.z) : [0, 1]; for (const q of l) voice(q, pan, loud);
+}
+
+// Weather and time of day: quiet beds of rain, wind, crickets and birds that fade into each other.
+const BED = { morning: { birds: 0.3, wind: 0.05 }, noon: { birds: 0.16, wind: 0.05 }, dust: { wind: 0.28 }, rain: { wind: 0.14 }, dusk: { night: 0.1, birds: 0.1, wind: 0.05 }, night: { night: 0.26, wind: 0.05 } };
+function loop(name) { // the end of the recording is blended into its start, so the join cannot be heard
+  const b = bank[name], r = b.sampleRate, d = b.getChannelData(0), f = r * 0.8 | 0, n = d.length - f - (r * 0.1 | 0), out = ctx.createBuffer(1, n, r), o = out.getChannelData(0), z = r * 0.06 | 0;
+  o.set(d.subarray(z, z + n)); for (let i = 0; i < f; i++) { const k = i / f; o[i] = d[z + i] * Math.sqrt(k) + d[n + z + i] * Math.sqrt(1 - k); }
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = out; s.loop = true; g.gain.value = 0; s.connect(g).connect(dry); s.start(); return { g, want: 0 };
+}
+export function ambience(weather, rain) { // called every frame; weather is null when nothing should be heard
+  if (!ctx) return;
+  for (const name of ['rain', 'wind', 'night', 'birds']) {
+    const v = !weather ? 0 : name === 'rain' ? rain * 0.42 : (BED[weather]?.[name] || 0) * (name === 'birds' ? 1 - rain : 1); if (!beds[name] && (!v || !bank[name])) continue;
+    const b = beds[name] ??= loop(name); if (Math.abs(b.want - v) > 0.004 || (!v && b.want)) { b.want = v; b.g.gain.setTargetAtTime(v, ctx.currentTime, 0.7); }
+  }
 }
