@@ -24,17 +24,19 @@ const uniforms = s => Object.assign(s.uniforms, air);
 // Kinds of surface, stored per vertex.
 export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8 };
 
-function sculpted(o, rim, sway = 0) {
+// Status looks for creeps. Same shader, different settings, so switching one is only a change of material.
+const MODE = { none: 0, hit: 1, burn: 2, frost: 3, curse: 4, stun: 5, die: 6 };
+function sculpted(o, rim, sway = 0, look = 'none', die = 0, edge = '#ff9a4a') {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, ...o });
   m.onBeforeCompile = s => {
-    uniforms(s);
+    uniforms(s); s.uniforms.uMode = { value: MODE[look] }; s.uniforms.uDie = { value: die }; s.uniforms.uEdge = { value: new THREE.Color(edge) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying float vKind; varying vec3 vObj; uniform float uTime, uRain;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvKind = kind; vObj = position;${sway ? `
         #ifdef USE_INSTANCING
         { float ph = instanceMatrix[3].x * .4 + instanceMatrix[3].z * .3, hh = max(position.y, 0.), g = ${sway.toFixed(3)} * (1. + uRain * 1.6) * hh * min(hh, 2.);
           transformed.x += (sin(uTime * 1.3 + ph) + sin(uTime * 3.1 + ph * 2.7) * .35) * g; transformed.z += cos(uTime * 1.1 + ph) * g * .6; }
         #endif` : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind; varying vec3 vObj;\n' + LIB)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKind; varying vec3 vObj; uniform float uMode, uDie; uniform vec3 uEdge;\n' + LIB)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { int k = int(vKind + .5); vec3 p = vObj; float px = length(fwidth(p)), hgt = 0., amt = 0., big = fbm(p * 2.2), fine = 0., soak = 1.;
           if (k == 5) normal = normalize(vNormal);
@@ -64,7 +66,16 @@ function sculpted(o, rim, sway = 0) {
           diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .38 * top * (.5 + big));
           diffuseColor.rgb *= 1. - uWet * .32 * soak; roughnessFactor = mix(roughnessFactor, .2, uWet * (.35 + .4 * top) * (k == 6 ? .5 : 1.));
         }`)
-      .replace('#include <opaque_fragment>', `if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * .8; }\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * .8; }
+        if (uMode > .5) { int k = int(uMode + .5); float lum = dot(outgoingLight, vec3(.3, .55, .15)), fr = pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 1e-4), 2.);
+          if (k == 1) outgoingLight = mix(outgoingLight, vec3(1., .85, .7), .45 + .35 * fr);
+          else if (k == 2) { float n = vn(vObj * 7. + vec3(0., -uTime * 1.4, 0.)), c = 1. - smoothstep(0., .075, abs(n - .5)); outgoingLight = outgoingLight * .62 + vec3(2.1, .5, .06) * c + vec3(1., .3, .05) * fr * .8; }
+          else if (k == 3) { float ice = smoothstep(.35, .65, vn(vObj * 5.) * .6 + clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.) * .5); outgoingLight = mix(mix(outgoingLight, lum * vec3(.6, 1., 1.45) + vec3(.02, .06, .1), .7), vec3(.75, .92, 1.05) * (.45 + lum), ice * .7) + vec3(.2, .5, .8) * fr * .6; }
+          else if (k == 4) { float v = smoothstep(.06, 0., abs(vn(vObj * 6. + uTime * .3) - .5)); outgoingLight = mix(outgoingLight, lum * vec3(.75, .45, 1.1), .55) + vec3(.85, .12, 1.25) * (fr * .9 + v * .7); }
+          else if (k == 5) outgoingLight = mix(outgoingLight, vec3(lum) * vec3(1.2, 1.12, .7), .6) + vec3(1., .85, .35) * fr * (.4 + .3 * sin(uTime * 18.));
+          else { float n = vn(vObj * 9.) * .6 + vn(vObj * 21.) * .4; if (n < uDie) discard; outgoingLight = mix(outgoingLight, vec3(.02), uDie * .7) + uEdge * 2.6 * smoothstep(uDie + .11, uDie, n); }
+        }
+        #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `sculpt${rim}/${sway}`;
   return m;
@@ -72,6 +83,8 @@ function sculpted(o, rim, sway = 0) {
 export const solidMat = sculpted({}, 1.2);
 export const plantMat = sculpted({}, 0.8, 0.012);
 export const ghostMat = sculpted({ transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, 5);
+const DIE = 10, set = make => ({ ...Object.fromEntries(['hit', 'burn', 'frost', 'curse', 'stun'].map(k => [k, make(k, 0)])), die: Object.fromEntries(['#ff9a4a', '#9cf5e0', '#c08cff'].map(c => [c, Array.from({ length: DIE }, (_, i) => make('die', 0.12 + i / DIE * 0.8, c))])) });
+export const LOOKS = new Map([[solidMat, set((k, d, c) => sculpted({}, 1.2, 0, k, d, c))], [ghostMat, set((k, d, c) => sculpted({ transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, 5, 0, k, d, c))]]);
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 // Ground and road share one shader: patchy soil, blades, puddles with rain rings, drifting cloud shadow.

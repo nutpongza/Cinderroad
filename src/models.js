@@ -380,6 +380,8 @@ function hawkBody() {
   for (let i = -1; i <= 1; i++) k.add(box(0.1, 0.025, 0.4), '#6b4526', [i * 0.07, -0.08, -0.42], [0.3, i * -0.2, 0]);
   return k;
 }
+// Arrow (or heavy crossbow bolt) in flight, pointing along +Z.
+export const makeArrow = heavy => { const L = heavy ? 0.62 : 0.9, w = heavy ? 0.03 : 0.017, k = new Kit().add(cyl(w, w, L, 6), '#7a5638', [0, 0, 0], [1.571, 0, 0]).add(cone(w * 2.6, 0.17, 4), '#cdd3d8', [0, 0, L / 2 + 0.07], [1.571, 0, 0], [1, 1, 0.5]); for (let i = 0; i < 3; i++) k.add(box(0.008, 0.09, 0.2), heavy ? '#b0452f' : '#e8e2d0', [Math.sin(i * 2.094) * 0.045, Math.cos(i * 2.094) * 0.045, -L / 2 + 0.1], [0, 0, -i * 2.094]); return k.mesh().children[0].geometry; };
 // The hawk in flight, used as a projectile.
 export const makeHawkShot = () => { const k = new Kit().add(ball(0.15), '#8a5f38', [0, 0, 0], [0, 0, 0], [0.8, 0.8, 1.9]).add(ball(0.1), '#6b4526', [0, 0.04, 0.3]).add(cone(0.04, 0.13, 6), '#e9b949', [0, 0.02, 0.43], [1.7, 0, 0]).add(box(0.2, 0.02, 0.3), '#6b4526', [0, 0, -0.38]); for (const s of SIDES) k.add(box(0.5, 0.025, 0.26), '#8a5f38', [s * 0.33, 0.08, 0.02], [0, s * 0.35, s * 0.35]).add(box(0.36, 0.02, 0.18), '#6b4526', [s * 0.68, 0.18, -0.12], [0, s * 0.8, s * 0.15]); return k.mesh().children[0].geometry; };
 export function makeTower(type, clan) {

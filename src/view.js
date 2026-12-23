@@ -9,7 +9,9 @@ import { COLS, ROWS, CELL, cellX, cellZ, CLANS } from './data.js';
 import { getMap, pathAt } from './sim.js';
 import { air, solidMat, plantMat, groundMat, roadMat, waterMat, lavaMat } from './surface.js';
 import { Sky } from './sky.js';
-import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot } from './models.js';
+import { Fx } from './fx.js';
+import { Battle } from './battle.js';
+import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeArrow } from './models.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
 const THEMES = {
@@ -24,8 +26,6 @@ export const QUALITY = {
   medium: { name: 'Medium', dpr: 1.6, shadow: 2048, plants: 0.7, fine: 1, glow: false, detail: 0.8 },
   high: { name: 'High', dpr: 2, shadow: 3072, plants: 1, fine: 1, glow: true, detail: 1 },
 };
-const SHOT = { hurler: 'rock', mortar: 'rock', tar: 'rock', moonbow: 'arrow', crossbow: 'arrow', volley: 'arrow', toll: 'arrow', hawk: 'hawk' };
-const SHOT_COLOR = { elf: '#dfffd0', human: '#ffe0a0', ogre: '#ff9a4d', veil: '#c9a6ff' };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), E = new THREE.Euler();
 const noise = (x, z) => Math.sin(x * 0.21 + 1.7) * Math.cos(z * 0.17) + Math.sin(x * 0.09 - z * 0.13) * 1.4;
 function rand(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
@@ -43,14 +43,14 @@ export class View {
     this.world = new THREE.Group(); this.units = new THREE.Group(); this.fx = new THREE.Group();
     this.scene.add(this.world, this.units, this.fx);
     this.towers = new Map(); this.creeps = new Map(); this.shots = new Map();
-    this.beams = []; this.parts = []; this.time = 0; this.shake = 0;
+    this.parts = []; this.time = 0; this.shake = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.makePools(); this.setQuality(quality);
+    this.battle = new Battle(this, new Fx(this.scene)); this.battle.fx.calm = this.calm; this.makePools(); this.setQuality(quality);
     addEventListener('resize', () => this.resize()); this.resize(); this.home();
   }
   // Changing the level rebuilds the world, because scenery and models have fewer parts on the lower ones.
   setQuality(id) {
-    const q = this.quality = QUALITY[id]; this.level = id; setDetail(q.detail); air.uFine.value = q.fine;
+    const q = this.quality = QUALITY[id]; this.level = id; setDetail(q.detail); air.uFine.value = q.fine; this.battle.fx.setLevel(q);
     const sh = this.sky.sun.shadow; sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null;
     this.composer?.dispose(); this.composer = null;
     if (q.glow) {
@@ -80,21 +80,17 @@ export class View {
     this.coins = pool(new THREE.CylinderGeometry(0.26, 0.26, 0.09, 10), new THREE.MeshStandardMaterial({ color: '#ffc93d', metalness: 0.35, roughness: 0.35, emissive: '#a86400', emissiveIntensity: 0.7, flatShading: true }), 300);
     this.barBack = pool(new THREE.PlaneGeometry(1, 1), flat('#1b1512', { depthTest: false }), 200); this.barFill = pool(new THREE.PlaneGeometry(1, 1), flat('#fff', { depthTest: false }), 200);
     this.barBack.renderOrder = 8; this.barFill.renderOrder = 9;
-    this.auras = pool(new THREE.RingGeometry(0.42, 0.56, 16).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.85, depthWrite: false }), 200);
     this.tiles = pool(new THREE.PlaneGeometry(CELL * 0.88, CELL * 0.88).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.2, depthWrite: false }), COLS * ROWS);
     this.tiles.visible = false; for (let i = 0; i < COLS * ROWS; i++) this.tiles.setColorAt(i, C.set('#fff'));
     this.range = new THREE.Group(); this.range.visible = false;
     this.range.add(new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.1, depthWrite: false })), new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 80).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.85, depthWrite: false })));
     this.range.position.y = 0.12; this.fx.add(this.range);
-    this.shotGeo = { arrow: new THREE.BoxGeometry(0.07, 0.07, 0.9), rock: new THREE.IcosahedronGeometry(0.3, 1), orb: new THREE.IcosahedronGeometry(0.2, 2), hawk: makeHawkShot() };
+    this.shotGeo = { arrow: makeArrow(), bolt: makeArrow(true), rock: new THREE.IcosahedronGeometry(0.3, 1), tar: new THREE.IcosahedronGeometry(0.24, 2), hawk: makeHawkShot() };
     this.rockMat = new THREE.MeshStandardMaterial({ color: '#8d8a83', flatShading: true });
     this.tarMat = new THREE.MeshStandardMaterial({ color: '#2b1a14', roughness: 0.25 });
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.3, 'rgba(255,255,255,0.5)'); q.addColorStop(0.65, 'rgba(255,255,255,0.12)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
     this.lamps = pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 60); // pools of lamplight after dark
-    this.beamGeo = new THREE.BoxGeometry(1, 1, 1);
-    this.colorMats = {};
   }
-  colorMat(c) { return this.colorMats[c] ??= new THREE.MeshBasicMaterial({ color: c, toneMapped: false }); }
 
   /* ---------- world ---------- */
   setWorld(clan, mapId) {
@@ -161,8 +157,7 @@ export class View {
   // Clears all units; on the title screen the clan's towers are put on show.
   reset(show) {
     for (const m of [this.towers, this.creeps, this.shots]) { for (const o of m.values()) (o.root || o).removeFromParent(); m.clear(); }
-    for (const b of this.beams) b.o.removeFromParent();
-    this.beams = []; this.parts = []; this.select(null); this.setGhost(null);
+    this.battle.clear(); this.parts = []; this.select(null); this.setGhost(null);
     this.stage?.removeFromParent(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
     if (show) {
       this.stage = new THREE.Group();
@@ -207,51 +202,26 @@ export class View {
     if (this.calm) n = Math.ceil(n / 3);
     for (let i = 0; i < n && this.parts.length < 690; i++) { const a = Math.random() * 6.283, u = Math.random(); this.parts.push({ x, y, z, vx: Math.cos(a) * speed * u, vy: speed * (0.4 + Math.random() * 0.8), vz: Math.sin(a) * speed * u, life: 0.35 + Math.random() * 0.4, age: 0, size: size * (0.6 + Math.random() * 0.8), color }); }
   }
-  beam(a, b, color, w = 0.09, life = 0.16) {
-    const o = new THREE.Mesh(this.beamGeo, this.colorMat(color)); V.set(...b).sub(S.set(...a));
-    o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); o.scale.set(w, w, V.length()); o.lookAt(...b);
-    this.fx.add(o); this.beams.push({ o, life, max: life, w });
-  }
-  shock(x, z, r, color) { const o = new THREE.Mesh(this.ringGeo ??= new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false })); o.position.set(x, 0.16, z); this.fx.add(o); this.beams.push({ o, life: 0.35, max: 0.35, r }); }
   handle(e) {
-    const col = SHOT_COLOR[this.clan], v = e.tower && this.towers.get(e.tower.id);
-    if (e.t === 'fire' && v) {
-      v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.kick = 1;
-      if (e.tower.form.attack === 'pulse') this.shock(e.tower.x, e.tower.z, e.tower.stats.range, col);
-      if (e.tower.form.attack === 'melee') this.beam([e.tower.x, 1.3, e.tower.z], [e.x, 0.7, e.z], '#ffffff', 0.14, 0.12);
-    }
-    if (e.t === 'pierce' && v) this.beam([e.tower.x, v.root.userData.muzzle, e.tower.z], [e.x, 0.6, e.z], col, 0.11, 0.2);
-    if (e.t === 'beam') for (let i = 1; i < e.pts.length; i++) { const a = e.pts[i - 1], b = e.pts[i]; this.beam([a[0], a[2], a[1]], [b[0], b[2], b[1]], this.clan === 'ogre' ? '#8fe6ff' : '#bff4ff', 0.1, 0.18); }
-    if (e.t === 'burst') { this.shock(e.x, e.z, e.r, col); this.burst(e.x, e.air ? 3 : 0.4, e.z, col, 12, 4, 1.3); }
-    if (e.t === 'hit') { const c = this.creeps.get(e.creep.id); if (c) c.flinch = 1; }
-    if (e.t === 'die') { const c = e.creep; this.burst(c.x, c.b.air ? 3 : 0.6, c.z, c.b.boss ? '#ffcf5a' : '#e9ddc8', c.b.boss ? 60 : 9, c.b.boss ? 8 : 3.2, c.b.boss ? 2 : 1); if (c.b.boss) this.shake = 0.5; }
-    if (e.t === 'push') this.burst(e.creep.x, e.creep.b.air ? 3 : 0.6, e.creep.z, '#9cf5e0', 5, 3);
-    if (e.t === 'execute') this.burst(e.creep.x, 0.9, e.creep.z, '#ff4a6a', 14, 4.5, 1.3);
-    if (e.t === 'build' || e.t === 'sell') this.burst(e.tower.x, 0.3, e.tower.z, '#d8c7a3', 16, 3.5);
-    if (e.t === 'enhance' || e.t === 'level') this.burst(e.tower.x, 1.2, e.tower.z, CLANS[this.clan].color, e.t !== 'enhance' ? 50 : 12, e.t !== 'enhance' ? 7 : 4, 1.2);
-    if (e.t === 'summon') { this.shock(e.creep.x, e.creep.z, 4.5, '#ff6a45'); this.burst(e.creep.x, 1, e.creep.z, '#ff6a45', 30, 6, 1.5); this.shake = 0.25; }
-    if (e.t === 'power') {
-      if (e.clan === 'ogre') { this.shake = 0.9; for (const r of [8, 16, 25]) this.shock(0, 0, r, '#ff9a4d'); }
-      for (const c of this.creeps.values()) { const { x, y, z } = c.root.position; if (e.clan === 'elf') for (let i = 0; i < 2; i++) this.beam([x - 3 + i, 16, z - 2], [x + i * 0.4, y + 0.4, z], '#dfffd0', 0.1, 0.25 + i * 0.12); this.burst(x, y + 0.6, z, SHOT_COLOR[e.clan], 8, 4, 1.2); }
-      for (const t of this.towers.values()) { const p = t.root.position; if (e.clan === 'human') { this.shock(p.x, p.z, 1.7, '#ffd98a'); this.burst(p.x, 1.5, p.z, '#ffd98a', 10, 4, 1.1); } }
-      if (e.clan === 'veil') for (const r of [10, 20, 30]) this.shock(0, 0, r, '#b58cf0');
-    }
-    if (e.t === 'leak') { this.shake = Math.max(this.shake, 0.3); this.burst(this.gateAt[0], 1.5, this.gateAt[1], '#ff5a45', 20, 5, 1.4); }
+    const v = e.tower && this.towers.get(e.tower.id), c = e.t === 'hit' && this.creeps.get(e.creep.id);
+    if (e.t === 'fire' && v) { v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.kick = 1; }
+    if (c) { c.flinch = 1; if (!(c.flash > 0)) c.flash = 0.6; } // a short flash, then a rest, so a crowd under fire never turns white
+    this.battle.event(e);
   }
 
   /* ---------- every frame ---------- */
   draw(game, dt, live) {
     this.time += dt; const T = this.time;
     if (game) this.sky.set(game.weather); this.thunder = this.sky.update(dt, this.calm, innerHeight * this.renderer.getPixelRatio()); this.lightLamps();
-    if (game) { this.syncTowers(game, dt); this.syncCreeps(game, live); this.syncShots(game); this.syncCoins(game); }
-    else { this.coins.count = this.barBack.count = this.barFill.count = this.auras.count = 0; }
+    if (game) { this.syncTowers(game, dt); this.syncCreeps(game, live, dt); this.syncShots(game, live); this.syncCoins(game); }
+    else { this.coins.count = this.barBack.count = this.barFill.count = 0; }
     if (this.stage) for (const o of this.stage.children) this.idle(o, T, dt);
     if (this.ghost?.visible) this.idle(this.ghost, T, dt);
     let n = 0;
     this.parts = this.parts.filter(p => (p.age += dt) < p.life);
     for (const p of this.parts) { p.vy -= 9 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt; const s = p.size * (1 - p.age / p.life); this.sparks.setMatrixAt(n, M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(E.set(p.age * 9, p.age * 7, 0)), S.set(s, s, s))); this.sparks.setColorAt(n++, C.set(p.color)); }
     this.flush(this.sparks, n);
-    this.beams = this.beams.filter(b => { b.life -= dt; if (b.life <= 0) { b.o.removeFromParent(); if (b.r) b.o.material.dispose(); return false; } const k = b.life / b.max; if (b.r) { const s = b.r * (1 - k * k * 0.8); b.o.scale.set(s, 1, s); b.o.material.opacity = k * 0.7; } else b.o.scale.x = b.o.scale.y = b.w * k; return true; });
+    this.battle.update(dt, this.camera);
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
     if (this.controls.enabled) { this.controls.update(); const g = this.controls.target; g.x = Math.max(-20, Math.min(20, g.x)); g.z = Math.max(-13, Math.min(14, g.z)); g.y = 0; }
     let sx = 0, sy = 0; this.shake = Math.max(0, this.shake - dt); if (this.shake && !this.calm) { sx = (Math.random() - 0.5) * this.shake; sy = (Math.random() - 0.5) * this.shake; }
@@ -280,11 +250,12 @@ export class View {
       this.idle(v.root, this.time, dt);
       if (!u.spin) { let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); u.head.rotation.y += d * Math.min(1, dt * 14); }
       if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else u.head.position.y = u.y - v.kick * 0.1 + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
+      this.battle.towerIdle(t, v, dt);
     }
     for (const [id, v] of this.towers) if (!seen.has(id)) { v.root.removeFromParent(); this.towers.delete(id); }
   }
-  syncCreeps(game, live) {
-    const seen = new Set(); let bars = 0, aura = 0; const T = game.time;
+  syncCreeps(game, live, dt) {
+    const seen = new Set(); let bars = 0; const T = game.time;
     for (const c of game.creeps) {
       if (c.dead) continue; seen.add(c.id);
       let v = this.creeps.get(c.id);
@@ -303,24 +274,22 @@ export class View {
         V.set(-(1 - k) * wide / 2, 0, 0.01).applyQuaternion(Q); this.barFill.setMatrixAt(bars, M.compose(V.set(c.x + V.x, top + V.y, c.z + V.z), Q, S.set(Math.max(0.001, wide * k), tall, 1)));
         this.barFill.setColorAt(bars++, C.set(c.b.boss ? '#ff6a45' : k > 0.5 ? '#8fdc6a' : k > 0.25 ? '#ffc93d' : '#ff5a45'));
       }
-      const st = c.fearT > 0 ? '#b58cf0' : c.stunT > 0 ? '#ffffff' : c.burnT > 0 ? '#ff8a3d' : c.slowT > 0 ? '#7fe0ff' : c.curseT > 0 ? '#ff6fd0' : null;
-      if (st && aura < 199) { this.auras.setMatrixAt(aura, M.compose(V.set(c.x, y + 0.12, c.z), Q.identity(), S.setScalar(c.b.size * 1.25))); this.auras.setColorAt(aura++, C.set(st)); }
-      if (live && c.burnT > 0 && Math.random() < 0.12) this.burst(c.x, y + 0.6, c.z, '#ff8a3d', 1, 1.5, 0.9);
+      this.battle.status(c, v, y, dt, w);
     }
-    this.flush(this.barBack, bars); this.flush(this.barFill, bars); this.flush(this.auras, aura);
+    this.flush(this.barBack, bars); this.flush(this.barFill, bars);
     for (const [id, v] of this.creeps) if (!seen.has(id)) { v.root.removeFromParent(); this.creeps.delete(id); }
   }
-  syncShots(game) {
+  syncShots(game, live) {
     const seen = new Set();
     for (const s of game.shots) {
-      seen.add(s.id); let o = this.shots.get(s.id); const type = s.tower.type, splash = s.tower.form.attack === 'splash', kind = SHOT[type] || 'orb';
-      if (!o) { o = new THREE.Mesh(this.shotGeo[kind], type === 'tar' ? this.tarMat : kind === 'rock' ? this.rockMat : kind === 'hawk' ? solidMat : this.colorMat(type === 'wisp' ? '#8ff0d8' : SHOT_COLOR[game.clan])); this.fx.add(o); this.shots.set(s.id, o); }
+      seen.add(s.id); let o = this.shots.get(s.id); const splash = s.tower.form.attack === 'splash', style = o?.style || this.battle.styleOf(s.tower), kind = style.shot;
+      if (!o) { o = kind ? new THREE.Mesh(this.shotGeo[kind], kind === 'tar' ? this.tarMat : kind === 'rock' ? this.rockMat : solidMat) : new THREE.Object3D(); o.style = style; o.scale.setScalar(1 + (s.tower.level - 1) * 0.18); this.fx.add(o); this.shots.set(s.id, o); }
       const p = Math.min(1, s.p), y0 = this.towers.get(s.tower.id)?.root.userData.muzzle || 1.5, y1 = s.air ? 3 : 0.6;
       o.position.set(s.x, y0 + (y1 - y0) * p + Math.sin(p * Math.PI) * (splash ? 2.6 : 0.25), s.z);
-      if (kind === 'arrow' || kind === 'hawk') o.lookAt(s.tx, y1, s.tz); else o.rotation.x += 0.2;
-      if (kind === 'orb' && Math.random() < 0.4) this.burst(o.position.x, o.position.y, o.position.z, o.material.color.getStyle(), 1, 0.6, 0.7);
+      if (kind === 'arrow' || kind === 'bolt' || kind === 'hawk') o.lookAt(s.tx, y1 - (splash ? 1.5 : 0), s.tz); else o.rotation.x += 0.2;
+      this.battle.flight(s, o);
     }
-    for (const [id, o] of this.shots) if (!seen.has(id)) { o.removeFromParent(); this.shots.delete(id); }
+    for (const [id, o] of this.shots) if (!seen.has(id)) { this.battle.land(o); o.removeFromParent(); this.shots.delete(id); }
   }
   syncCoins(game) {
     let n = 0;

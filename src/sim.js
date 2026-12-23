@@ -300,9 +300,9 @@ export class Game {
     if (s.slow) { if (c.slowT <= 0 || s.slow * k >= c.slow) { c.slow = s.slow * k; c.slowT = 1.6; } }
     if (s.burn) { const dps = s.dmg * mult * s.burn / 3; if (c.burnT <= 0 || dps >= c.burn) { c.burn = dps; c.burnT = 3; c.burnBy = t; } }
     if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * k; c.stunCd = 3; }
-    if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c }); }
+    if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c, tower: t }); }
     if (crit) this.emit('crit', { x: c.x, z: c.z, air: c.b.air, dmg });
-    this.emit('hit', { creep: c });
+    this.emit('hit', { creep: c, tower: t });
     this.wound(c, dmg, t);
     if (b.execute && !c.dead && !c.b.boss && c.hp < c.max * b.execute) { this.emit('execute', { creep: c }); this.wound(c, c.hp + 1, t); }
     if (s.curse) { if (c.curseT <= 0 || s.curse >= c.curse) { c.curse = s.curse; c.curseT = 3; } }
