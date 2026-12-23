@@ -1,5 +1,5 @@
 // Pure game rules. No rendering here, so tools/balance.mjs can run whole games headless.
-import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, ASCEND, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, waveHp, waveCoin, waveBonus } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, MAPS, START_COINS, START_LIVES, MAX_RANK, ASCEND, TOWERS, CLANS, GEAR, SLOTS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, waveList, endlessHp, waveHp, waveCoin, waveBonus } from './data.js';
 
 /* ---------- maps ---------- */
 function layRoad(corners) {
@@ -56,22 +56,22 @@ export const tierOf = t => ASCEND.filter(n => totalRanks(t) >= n).length;
 export class Game {
   constructor(clan, { rng = Math.random, save = null, map = 'vale' } = {}) {
     this.map = getMap(MAPS[save?.map] ? save.map : save ? 'vale' : map); // saves from draft 1 have no map
-    Object.assign(this, { clan, lane: 0, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
+    Object.assign(this, { clan, lane: 0, endless: false, powerCd: 0, rallyT: 0, hero: { kills: 0, dealt: 0, stats: { greed: 0 } }, rng, coins: START_COINS, lives: START_LIVES, wave: 0, phase: 'build', towers: [], creeps: [], shots: [], drops: [], bag: [], events: [], queue: [], time: 0, rev: 0, uid: 1, kills: 0, earned: 0 });
     if (save) {
-      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, bag: save.bag, kills: save.kills, earned: save.earned });
-      for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
+      Object.assign(this, { coins: save.coins, lives: save.lives, wave: save.wave, endless: !!save.endless, powerCd: save.powerCd || 0, bag: save.bag, kills: save.kills, earned: save.earned });
+      for (const s of save.towers) this.towers.push({ ...this.makeTower(s.type, s.c, s.r), ranks: s.ranks, path: s.path ?? null, gear: s.gear, mode: s.mode, spent: s.spent, kills: s.kills, dealt: s.dealt });
       this.recalc();
     }
   }
   serialize() {
-    return { map: this.map.id, clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, bag: this.bag, kills: this.kills, earned: this.earned,
-      towers: this.towers.map(({ type, c, r, ranks, gear, mode, spent, kills, dealt }) => ({ type, c, r, ranks, gear, mode, spent, kills, dealt })) };
+    return { map: this.map.id, clan: this.clan, coins: this.coins, lives: this.lives, wave: this.wave, endless: this.endless, powerCd: this.powerCd, bag: this.bag, kills: this.kills, earned: this.earned,
+      towers: this.towers.map(({ type, c, r, ranks, path, gear, mode, spent, kills, dealt }) => ({ type, c, r, ranks, path, gear, mode, spent, kills, dealt })) };
   }
   emit(t, data) { this.events.push({ t, ...data }); }
 
   /* ---------- player actions ---------- */
   makeTower(type, c, r) {
-    return { id: this.uid++, type, c, r, x: cellX(c), z: cellZ(r), ranks: { might: 0, swift: 0, sight: 0, fate: 0 }, gear: Array(SLOTS).fill(null), mode: 0, cd: 0, spent: TOWERS[type].cost, kills: 0, dealt: 0 };
+    return { id: this.uid++, type, c, r, x: cellX(c), z: cellZ(r), ranks: { might: 0, swift: 0, sight: 0, fate: 0 }, path: null, form: TOWERS[type], gear: Array(SLOTS).fill(null), mode: 0, cd: 0, spent: TOWERS[type].cost, kills: 0, dealt: 0 };
   }
   towerAt(c, r) { return this.towers.find(t => t.c === c && t.r === r); }
   canBuild(c, r) { return this.map.buildable(c, r) && !this.towerAt(c, r); }
@@ -98,6 +98,30 @@ export class Game {
     this.emit(tierOf(t) > tier ? 'ascend' : 'enhance', { tower: t });
     return true;
   }
+  canChoose(t) { return t.path === null && tierOf(t) > 0; }
+  choosePath(t, i) {
+    if (!this.canChoose(t) || !PATHS[t.type][i]) return false;
+    t.path = i; this.recalc(); this.emit('path', { tower: t });
+    return true;
+  }
+  // The clan's power. Damage is a share of the wave's base health, so it stays useful all game.
+  usePower() {
+    if (this.phase !== 'wave' || this.powerCd > 0 || !this.creeps.length) return false;
+    const p = POWERS[this.clan]; this.powerCd = POWER_WAIT;
+    if (p.rally) this.rallyT = p.time;
+    for (const c of [...this.creeps]) {
+      if (c.dead || (p.stun && c.b.air)) continue;
+      const k = this.grip(c);
+      if (p.stun) c.stunT = Math.max(c.stunT, p.stun * k);
+      if (p.fear) c.fearT = p.fear * k;
+      if (p.curse && (c.curseT <= 0 || p.curse >= c.curse)) { c.curse = p.curse; c.curseT = p.time; }
+      if (p.hurt) this.wound(c, waveHp(this.wave) * endlessHp(this.wave) * this.map.hp * p.hurt * (c.b.boss ? 3 : 1), this.hero);
+    }
+    this.rev++; this.emit('power', { clan: this.clan });
+    return true;
+  }
+  goEndless() { if (this.phase !== 'won') return; this.endless = true; this.phase = 'build'; this.rev++; }
+  grip(c) { return c.b.boss && !c.b.final ? 0.5 : 1; } // ordinary bosses shrug off half of slows and stuns; final bosses do not
   gearUnlocked(id) { return this.wave >= GEAR[id].wave; }
   buyGear(id, t, slot) {
     if (t.gear[slot] || !this.gearUnlocked(id) || !this.pay(GEAR[id].cost)) return false;
@@ -116,7 +140,11 @@ export class Game {
   recalc() {
     const mod = CLANS[this.clan].mod;
     for (const t of this.towers) {
-      const b = TOWERS[t.type], s = { dmg: 0, spd: 0, range: 0, crit: 0, slow: b.slow || 0, burn: b.burn || 0, greed: b.greed || 0, pen: mod.pen || 0, arc: 0 };
+      const { x = {}, name, note, ...more } = PATHS[t.type][t.path] || {}, base = TOWERS[t.type];
+      t.form = { ...base, ...more, dmg: base.dmg * (x.dmg || 1), rate: base.rate * (x.rate || 1), range: base.range * (x.range || 1) };
+    }
+    for (const t of this.towers) {
+      const b = t.form, s = { dmg: 0, spd: t.path !== null && tierOf(t) > 1 ? 0.15 : 0, range: 0, crit: b.crit || 0, slow: b.slow || 0, burn: b.burn || 0, greed: b.greed || 0, pen: 1 - (1 - (mod.pen || 0)) * (1 - (b.pen || 0)), arc: 0 };
       for (const id of t.gear) if (id) {
         const g = GEAR[id];
         for (const k of ['dmg', 'spd', 'range', 'crit', 'greed', 'arc']) s[k] += g[k] || 0;
@@ -124,7 +152,7 @@ export class Game {
         if (g.pen) s.pen = 1 - (1 - s.pen) * (1 - g.pen);
       }
       for (const o of this.towers) { // strongest aura of each kind applies
-        const a = TOWERS[o.type].aura;
+        const a = o.form.aura;
         if (a && o !== t && Math.hypot(o.x - t.x, o.z - t.z) <= 6) { s.aDmg = Math.max(s.aDmg || 0, a.dmg || 0); s.aSpd = Math.max(s.aSpd || 0, a.spd || 0); s.aCrit = Math.max(s.aCrit || 0, a.crit || 0); }
       }
       const k = t.ranks;
@@ -144,14 +172,15 @@ export class Game {
     if (this.phase !== 'build') return false;
     this.wave++; this.phase = 'wave'; this.queue = [];
     let at = 0.5;
-    for (const [type, n, gap] of WAVES[this.wave - 1]) for (let i = 0; i < n; i++) { this.queue.push({ type, at }); at += gap; }
+    const list = waveList(this.wave, this.map.id);
+    for (const [type, n, gap] of list) for (let i = 0; i < n; i++) { this.queue.push({ type, at }); at += gap; }
     this.time = 0; this.rev++;
-    this.emit('wave', { n: this.wave, boss: WAVES[this.wave - 1].some(g => CREEPS[g[0]].boss) });
+    this.emit('wave', { n: this.wave, boss: list.map(g => g[0]).find(t => CREEPS[t].boss) });
     return true;
   }
-  spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length]) {
-    const b = CREEPS[type], hp = waveHp(this.wave) * b.hp * this.map.hp;
-    const c = { id: this.uid++, type, b, hp, max: hp, d, path, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
+  spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1) {
+    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp;
+    const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
     this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
   }
   place(c) {
@@ -160,9 +189,9 @@ export class Game {
   }
   update(dt) {
     if (this.phase === 'won' || this.phase === 'lost') return;
-    this.time += dt;
+    this.time += dt; this.rallyT -= dt; if (this.phase === 'wave') this.powerCd = Math.max(0, this.powerCd - dt);
     while (this.queue.length && this.queue[0].at <= this.time) this.spawn(this.queue.shift().type);
-    for (const c of this.creeps) this.moveCreep(c, dt);
+    for (const c of [...this.creeps]) this.moveCreep(c, dt);
     for (const t of this.towers) this.fire(t, dt);
     for (const s of this.shots) this.moveShot(s, dt);
     for (const d of this.drops) if ((d.age += dt) > 3) this.collect(d);
@@ -174,9 +203,9 @@ export class Game {
   endWave() {
     for (const d of this.drops) this.collect(d);
     this.drops = []; this.shots = [];
-    const toll = this.towers.reduce((n, t) => n + (TOWERS[t.type].income || 0), 0), bonus = waveBonus(this.wave) + toll;
+    const toll = this.towers.reduce((n, t) => n + (t.form.income || 0), 0), bonus = waveBonus(this.wave) + toll;
     this.coins += bonus; this.earned += bonus;
-    this.phase = this.wave >= WAVES.length ? 'won' : 'build'; this.rev++;
+    this.phase = this.wave >= WAVES.length && !this.endless ? 'won' : 'build'; this.rev++;
     this.emit(this.phase === 'won' ? 'won' : 'cleared', { n: this.wave, bonus });
   }
   moveCreep(c, dt) {
@@ -184,12 +213,18 @@ export class Game {
     c.slowT -= dt; c.curseT -= dt; c.stunT -= dt; c.stunCd -= dt; c.pushCd -= dt;
     if (c.b.regen && c.burnT <= 0) c.hp = Math.min(c.max, c.hp + c.max * c.b.regen * dt);
     if (c.burnT > 0) { c.burnT -= dt; this.wound(c, c.burn * dt, c.burnBy); if (c.dead) return; }
+    if (c.b.minion && (c.callT -= dt) <= 0) { // the final boss keeps calling, even while stunned
+      c.callT += SUMMON.every;
+      for (let i = 0; i < SUMMON.count; i++) this.spawn(c.b.minion, c.d + 0.6 - i * 1.2, c.path, SUMMON.haste);
+      this.emit('summon', { creep: c });
+    }
     if (c.stunT > 0) return;
-    c.d += c.b.speed * (c.slowT > 0 ? 1 - c.slow : 1) * dt;
+    if (c.fearT > 0) { c.fearT -= dt; c.d = Math.max(0, c.d - c.b.speed * 0.9 * dt); this.place(c); return; }
+    c.d += c.b.speed * c.haste * (c.slowT > 0 ? 1 - c.slow : 1) * dt;
     this.place(c);
     if (c.d >= c.path.total) {
       c.dead = true;
-      const n = c.b.final ? 20 : c.b.boss ? 5 : 1;
+      const n = c.b.final ? this.lives : c.b.boss ? 5 : 1;
       this.lives = Math.max(0, this.lives - n); this.emit('leak', { creep: c, n });
       if (this.lives === 0 && this.phase !== 'lost') { this.phase = 'lost'; this.rev++; this.emit('lost', {}); }
     }
@@ -197,12 +232,12 @@ export class Game {
 
   /* ---------- combat ---------- */
   inRange(t, range) {
-    const air = TOWERS[t.type].air;
+    const air = t.form.air;
     return this.creeps.filter(c => !c.dead && c.d > 0.5 && (air || !c.b.air) && Math.hypot(c.x - t.x, c.z - t.z) <= range);
   }
   fire(t, dt) {
-    if ((t.cd -= dt) > 0) return;
-    const b = TOWERS[t.type], s = t.stats, list = this.inRange(t, s.range);
+    if ((t.cd -= dt * (this.rallyT > 0 ? 1 + POWERS[this.clan].rally : 1)) > 0) return;
+    const b = t.form, s = t.stats, list = this.inRange(t, s.range);
     if (!list.length) { t.cd = 0; return; }
     const near = c => Math.hypot(c.x - t.x, c.z - t.z);
     const score = [c => c.d - c.path.total, c => c.hp, c => -near(c)][t.mode];
@@ -244,7 +279,7 @@ export class Game {
     s.x = s.from[0] + (s.tx - s.from[0]) * p; s.z = s.from[1] + (s.tz - s.from[1]) * p;
     if (s.p < 1) return;
     s.done = true;
-    const b = TOWERS[s.tower.type];
+    const b = s.tower.form;
     if (b.attack === 'splash') {
       for (const c of this.creeps) if (!c.dead && (b.air || !c.b.air) && Math.hypot(c.x - s.tx, c.z - s.tz) <= b.splash) this.hit(c, s.tower, 1);
       this.emit('burst', { x: s.tx, z: s.tz, r: b.splash, tower: s.tower, air: s.air });
@@ -252,14 +287,14 @@ export class Game {
   }
   hit(c, t, mult, noArc) {
     if (c.dead) return;
-    const b = TOWERS[t.type], s = t.stats, crit = this.rng() < s.crit;
+    const b = t.form, s = t.stats, crit = this.rng() < s.crit;
     const block = (b.type === 'magic' ? c.b.ward : c.b.armor) * (1 - s.pen);
-    const dmg = s.dmg * mult * (crit ? 2 : 1) * (1 - block) * (c.b.air ? 1 + (b.airDmg || 0) : 1);
-    const k = c.b.boss ? 0.5 : 1; // bosses shrug off half of slows
+    const dmg = s.dmg * mult * (crit ? 2 : 1) * (1 - block) * (c.b.air ? 1 + (b.airDmg || 0) : 1) * (c.b.boss ? 1 + (b.bossDmg || 0) : 1);
+    const k = this.grip(c);
     if (s.slow) { if (c.slowT <= 0 || s.slow * k >= c.slow) { c.slow = s.slow * k; c.slowT = 1.6; } }
     if (s.burn) { const dps = s.dmg * mult * s.burn / 3; if (c.burnT <= 0 || dps >= c.burn) { c.burn = dps; c.burnT = 3; c.burnBy = t; } }
     if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * k; c.stunCd = 3; }
-    if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = 4; this.place(c); this.emit('push', { creep: c }); }
+    if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c }); }
     if (crit) this.emit('crit', { x: c.x, z: c.z, air: c.b.air, dmg });
     this.emit('hit', { creep: c });
     this.wound(c, dmg, t);

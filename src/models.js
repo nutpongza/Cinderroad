@@ -63,23 +63,8 @@ const at = (o, x, y, z) => (o.position.set(x, y, z), o);
 const SIDES = [-1, 1];
 
 /* ---------- people: used by towers and by clan creeps ---------- */
-// Returns { root, legs, arm }. Faces +Z, feet at y = 0, about 1.6 tall.
-function person(o) {
-  const k = new Kit(), w = o.wide || 1, skin = o.skin, cloth = o.cloth, trim = o.trim || '#caa85a', sleeve = o.sleeve || cloth, hy = 1.36;
-  // torso, tunic skirt, belt, neck
-  k.add(lathe([[0.17, 0.52], [0.205, 0.64], [0.2, 0.76], [0.25, 0.94], [0.265, 1.05], [0.2, 1.15], [0.09, 1.2], [0.08, 1.3]]), cloth, [0, 0, 0], [0, 0, 0], [w, 1, w * 0.8]);
-  k.add(lathe([[0.3, 0.36], [0.31, 0.38], [0.245, 0.52], [0.205, 0.66]], 16), cloth, [0, 0, 0], [0, 0, 0], [w, 1, w * 0.85]);
-  k.add(lathe([[0.312, 0.355], [0.318, 0.37], [0.3, 0.41]], 16), trim, [0, 0, 0], [0, 0, 0], [w, 1, w * 0.85]);
-  k.add(ring(0.215, 0.032), '#4a3222', [0, 0.65, 0], [1.571, 0, 0], [w, w * 0.84, 1]).add(box(0.1, 0.09, 0.04), trim, [0, 0.65, 0.2 * w]);
-  k.add(cyl(0.075, 0.095, 0.16, 8), skin, [0, 1.2, 0]);
-  if (o.belly) k.add(ball(0.32), skin, [0, 0.84, 0.1], [0, 0, 0], [w * 0.86, 0.95, 0.95]).add(box(0.07, 0.62, 0.05), '#4a3222', [0, 0.92, 0.34], [-0.32, 0, 0.7]);
-  if (o.cape) for (const line of [[[0.44, 0.16], [0.37, 0.5], [0.3, 0.9], [0.2, 1.18]], [[0.19, 1.18], [0.29, 0.9], [0.36, 0.5], [0.43, 0.16]]]) k.add(new THREE.LatheGeometry(line.map(p => new THREE.Vector2(...p)), 12, 1.75, 2.78), o.cape, [0, 0, -0.02], [0.1, 0, 0], [w, 1, w * 0.9]); // outside, then lining
-  if (o.cape) k.add(ball(0.045, 1), trim, [0.16 * w, 1.14, 0.15]);
-  if (o.plate) {
-    k.add(lathe([[0.215, 0.7], [0.265, 0.9], [0.285, 1.04], [0.2, 1.16]]), o.plate, [0, 0, 0.012], [0, 0, 0], [w, 1, w * 0.83]);
-    for (const s of SIDES) k.add(ball(0.155), o.plate, [s * 0.32 * w, 1.12, 0], [0, 0, -s * 0.35], [1.05, 0.72, 1]).add(ring(0.145, 0.018, 16), trim, [s * 0.335 * w, 1.08, 0], [1.571, -s * 0.35, 0]);
-  }
-  // head
+function head(k, o, hy) {
+  const skin = o.skin, trim = o.trim || '#caa85a';
   k.add(ball(0.19), skin, [0, hy + 0.02, 0], [0, 0, 0], o.jaw ? [1.12, 0.95, 1.05] : [0.9, 1.08, 1]).add(ball(0.125), skin, [0, hy - 0.09, 0.07], [0, 0, 0], o.jaw ? [1.5, 0.85, 1.1] : [0.95, 0.8, 0.95]);
   k.add(cone(o.jaw ? 0.055 : 0.032, 0.1, 6), skin, [0, hy, 0.205], [-0.35, 0, 0]).add(box(0.22, 0.035, 0.05), o.hair || skin, [0, hy + 0.075, 0.165]);
   for (const s of SIDES) (o.eyes ? k.lit : k.add).call(k, ball(0.026, 1), o.eyes || '#1c1a18', [s * 0.075, hy + 0.035, 0.172], [0, 0, 0], [1.2, 0.85, 0.7]);
@@ -98,6 +83,24 @@ function person(o) {
   if (o.ears) for (const s of SIDES) k.add(cone(0.05, 0.27, 6), skin, [s * 0.255, hy + 0.06, -0.03], [-0.2, 0, -s * 1.08], [1, 1, 0.55]);
   if (o.horns) for (const s of SIDES) k.add(cone(0.06, 0.2, 7), o.horns, [s * 0.175, hy + 0.2, 0.02], [0, 0, -s * 0.85]).add(cone(0.042, 0.26, 7), o.horns, [s * 0.255, hy + 0.32, 0.02], [0, 0, -s * 0.1]);
   if (o.jaw) for (const s of SIDES) k.add(cone(0.032, 0.14, 6), '#efe6cf', [s * 0.095, hy - 0.03, 0.2], [0.15, 0, 0]);
+}
+// Returns { root, legs, arm }. Faces +Z, feet at y = 0, about 1.6 tall.
+function person(o) {
+  const k = new Kit(), w = o.wide || 1, skin = o.skin, cloth = o.cloth, trim = o.trim || '#caa85a', sleeve = o.sleeve || cloth, hy = 1.36;
+  // torso, tunic skirt, belt, neck
+  k.add(lathe([[0.17, 0.52], [0.205, 0.64], [0.2, 0.76], [0.25, 0.94], [0.265, 1.05], [0.2, 1.15], [0.09, 1.2], [0.08, 1.3]]), cloth, [0, 0, 0], [0, 0, 0], [w, 1, w * 0.8]);
+  k.add(lathe([[0.3, 0.36], [0.31, 0.38], [0.245, 0.52], [0.205, 0.66]], 16), cloth, [0, 0, 0], [0, 0, 0], [w, 1, w * 0.85]);
+  k.add(lathe([[0.312, 0.355], [0.318, 0.37], [0.3, 0.41]], 16), trim, [0, 0, 0], [0, 0, 0], [w, 1, w * 0.85]);
+  k.add(ring(0.215, 0.032), '#4a3222', [0, 0.65, 0], [1.571, 0, 0], [w, w * 0.84, 1]).add(box(0.1, 0.09, 0.04), trim, [0, 0.65, 0.2 * w]);
+  k.add(cyl(0.075, 0.095, 0.16, 8), skin, [0, 1.2, 0]);
+  if (o.belly) k.add(ball(0.32), skin, [0, 0.84, 0.1], [0, 0, 0], [w * 0.86, 0.95, 0.95]).add(box(0.07, 0.62, 0.05), '#4a3222', [0, 0.92, 0.34], [-0.32, 0, 0.7]);
+  if (o.cape) for (const line of [[[0.44, 0.16], [0.37, 0.5], [0.3, 0.9], [0.2, 1.18]], [[0.19, 1.18], [0.29, 0.9], [0.36, 0.5], [0.43, 0.16]]]) k.add(new THREE.LatheGeometry(line.map(p => new THREE.Vector2(...p)), 12, 1.75, 2.78), o.cape, [0, 0, -0.02], [0.1, 0, 0], [w, 1, w * 0.9]); // outside, then lining
+  if (o.cape) k.add(ball(0.045, 1), trim, [0.16 * w, 1.14, 0.15]);
+  if (o.plate) {
+    k.add(lathe([[0.215, 0.7], [0.265, 0.9], [0.285, 1.04], [0.2, 1.16]]), o.plate, [0, 0, 0.012], [0, 0, 0], [w, 1, w * 0.83]);
+    for (const s of SIDES) k.add(ball(0.155), o.plate, [s * 0.32 * w, 1.12, 0], [0, 0, -s * 0.35], [1.05, 0.72, 1]).add(ring(0.145, 0.018, 16), trim, [s * 0.335 * w, 1.08, 0], [1.571, -s * 0.35, 0]);
+  }
+  if (!o.twin) head(k, o, hy);
   // left arm is part of the body, right arm swings
   const limb = (m, x) => m.add(cap(0.075 * w, 0.17), sleeve, [x, -0.1, 0]).add(cap(0.06 * w, 0.16), o.bracer || '#4a3222', [x, -0.32, 0]).add(ball(0.07 * w, 1), skin, [x, -0.47, 0]);
   const left = new Kit(); limb(left, 0);
@@ -105,7 +108,8 @@ function person(o) {
   const body = k.mesh(o.mat), l = at(left.mesh(o.mat), -0.31 * w, 1.09, 0.02), a = at(arm.mesh(o.mat), 0.32 * w, 1.09, 0.02);
   l.rotation.set(-0.35, 0, -0.2); a.rotation.x = -0.9;
   const boots = o.boots || '#3b2c22', legs = SIDES.map(s => at(new Kit().add(cap(0.088 * w, 0.16), o.legs || boots, [0, -0.12, 0]).add(cap(0.075 * w, 0.18), boots, [0, -0.32, 0]).add(ring(0.082 * w, 0.02, 12), trim, [0, -0.2, 0], [1.571, 0, 0]).add(ball(0.1 * w), boots, [0, -0.47, 0.05], [0, 0, 0], [0.85, 0.65, 1.5]).mesh(o.mat), s * 0.12 * w, 0.54, 0));
-  return { root: group(body, l, a, ...legs), legs, arm: a };
+  const extra = (o.twin ? SIDES : []).map(e => { const t = new Kit(); head(t, { ...o, horns: e > 0 ? o.horns : null, hair: e > 0 ? null : '#2a2320' }, 0.12); const m = at(t.mesh(o.mat), e * 0.25, 1.24, 0.02); m.rotation.set(0, e * 0.25, -e * 0.24); return m; });
+  return { root: group(body, l, a, ...legs, ...extra), legs, arm: a };
 }
 const bow = k => {
   k.add(ring(0.42, 0.024, 18, 2.5), '#e8dcc0', [0, -0.46, -0.06], [0, Math.PI / 2, -1.25 + Math.PI]).add(cyl(0.032, 0.032, 0.16, 8), '#4a3222', [0, -0.88, -0.06], [1.571, 0, 0]);
@@ -317,8 +321,10 @@ export function makeTower(type, clan) {
   return root;
 }
 // Ring of crystals that shows a tower has ascended.
-export function makeCrest(tier, color) {
+export function makeCrest(tier, color, path) {
   const k = new Kit(), n = tier * 4;
+  if (path === 0) around(3, (x, z, a) => k.lit(ring(0.13, 0.025, 14), color, [x * 1.04, 0.72, z * 1.04], [0, a, 0])); // each path has its own mark
+  if (path === 1) around(3, (x, z, a) => k.lit(cone(0.1, 0.34, 4), color, [x * 1.04, 0.74, z * 1.04], [0, a, 0], [1, 1, 0.35]).lit(cone(0.1, 0.12, 4), color, [x * 1.04, 0.51, z * 1.04], [3.1416, a, 0], [1, 1, 0.35]));
   for (let i = 0; i < n; i++) { const a = i / n * 6.283; k.lit(gem(0.1), color, [Math.sin(a) * 1.02, 0.35, Math.cos(a) * 1.02], [0, a, 0], [0.8, tier > 1 ? 2.4 : 1.5, 0.8]); }
   return k.mesh();
 }
@@ -370,11 +376,25 @@ function crawler(o) {
   const lc = o.legC || s2, legs = []; for (const s of SIDES) for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.5; legs.push(at(new Kit().add(cap(0.04, 0.42, 7), lc, [s * 0.24, 0.14, 0], [0, 0, -s * 1.05]).add(ball(0.05, 1), lc, [s * 0.46, 0.26, 0]).add(cone(0.038, 0.62, 7), lc, [s * 0.52, -0.02, 0], [3.14, 0, -s * 0.2]).mesh(), s * 0.16, 0.34, 0.05 - (i - 1) * 0.14)); legs.at(-1).rotation.y = s * a; }
   return { root: group(k.mesh(), ...legs), legs, crawl: true };
 }
+// Azhgar: a winged fire lord with glowing cracks and a burning sword.
+function tyrant() {
+  const p = person({ ...P.veil, wide: 1.35, skin: '#3a2226', cloth: '#2a1a1c', sleeve: '#3a2226', trim: '#c79a45', horns: '#e8dcc0', eyes: '#ffcf5a', plate: '#3d3a46', cape: null, hold: k => k.add(box(0.06, 0.3, 0.08), '#c79a45', [0, -0.46, 0.15]).lit(box(0.05, 0.17, 1.15), '#ff7a2a', [0, -0.46, 0.75]).lit(cone(0.09, 0.3, 4), '#ffcf5a', [0, -0.46, 1.42], [1.571, 0, 0], [0.4, 1, 1]) });
+  const k = new Kit();
+  for (const s of SIDES) {
+    k.add(cap(0.05, 0.9), '#2a1a1c', [s * 0.55, 1.5, -0.3], [-0.2, 0, -s * 0.95]).add(cap(0.035, 0.8), '#2a1a1c', [s * 1.15, 1.45, -0.38], [0, 0, s * 0.5]).add(cone(0.05, 0.22, 7), '#e8dcc0', [s * 0.97, 1.88, -0.34]);
+    for (let i = 0; i < 5; i++) k.add(box(0.27, 0.85 - i * 0.05, 0.025), i % 2 ? '#7a2418' : '#94301c', [s * (0.3 + i * 0.22), 1.02 + i * 0.09, -0.32 - i * 0.015], [0.08, 0, s * 0.1]);
+  }
+  for (const [x, y, a] of [[-0.12, 0.98, 0.5], [0.1, 0.88, -0.6], [0, 1.06, 0.1], [-0.2, 0.5, 0.3], [0.22, 0.48, -0.3]]) k.lit(box(0.035, 0.2, 0.04), '#ff7a2a', [x, y, 0.285], [-0.1, 0, a]);
+  around(5, (x, z, a, i) => k.lit(cone(0.05, 0.24 + i % 2 * 0.1, 6), i % 2 ? '#ffcf5a' : '#ff7a2a', [x * 0.13, 1.68, z * 0.13 - 0.03]));
+  p.root.add(k.mesh());
+  return p;
+}
 function snake(o) {
   const segs = []; for (let i = 0; i < 12; i++) { const k = new Kit(), r = 0.27 * (1 - (i / 12.5) ** 1.6); k.add(ball(r), i % 2 ? o.a : o.b, [0, r * 0.92, 0], [0, 0, 0], [1, 0.9, 1.3]).add(ball(r * 0.85), '#cfc79a', [0, r * 0.7, 0], [0, 0, 0], [0.9, 0.85, 1.2]); if (o.fin) k.add(cone(0.075, 0.36 - i * 0.015, 6), o.fin, [0, r * 1.8 + 0.08, 0], [-0.5, 0, 0], [0.4, 1, 1]); segs.push(at(k.mesh(), 0, 0, -i * 0.26)); }
   const h = new Kit().add(lathe([[0.22, 0], [0.19, 0.3], [0.17, 0.62]], 12), o.a, [0, 0.12, 0.05], [0.28, 0, 0]).add(ball(0.23), o.b, [0, 0.74, 0.32], [0.1, 0, 0], [1, 0.72, 1.3]).add(ball(0.16), o.b, [0, 0.7, 0.55], [0, 0, 0], [0.95, 0.6, 1.1]).add(box(0.2, 0.05, 0.36), '#5a2a30', [0, 0.6, 0.48], [0.12, 0, 0]);
   if (!o.fin) h.add(ball(0.24), o.a, [0, 0.52, 0.14], [0.2, 0, 0], [1.5, 1.25, 0.5]);
   for (const s of SIDES) { h.lit(ball(0.042, 1), '#ffe45e', [s * 0.15, 0.81, 0.47]).add(cone(0.024, 0.13, 6), BONE, [s * 0.09, 0.58, 0.66], [3.14, 0, 0]).lit(cyl(0.008, 0.008, 0.22, 4), '#ff5d6a', [s * 0.02, 0.62, 0.78], [1.571, 0, -s * 0.15]); if (o.fin) h.add(cone(0.1, 0.52, 7), o.fin, [s * 0.27, 0.82, 0.12], [-0.7, 0, -s * 1], [1, 1, 0.35]).add(cone(0.05, 0.34, 7), BONE, [s * 0.1, 0.96, 0.18], [-0.8, 0, -s * 0.2]); }
+  if (o.crown) { h.lit(gem(0.09), o.crown, [0, 0.98, 0.42], [0, 0, 0], [0.8, 1.6, 0.8]); for (const s of SIDES) { antler(h, s, 0.92, 0.2, '#e8f4e4', 0.8); h.add(ball(0.05, 1), o.crown, [s * 0.2, 0.62, 0.4]); } around(7, (x, z) => h.add(cone(0.05, 0.3, 6), o.fin, [x * 0.24, 0.42, 0.1 + z * 0.2], [z * 1.1, 0, -x * 1.1], [1, 1, 0.5])); }
   segs[0].add(h.mesh());
   return { root: group(...segs), segs };
 }
@@ -406,6 +426,9 @@ const CREEP = {
   oathless: () => person({ ...P.human, cloth: '#2f3138', helm: '#54575f', plate: '#54575f', trim: '#7d7f86', eyes: '#ff5d47', skin: '#2a2a2e', hold: sword }),
   aldous: () => person({ ...P.human, cloth: '#241f2b', helm: '#3d3a46', plate: '#6b6474', plume: '#d8453c', cape: '#7a1f27', eyes: '#ff5d47', skin: '#1f1d23', hold: sword }),
   imp: () => person({ ...P.veil, skin: '#d0572f', cloth: '#6e2a22', cape: null, hold: k => k.lit(ball(0.12, 0), '#ffb84d', [0, -0.6, 0.05]) }),
+  ithrune: () => snake({ a: '#4b3a78', b: '#6a56a0', fin: '#7fe0c8', crown: '#9cf5e0' }),
+  grull: () => person({ ...P.ogre, twin: true, wide: 1.7, skin: '#7f8f86', sleeve: '#7f8f86', legs: '#6c7b72', cloth: '#5a2a24', plate: IRON, horns: BONE, eyes: '#ffcf5a', cape: '#3a2a22', hold: club }),
+  azhgar: tyrant,
   vorrakh: () => spectre({ robe: '#3b3a4c', eye: '#9cf5e0', antler: '#e8e2d0', heart: '#9cf5e0' }),
 };
 // Models are cloned from a cached original, so geometry is shared.

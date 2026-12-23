@@ -2,7 +2,7 @@
 import { Game, MODES, totalRanks, tierOf, getMap } from './sim.js';
 import { View } from './view.js';
 import { play, unlock, setMuted } from './audio.js';
-import { MAPS, CLANS, TOWERS, GEAR, ATTRS, CREEPS, WAVES, MAX_RANK, ASCEND, SLOTS, COLS, ROWS, CELL, START_LIVES } from './data.js';
+import { MAPS, CLANS, TOWERS, GEAR, ATTRS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, waveList, MAX_RANK, ASCEND, SLOTS, COLS, ROWS, CELL, START_LIVES } from './data.js';
 
 const $ = s => document.querySelector(s), SAVE = 'cinderroad-save-1', BEST = 'cinderroad-best-1';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
@@ -33,8 +33,8 @@ function showClan(id, mapId = map) {
   document.documentElement.style.setProperty('--clan', c.color); view.setWorld(id, map); view.reset(id);
   $('#clans').innerHTML = Object.entries(CLANS).map(([k, v]) => `<button role="radio" aria-checked="${k === id}" tabindex="${k === id ? 0 : -1}" data-clan="${k}" style="--c:${v.color}"><b>${v.name}</b><span>${v.style}</span></button>`).join('');
   $('#maps').innerHTML = Object.entries(MAPS).map(([k, v]) => `<button role="radio" aria-checked="${k === map}" tabindex="${k === map ? 0 : -1}" data-map="${k}">${miniMap(k)}<b>${v.name}</b><span>${v.level}</span></button>`).join('');
-  $('#mapnote').textContent = MAPS[map].note;
-  $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul>${c.towers.map(t => `<li><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]} of ${WAVES.length}</p>` : ''}`;
+  $('#mapnote').textContent = `${MAPS[map].note} Final boss: ${CREEPS[MAPS[map].boss].name}.`;
+  $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul><li><b class="pow">${POWERS[id].name}</b> ${POWERS[id].note}</li>${c.towers.map(t => `<li><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]}${best[bestKey()] > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</p>` : ''}`;
 }
 // Both pickers work the same way: click, or move with the arrow keys.
 for (const [box, attr, list, choose] of [['#clans', 'clan', CLANS, k => showClan(k)], ['#maps', 'map', MAPS, k => showClan(clan, k)]]) {
@@ -48,7 +48,7 @@ $('#resume').onclick = () => start(store.get(SAVE));
 function start(save) {
   unlock(); if (save) showClan(save.clan, MAPS[save.map] ? save.map : 'vale');
   view.reset(null); view.home(); game = new Game(clan, { save, map }); rev = -1; paused = false; acc = 0; picked = placing = slotOpen = null;
-  document.body.dataset.screen = 'game'; buttons(); $('#dialog').hidden = true;
+  document.body.dataset.screen = 'game'; buttons(); $('#power b').textContent = POWERS[clan].name; $('#power').title = POWERS[clan].note; $('#dialog').hidden = true;
   $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}${d.limit ? `. Limit ${d.limit}` : ''}"><kbd>${i + 1}</kbd><b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}${d.limit ? `, limit ${d.limit}` : ''}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
   if (!save) toast('Pick a tower below, then click a square beside the road');
 }
@@ -65,8 +65,8 @@ function pick(t) { if (t) $('#toast').className = ''; picked = t; slotOpen = nul
 
 function render() { // full redraw of panels; runs only when the rules change
   rev = game.rev;
-  const n = game.wave + (game.phase === 'build' ? 1 : 0), w = WAVES[Math.min(n, WAVES.length) - 1];
-  $('#wave').textContent = `Wave ${Math.min(n, WAVES.length)} / ${WAVES.length}`;
+  const n = game.wave + (game.phase === 'build' ? 1 : 0), w = waveList(n, map);
+  $('#wave').textContent = n > WAVES.length ? `Endless wave ${n}` : `Wave ${n} / ${WAVES.length}`;
   $('#next').innerHTML = `<h2>${game.phase === 'wave' ? 'On the road' : 'Coming next'}</h2>` + w.map(([t, c]) => { const b = CREEPS[t], k = traits(b); return `<p class="${b.boss ? 'boss' : ''}"><b>${c > 1 ? c + ' ' : ''}${b.name}</b>${k ? `<span>${k}</span>` : ''}</p>`; }).join('');
   const go = $('#go'); go.disabled = game.phase !== 'build'; go.textContent = game.phase === 'build' ? `Start wave ${n}` : 'Wave in progress';
   for (const b of document.querySelectorAll('#build button')) b.setAttribute('aria-pressed', b.dataset.id === placing);
@@ -74,8 +74,8 @@ function render() { // full redraw of panels; runs only when the rules change
   if (picked) { const y = p.scrollTop; p.innerHTML = panel(picked); p.scrollTop = y; if (key) p.querySelector(`[data-key="${key}"]`)?.focus(); }
 }
 function panel(t) {
-  const d = TOWERS[t.type], s = t.stats, total = totalRanks(t), nextUp = ASCEND.find(n => n > total);
-  const extra = [s.slow && `slows ${Math.round(s.slow * 100)}%`, s.burn && `burns ${Math.round(s.burn * 100)}%`, s.pen && `ignores ${Math.round(s.pen * 100)}% armour`, s.greed && `+${Math.round(s.greed * 100)}% coins`, d.splash && 'area damage', d.airDmg && 'double damage to flyers', d.push && 'pushes foes back', d.execute && `finishes foes below ${Math.round(d.execute * 100)}% health`, d.income && `pays ${d.income} coins each wave`, !d.air && 'cannot hit flyers'].filter(Boolean).join(', ');
+  const d = t.form, paths = PATHS[t.type], s = t.stats, total = totalRanks(t), nextUp = ASCEND.find(n => n > total);
+  const extra = [s.slow && `slows ${Math.round(s.slow * 100)}%`, s.burn && `burns ${Math.round(s.burn * 100)}%`, s.pen && `ignores ${Math.round(s.pen * 100)}% armour`, s.greed && `+${Math.round(s.greed * 100)}% coins`, s.curse && `foes take +${Math.round(s.curse * 100)}% damage`, s.stun && `${Math.round(s.stun * 100)}% stun chance`, d.bossDmg && `+${Math.round(d.bossDmg * 100)}% to bosses`, d.volley && `${d.volley} targets`, d.pierce && `pierces ${d.pierce}`, d.chain && `jumps to ${d.chain}`, d.attack === 'splash' && 'area damage', d.airDmg && `${d.airDmg > 1 ? 'triple' : 'double'} damage to flyers`, d.push && 'pushes foes back', d.execute && `finishes foes below ${Math.round(d.execute * 100)}% health`, d.income && `pays ${d.income} coins each wave`, !d.air && 'cannot hit flyers'].filter(Boolean).join(', ');
   const attrs = Object.entries(ATTRS).map(([k, a]) => { const r = t.ranks[k], max = r >= MAX_RANK, c = game.rankCost(t, k); return `<button class="attr" data-act="enhance" data-id="${k}" data-key="a-${k}" ${max ? 'disabled' : ''}>${icon(a.icon)}<b>${a.name} <em>${r}</em></b><span>${a.gives}</span>${max ? '<span class="price">Max</span>' : price(c, `data-cost="${c}"`)}<u style="--r:${r / MAX_RANK}"></u></button>`; }).join('');
   const slots = t.gear.map((g, i) => `<button data-act="slot" data-id="${i}" data-key="s-${i}" class="${g ? 'full' : ''}" aria-expanded="${slotOpen === i}">${g ? `<b>${GEAR[g].name}</b><span>${GEAR[g].text}</span><i>Remove</i>` : `${icon('plus')}<span>Empty slot</span>`}</button>`).join('');
   let shop = '';
@@ -83,10 +83,12 @@ function panel(t) {
     const bag = game.bag.map((g, i) => `<button data-act="equip" data-id="${i}" data-key="b-${i}"><b>${GEAR[g].name}</b><span>${GEAR[g].text}</span><span class="price">In bag</span></button>`).join('');
     shop = `<div class="shop"><h3>Choose gear</h3>${bag}${Object.entries(GEAR).map(([id, g]) => game.gearUnlocked(id) ? `<button data-act="buy" data-id="${id}" data-key="g-${id}"><b>${g.name}</b><span>${g.text}</span>${price(g.cost, `data-cost="${g.cost}"`)}</button>` : `<button disabled><b>${g.name}</b><span>${g.text}</span><span class="price">After wave ${g.wave}</span></button>`).join('')}</div>`;
   }
-  return `<header><h2>${d.name}</h2><button data-act="close" data-key="close" aria-label="Close tower panel">${icon('close')}</button></header>
+  const pathCard = (q, i) => `<button data-act="path" data-id="${i}" data-key="p-${i}"><b>${q.name}</b><span>${q.note}</span></button>`;
+  const road = game.canChoose(t) ? `<div class="paths ready"><h3>Choose a path <small>Permanent</small></h3>${paths.map(pathCard).join('')}</div>` : t.path === null ? `<p class="note">At ${ASCEND[0]} ranks, choose: <b>${paths[0].name}</b> (${paths[0].note.toLowerCase()}) or <b>${paths[1].name}</b> (${paths[1].note.toLowerCase()}).</p>` : '';
+  return `<header><h2>${t.path === null ? d.name : `${paths[t.path].name}<small>${d.name}</small>`}</h2><button data-act="close" data-key="close" aria-label="Close tower panel">${icon('close')}</button></header>
   <dl><div><dt>Damage</dt><dd>${Math.round(s.dmg)}</dd></div><div><dt>Attacks/s</dt><dd>${s.rate.toFixed(2)}</dd></div><div><dt>Range</dt><dd>${s.range.toFixed(1)}</dd></div><div><dt>Critical</dt><dd>${Math.round(s.crit * 100)}%</dd></div></dl>
-  <p class="note">${d.type === 'magic' ? 'Magic' : 'Physical'} damage${extra ? ', ' + extra : ''}. <span id="tally"></span></p>
-  <h3>Enhance <small>${nextUp ? `${nextUp - total} more to ascend (+25% damage)` : 'Fully ascended'}</small></h3><div class="attrs">${attrs}</div>
+  <p class="note">${d.type === 'magic' ? 'Magic' : 'Physical'} damage${extra ? ', ' + extra : ''}. <span id="tally"></span></p>${road}
+  <h3>Enhance <small>${nextUp ? `${nextUp - total} more to ascend (+25% damage${total >= ASCEND[0] ? ', +15% speed' : ''})` : 'Fully ascended'}</small></h3><div class="attrs">${attrs}</div>
   <h3>Gear</h3><div class="slots">${slots}</div>${shop}
   <h3>Target</h3><div class="modes">${MODES.map((m, i) => `<button data-act="mode" data-id="${i}" data-key="m-${i}" aria-pressed="${t.mode === i}">${m}</button>`).join('')}</div>
   <button class="sell" data-act="sell" data-key="sell">Sell for ${price(game.sellValue(t))}</button>`;
@@ -96,6 +98,10 @@ function tick() { // cheap per-frame text updates
   set($('#coins'), String(game.coins)); set($('#lives'), String(game.lives));
   $('#gate').classList.toggle('low', game.lives <= 5);
   for (const el of document.querySelectorAll('[data-cost]')) { const poor = +el.dataset.cost > game.coins, b = el.closest('button'); if (b.classList.contains('poor') !== poor) b.classList.toggle('poor', poor); }
+  const pw = $('#power'), wait = Math.ceil(game.powerCd), ready = game.phase === 'wave' && !wait; if (pw.disabled === ready) pw.disabled = !ready;
+  set($('#power span'), wait ? `Ready in ${wait}s` : ready ? 'Ready' : 'Use during a wave'); pw.style.setProperty('--r', 1 - game.powerCd / POWER_WAIT);
+  const boss = game.creeps.find(c => c.b.boss && !c.dead), bar = $('#boss'); if (bar.hidden === !!boss) { bar.hidden = !boss; document.body.classList.toggle('bossy', !!boss); }
+  if (boss) { set($('#boss b'), boss.b.name); set($('#boss span'), `${Math.ceil(boss.hp / boss.max * 100)}%${boss.b.minion ? `, helpers in ${Math.ceil(boss.callT)}s` : ''}`); bar.style.setProperty('--r', boss.hp / boss.max); }
   if (picked) set($('#tally'), `${picked.kills} kills, ${Math.round(picked.dealt).toLocaleString('en')} damage dealt.`);
 }
 const ACT = {
@@ -104,6 +110,8 @@ const ACT = {
   slot: i => { i = +i; if (picked.gear[i]) { game.unequip(picked, i); slotOpen = i; } else slotOpen = slotOpen === i ? null : i; rev = -1; },
   buy: id => { if (game.buyGear(id, picked, slotOpen)) slotOpen = null; else toast('Not enough coins', true); },
   equip: i => { if (game.equipFromBag(+i, picked, slotOpen)) slotOpen = null; },
+  path: i => game.choosePath(picked, +i),
+  power: () => { game.usePower(); }, endless: () => { game.goEndless(); store.set(SAVE, game.serialize()); $('#dialog').hidden = true; toast('Endless mode: hold on as long as you can'); },
   mode: i => game.setMode(picked, +i), sell: () => { const t = picked; pick(null); game.sell(t); },
   go: () => { if (game.startWave()) paused = false; }, pause: () => { paused = !paused; buttons(); },
   speed: () => { speed = speed % 3 + 1; buttons(); }, auto: () => { auto = !auto; buttons(); }, mute: () => { muted = !muted; setMuted(muted); buttons(); },
@@ -118,11 +126,11 @@ function buttons() {
 function dialog(html) { const d = $('#dialog'); d.innerHTML = `<div>${html}</div>`; d.hidden = false; d.querySelector('button').focus(); }
 function help() {
   paused = true; buttons();
-  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>Click a tower to enhance its attributes and fit gear. Six ranks makes it ascend.</li><li>Armour weakens physical damage and wards weaken magic, so build both.</li><li>Each creep that gets through costs 1 gate strength. A boss costs 5, and the last boss ends the game.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to title</button>' : ''}`);
+  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>Click a tower to enhance its attributes and fit gear. At six ranks it ascends and you choose one of two paths.</li><li>Your clan power is free and recharges in ${POWER_WAIT} seconds of battle.</li><li>Armour weakens physical damage and wards weaken magic, so build both.</li><li>Each creep that gets through costs 1 gate strength. A boss costs 5.</li><li>The final boss is slow but vast. It calls ${SUMMON.count} fast helpers every ${SUMMON.every} seconds, and if it reaches the gate you lose. Slows, stuns and curses all work on it.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Q</kbd> clan power <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to title</button>' : ''}`);
 }
 function finish(won) {
   store.set(SAVE, null); const best = store.get(BEST) || {}, reached = game.wave; best[bestKey()] = Math.max(best[bestKey()] || 0, reached); store.set(BEST, best);
-  dialog(`<h2>${won ? 'The road is yours' : 'The gate has fallen'}</h2><p>${won ? `All ${WAVES.length} waves broken with ${game.lives} of ${START_LIVES} gate strength left.` : `You held until wave ${reached} of ${WAVES.length}.`}</p><p>${game.kills} creeps felled, ${game.earned.toLocaleString('en')} coins earned.</p><button data-act="again" class="main">Play ${CLANS[clan].name} again</button><button data-act="menu">Choose another clan or map</button>`);
+  dialog(`<h2>${won ? 'The road is yours' : 'The gate has fallen'}</h2><p>${won ? `All ${WAVES.length} waves broken with ${game.lives} of ${START_LIVES} gate strength left.` : `You held until ${reached > WAVES.length ? `endless wave ${reached}` : `wave ${reached} of ${WAVES.length}`}.`}</p><p>${game.kills} creeps felled, ${game.earned.toLocaleString('en')} coins earned.</p>${won ? '<button data-act="endless" class="main">Keep going in endless mode</button>' : ''}<button data-act="again" ${won ? '' : 'class="main"'}>Play ${CLANS[clan].name} again</button><button data-act="menu">Choose another clan or map</button>`);
 }
 
 /* ---------- pointer and keys ---------- */
@@ -148,6 +156,7 @@ addEventListener('keydown', e => {
   if (k >= '1' && k <= '6') setPlacing(CLANS[clan].towers[k - 1]);
   else if (k === 'escape') placing ? setPlacing(placing) : pick(null);
   else if (k === 'f') ACT.speed();
+  else if (k === 'q') ACT.power();
   else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); game.phase === 'build' ? ACT.go() : ACT.pause(); }
 });
 
@@ -157,8 +166,8 @@ function events() {
     view.handle(e); play(e);
     if (e.t === 'coin') floatText(e.x, 1, e.z, '+' + e.val, e.byHand ? 'gold bonus' : 'gold');
     if (e.t === 'crit' && e.dmg > 60) floatText(e.x, e.air ? 4 : 1.8, e.z, Math.round(e.dmg) + '!', 'crit');
-    if (e.t === 'ascend') toast(`${TOWERS[e.tower.type].name} ascended: +25% damage`);
-    if (e.t === 'wave' && e.boss) toast(`${CREEPS[WAVES[e.n - 1].at(-1)[0]].name} approaches`, true);
+    if (e.t === 'ascend') toast(game.canChoose(e.tower) ? `${TOWERS[e.tower.type].name} ascended: choose its path` : `${TOWERS[e.tower.type].name} fully ascended`);
+    if (e.t === 'wave' && e.boss) toast(`${CREEPS[e.boss].name} approaches`, true);
     if (e.t === 'cleared') { toast(`Wave ${e.n} cleared, +${e.bonus} coins`); store.set(SAVE, game.serialize()); const fresh = Object.values(GEAR).some(g => g.wave === e.n); if (fresh) setTimeout(() => toast('New gear is in the shop'), 1800); if (auto) { const g = game; setTimeout(() => { if (auto && game === g) g.startWave(); }, 2500); } }
     if (e.t === 'won' || e.t === 'lost') { const g = game; setTimeout(() => { if (game === g) finish(e.t === 'won'); }, 900); }
   }

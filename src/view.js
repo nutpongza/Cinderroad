@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COLS, ROWS, CELL, cellX, cellZ, TOWERS, CLANS } from './data.js';
+import { COLS, ROWS, CELL, cellX, cellZ, CLANS } from './data.js';
 import { getMap, pathAt, tierOf } from './sim.js';
 import { solidMat, plantMat, makeTower, makeCrest, makeCreep, makeTree, makeRock, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot } from './models.js';
 
@@ -213,8 +213,8 @@ export class View {
     const col = SHOT_COLOR[this.clan], v = e.tower && this.towers.get(e.tower.id);
     if (e.t === 'fire' && v) {
       v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.kick = 1;
-      if (TOWERS[e.tower.type].attack === 'pulse') this.shock(e.tower.x, e.tower.z, e.tower.stats.range, col);
-      if (TOWERS[e.tower.type].attack === 'melee') this.beam([e.tower.x, 1.3, e.tower.z], [e.x, 0.7, e.z], '#ffffff', 0.14, 0.12);
+      if (e.tower.form.attack === 'pulse') this.shock(e.tower.x, e.tower.z, e.tower.stats.range, col);
+      if (e.tower.form.attack === 'melee') this.beam([e.tower.x, 1.3, e.tower.z], [e.x, 0.7, e.z], '#ffffff', 0.14, 0.12);
     }
     if (e.t === 'pierce' && v) this.beam([e.tower.x, v.root.userData.muzzle, e.tower.z], [e.x, 0.6, e.z], col, 0.11, 0.2);
     if (e.t === 'beam') for (let i = 1; i < e.pts.length; i++) { const a = e.pts[i - 1], b = e.pts[i]; this.beam([a[0], a[2], a[1]], [b[0], b[2], b[1]], this.clan === 'ogre' ? '#8fe6ff' : '#bff4ff', 0.1, 0.18); }
@@ -224,7 +224,14 @@ export class View {
     if (e.t === 'push') this.burst(e.creep.x, e.creep.b.air ? 3 : 0.6, e.creep.z, '#9cf5e0', 5, 3);
     if (e.t === 'execute') this.burst(e.creep.x, 0.9, e.creep.z, '#ff4a6a', 14, 4.5, 1.3);
     if (e.t === 'build' || e.t === 'sell') this.burst(e.tower.x, 0.3, e.tower.z, '#d8c7a3', 16, 3.5);
-    if (e.t === 'enhance' || e.t === 'ascend') this.burst(e.tower.x, 1.2, e.tower.z, CLANS[this.clan].color, e.t === 'ascend' ? 50 : 12, e.t === 'ascend' ? 7 : 4, 1.2);
+    if (e.t === 'enhance' || e.t === 'ascend' || e.t === 'path') this.burst(e.tower.x, 1.2, e.tower.z, CLANS[this.clan].color, e.t !== 'enhance' ? 50 : 12, e.t !== 'enhance' ? 7 : 4, 1.2);
+    if (e.t === 'summon') { this.shock(e.creep.x, e.creep.z, 4.5, '#ff6a45'); this.burst(e.creep.x, 1, e.creep.z, '#ff6a45', 30, 6, 1.5); this.shake = 0.25; }
+    if (e.t === 'power') {
+      if (e.clan === 'ogre') { this.shake = 0.9; for (const r of [8, 16, 25]) this.shock(0, 0, r, '#ff9a4d'); }
+      for (const c of this.creeps.values()) { const { x, y, z } = c.root.position; if (e.clan === 'elf') for (let i = 0; i < 2; i++) this.beam([x - 3 + i, 16, z - 2], [x + i * 0.4, y + 0.4, z], '#dfffd0', 0.1, 0.25 + i * 0.12); this.burst(x, y + 0.6, z, SHOT_COLOR[e.clan], 8, 4, 1.2); }
+      for (const t of this.towers.values()) { const p = t.root.position; if (e.clan === 'human') { this.shock(p.x, p.z, 1.7, '#ffd98a'); this.burst(p.x, 1.5, p.z, '#ffd98a', 10, 4, 1.1); } }
+      if (e.clan === 'veil') for (const r of [10, 20, 30]) this.shock(0, 0, r, '#b58cf0');
+    }
     if (e.t === 'leak') { this.shake = Math.max(this.shake, 0.3); this.burst(this.gateAt[0], 1.5, this.gateAt[1], '#ff5a45', 20, 5, 1.4); }
   }
 
@@ -256,7 +263,7 @@ export class View {
       seen.add(t.id);
       let v = this.towers.get(t.id);
       if (!v) { v = { root: makeTower(t.type, game.clan), aim: 0, kick: 0, pop: 0, tier: 0 }; v.root.position.set(t.x, 0, t.z); v.root.userData.tower = t; this.units.add(v.root); this.towers.set(t.id, v); }
-      const tier = tierOf(t); if (tier !== v.tier) { v.crest?.removeFromParent(); v.crest = makeCrest(tier, CLANS[game.clan].color); v.root.add(v.crest); v.tier = tier; }
+      const tier = tierOf(t); if (tier !== v.tier || t.path !== v.path) { v.crest?.removeFromParent(); v.crest = makeCrest(tier, CLANS[game.clan].color, t.path); v.root.add(v.crest); v.tier = tier; v.path = t.path; }
       v.pop = Math.min(1, v.pop + dt * 4); v.kick = Math.max(0, v.kick - dt * 5);
       const u = v.root.userData, s = (1 + tier * 0.13) * (this.calm ? 1 : 1 - (1 - v.pop) ** 2 + Math.sin(v.pop * Math.PI) * 0.15);
       v.root.scale.setScalar(Math.max(0.01, s));
@@ -275,7 +282,7 @@ export class View {
       if (!v) { v = makeCreep(c.type); v.flinch = 0; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); }
       const moving = c.stunT > 0 ? 0 : 1, w = c.d * 3.4 / Math.sqrt(c.b.size), y = c.b.air ? 3 + Math.sin(T * 3 + c.id) * 0.2 : v.float ? 0.12 + Math.sin(T * 3 + c.id) * 0.1 : Math.abs(Math.sin(w)) * 0.06 * moving;
       v.root.position.set(c.x, y, c.z);
-      let d = Math.atan2(c.dx, c.dz) - v.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.root.rotation.y += d * (live ? 0.2 : 0);
+      let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - v.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.root.rotation.y += d * (live ? 0.2 : 0);
       v.flinch = Math.max(0, v.flinch - 0.12); const q = c.b.size * (1 + v.flinch * 0.08); v.root.scale.set(q, c.b.size * (1 - v.flinch * 0.08), q);
       v.legs?.forEach((l, i) => { if (v.crawl) l.rotation.z = Math.sin(w * 2 + i * 1.7) * 0.22; else l.rotation.x = Math.sin(w + (i % 2) * Math.PI) * 0.65; });
       v.wings?.forEach((l, i) => { l.rotation.z = (i ? 1 : -1) * Math.sin(T * 13 + c.id) * 0.65; });
@@ -287,7 +294,7 @@ export class View {
         V.set(-(1 - k) * wide / 2, 0, 0.01).applyQuaternion(Q); this.barFill.setMatrixAt(bars, M.compose(V.set(c.x + V.x, top + V.y, c.z + V.z), Q, S.set(Math.max(0.001, wide * k), tall, 1)));
         this.barFill.setColorAt(bars++, C.set(c.b.boss ? '#ff6a45' : k > 0.5 ? '#8fdc6a' : k > 0.25 ? '#ffc93d' : '#ff5a45'));
       }
-      const st = c.stunT > 0 ? '#ffffff' : c.burnT > 0 ? '#ff8a3d' : c.slowT > 0 ? '#7fe0ff' : c.curseT > 0 ? '#ff6fd0' : null;
+      const st = c.fearT > 0 ? '#b58cf0' : c.stunT > 0 ? '#ffffff' : c.burnT > 0 ? '#ff8a3d' : c.slowT > 0 ? '#7fe0ff' : c.curseT > 0 ? '#ff6fd0' : null;
       if (st && aura < 199) { this.auras.setMatrixAt(aura, M.compose(V.set(c.x, y + 0.12, c.z), Q.identity(), S.setScalar(c.b.size * 1.25))); this.auras.setColorAt(aura++, C.set(st)); }
       if (live && c.burnT > 0 && Math.random() < 0.12) this.burst(c.x, y + 0.6, c.z, '#ff8a3d', 1, 1.5, 0.9);
     }
@@ -297,7 +304,7 @@ export class View {
   syncShots(game) {
     const seen = new Set();
     for (const s of game.shots) {
-      seen.add(s.id); let o = this.shots.get(s.id); const type = s.tower.type, splash = TOWERS[type].attack === 'splash', kind = SHOT[type] || 'orb';
+      seen.add(s.id); let o = this.shots.get(s.id); const type = s.tower.type, splash = s.tower.form.attack === 'splash', kind = SHOT[type] || 'orb';
       if (!o) { o = new THREE.Mesh(this.shotGeo[kind], type === 'tar' ? this.tarMat : kind === 'rock' ? this.rockMat : kind === 'hawk' ? solidMat : this.colorMat(type === 'wisp' ? '#8ff0d8' : SHOT_COLOR[game.clan])); this.fx.add(o); this.shots.set(s.id, o); }
       const p = Math.min(1, s.p), y0 = this.towers.get(s.tower.id)?.root.userData.muzzle || 1.5, y1 = s.air ? 3 : 0.6;
       o.position.set(s.x, y0 + (y1 - y0) * p + Math.sin(p * Math.PI) * (splash ? 2.6 : 0.25), s.z);

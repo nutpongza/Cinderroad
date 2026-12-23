@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Cinderroad</title>
-<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside the road on four maps, collect coins from fallen creeps, enhance tower attributes and fit gear, and survive 30 waves with bosses. Sculpted fantasy diorama look.">
+<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside the road on four maps, collect coins from fallen creeps, enhance towers, choose upgrade paths, use a clan power, and survive 30 waves, a final boss for each map and an endless mode. Sculpted fantasy diorama look.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>/*CSS*/</style>
 </head>
@@ -31,7 +31,8 @@
       <button data-act="view" aria-label="Reset camera"></button><button data-act="mute"></button><button data-act="help" aria-label="Help and menu"></button>
     </span>
   </header>
-  <aside id="left"><div id="next"></div><button id="go" class="main" data-act="go"></button><button data-act="auto" aria-pressed="false">Auto-start waves</button></aside>
+  <div id="boss" role="status" hidden><b></b><span></span></div>
+  <aside id="left"><div id="next"></div><button id="go" class="main" data-act="go"></button><button id="power" data-act="power" disabled><b></b><span></span><kbd>Q</kbd></button><button data-act="auto" aria-pressed="false">Auto-start waves</button></aside>
   <aside id="panel" aria-label="Tower" hidden></aside>
   <nav id="build" aria-label="Build a tower"></nav>
 </div>

@@ -1,13 +1,14 @@
 // Plays whole games with a simple bot and reports how far each clan gets.
-// Usage: node tools/balance.mjs [games] [map,map] [steady|casual] [creep health override]
+// Usage: node tools/balance.mjs [games] [map,map] [steady|casual] [creep health override] [final boss health factor]
 import { Game, getMap } from '../src/sim.js';
-import { MAPS, CLANS, TOWERS, GEAR, COLS, ROWS, cellX, cellZ, MAX_RANK } from '../src/data.js';
+import { MAPS, CREEPS, CLANS, TOWERS, GEAR, COLS, ROWS, cellX, cellZ, MAX_RANK } from '../src/data.js';
 const N = +process.argv[2] || 12;
 const seeded = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const cover = (c, r, R) => samples.reduce((n, p) => n + (Math.hypot(p[0] - cellX(c), p[1] - cellZ(r)) < R), 0);
 let samples, cells;
 function useMap(id) {
   if (process.argv[5]) MAPS[id].hp = +process.argv[5];
+  if (process.argv[6]) CREEPS[MAPS[id].boss].hp *= +process.argv[6];
   const m = getMap(id); samples = []; cells = [];
   for (const { pts } of m.paths) for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); for (let k = 0; k < L; k += 0.5) samples.push([a[0] + (b[0] - a[0]) * k / L, a[1] + (b[1] - a[1]) * k / L]); }
   for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (m.buildable(c, r)) cells.push([c, r]);
@@ -15,6 +16,7 @@ function useMap(id) {
 }
 
 function spend(g, rng, style) {
+  for (const t of g.towers) if (g.canChoose(t)) g.choosePath(t, rng() < 0.5 ? 0 : 1);
   for (let guard = 0; guard < 200; guard++) {
     const maxT = style === 'casual' ? 30 : Math.min(16, 4 + g.wave), roll = rng();
     if (g.towers.length < maxT && (roll < 0.5 || g.towers.length < 3)) {
@@ -42,7 +44,7 @@ for (const map of process.argv[3]?.split(',') || Object.keys(MAPS)) for (const s
     const rng = seeded(i * 7919), g = new Game(clan, { rng, map });
     while (g.phase !== 'won' && g.phase !== 'lost') {
       spend(g, rng, style); g.startWave();
-      while (g.phase === 'wave') { g.update(1 / 20); g.events.length = 0; }
+      while (g.phase === 'wave') { g.update(1 / 20); g.events.length = 0; if (style === 'steady' && g.creeps.length > 5 || g.creeps.some(c => c.b.boss)) g.usePower(); }
       if ([5, 10, 15, 20, 25].includes(g.wave)) (at[g.wave] ??= []).push(g.lives);
     }
     ends.push(g.wave); if (g.phase === 'won') { wins++; lives.push(g.lives); }

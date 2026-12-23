@@ -9,23 +9,23 @@ export const cellZ = r => (r - (ROWS - 1) / 2) * CELL;
 // hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers.
 export const MAPS = {
   vale: {
-    name: 'Winding Vale', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 0.95, stage: [-14.2, 5.6],
+    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1, stage: [-14.2, 5.6],
     roads: [[[-1, 2], [6, 2], [6, 6], [2, 6], [2, 11], [9, 11], [9, 3], [14, 3], [14, 10], [18, 10], [18, 5], [21, 5]]],
     blocked: [[0, 0], [3, 0], [12, 0], [20, 1], [21, 2], [0, 4], [8, 10], [0, 9], [0, 12], [12, 13], [6, 13], [16, 1], [11, 8], [16, 13], [20, 12], [21, 9], [17, 3], [12, 5]],
   },
   bridges: {
-    name: 'Three Bridges', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 0.86, stage: [-15.4, 5.4],
+    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 0.88, stage: [-15.4, 5.4],
     roads: [[[-1, 2], [19, 2], [19, 6], [2, 6], [2, 11], [21, 11]]],
     blocked: [[0, 0], [5, 0], [15, 0], [21, 0], [0, 4], [21, 4], [0, 8], [21, 8], [16, 13], [4, 13], [7, 4], [16, 9]],
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 0.9, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.07, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
   pass: {
-    name: 'Cinder Pass', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 1.3, stage: [-18.4, 5],
+    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 1.48, stage: [-18.4, 5],
     roads: [[[-1, 4], [13, 4], [13, 10], [6, 10], [6, 1], [18, 1], [18, 7], [21, 7]]],
     blocked: [[0, 0], [3, 1], [0, 2], [2, 6], [21, 1], [20, 3], [21, 10], [0, 12], [4, 12], [20, 13], [9, 12], [10, 2], [15, 3], [8, 8], [12, 13], [19, 10], [16, 5], [4, 8]],
     river: { kind: 'lava', width: 1.7, pts: [[20, 34], [17, 19], [16, 13], [16, 9], [14.5, 7], [11.5, 7], [9.6, 6.4]] },
@@ -79,6 +79,48 @@ export const TOWERS = {
   headsman: { clan: 'veil', name: 'Headsman', cost: 170, dmg: 125, rate: 0.75, range: 4.2, type: 'physical', attack: 'melee', air: false, execute: 0.15, note: 'Finishes foes below 15% health' },
 };
 
+// At the first ascend a tower takes one of two paths, for good.
+// x multiplies the tower's own numbers; everything else replaces or adds the effect of that name.
+// bossDmg = bonus against bosses, crit and pen add to the tower's own.
+export const PATHS = {
+  moonbow: [{ name: 'Moonhail', note: 'Shoots 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Deadeye', note: 'Slow, huge, far shots, +20% critical', crit: 0.2, x: { dmg: 2.7, rate: 0.5, range: 1.3 } }],
+  thorn: [{ name: 'Strangleroot', note: 'Slows by 55%, can stun', slow: 0.55, stun: 0.1 }, { name: 'Venom Briar', note: 'More damage, poison keeps hurting', burn: 0.9, x: { dmg: 1.3 } }],
+  star: [{ name: 'Constellation', note: 'Jumps between 6 foes', chain: 6 }, { name: 'Falling Star', note: 'Heavy blasts instead of beams', attack: 'splash', splash: 2.2, x: { dmg: 1.7 } }],
+  longwatch: [{ name: 'Boltpiercer', note: 'Pierces 7 foes, shoots faster', pierce: 7, x: { rate: 1.2 } }, { name: 'Kingslayer', note: '+80% damage to bosses', bossDmg: 0.8, x: { dmg: 1.3 } }],
+  moonwell: [{ name: 'Full Moon', note: 'Nearby towers gain +22% critical', aura: { crit: 0.22 } }, { name: 'Tidecaller', note: 'Double damage, slows by 35%', slow: 0.35, x: { dmg: 2 } }],
+  hawk: [{ name: 'Eagle Eyrie', note: 'Triple damage to flyers, more range', airDmg: 2, x: { range: 1.3, dmg: 1.25 } }, { name: 'Talon Flock', note: 'Sends 3 hawks at once', attack: 'volley', volley: 3, x: { dmg: 0.75 } }],
+
+  crossbow: [{ name: 'Arbalest', note: 'Heavy bolts ignore 40% of armour', pen: 0.4, x: { dmg: 1.6 } }, { name: 'Repeater', note: 'Shoots 75% faster', x: { rate: 1.75 } }],
+  lancer: [{ name: 'Dragoon', note: 'Foes take +30% damage', curse: 0.3, x: { dmg: 1.3 } }, { name: 'Shield Captain', note: 'Stuns; nearby towers deal +15%', stun: 0.18, aura: { dmg: 0.15 } }],
+  chapel: [{ name: 'Cathedral', note: 'Nearby towers deal +30% damage', aura: { dmg: 0.3 } }, { name: 'Sunfire Altar', note: 'Double damage that burns', burn: 0.5, x: { dmg: 2.1 } }],
+  mortar: [{ name: 'Earthshaker', note: 'Wider blast that can stun', splash: 3.5, stun: 0.15 }, { name: 'Skyburst', note: 'Hits flyers, fires 50% faster', air: true, x: { rate: 1.5 } }],
+  volley: [{ name: 'Arrow Storm', note: 'Shoots 8 foes at once', volley: 8 }, { name: 'Fire Arrows', note: 'Every arrow burns', burn: 0.8 }],
+  toll: [{ name: 'Merchant Bank', note: 'Pays 45 coins after each wave', income: 45 }, { name: 'Bounty Office', note: 'Triple damage, double coins from kills', greed: 1, x: { dmg: 3 } }],
+
+  hurler: [{ name: 'Boulder Lord', note: 'Bigger rocks, bigger blast', splash: 2.7, x: { dmg: 1.3 } }, { name: 'Skullcracker', note: 'Throws faster, often stuns', stun: 0.22, x: { rate: 1.3 } }],
+  brute: [{ name: 'Quake Maker', note: 'Reaches further, stuns more', stun: 0.2, x: { range: 1.35 } }, { name: 'Berserker', note: 'Slams 75% faster', x: { rate: 1.75 } }],
+  drum: [{ name: 'War Anthem', note: 'Nearby towers attack 35% faster', aura: { spd: 0.35 } }, { name: 'Thunder Drum', note: 'Far more damage, slows by 25%', slow: 0.25, x: { dmg: 2.4 } }],
+  furnace: [{ name: 'Dragon Maw', note: 'Burns more than twice as hot', burn: 1.4 }, { name: 'Magma Lobber', note: 'Longer range, wider blast', splash: 2.6, x: { range: 1.25 } }],
+  tar: [{ name: 'Black Mire', note: 'Slows by 60% over a wide area', slow: 0.6, splash: 3.2 }, { name: 'Fire Pitch', note: 'Tar that burns fiercely', burn: 1.6, x: { dmg: 1.6 } }],
+  shaman: [{ name: 'Stormcaller', note: 'Lightning jumps 8 times', chain: 8 }, { name: 'Thunderlord', note: 'Harder bolts that often stun', stun: 0.22, x: { dmg: 1.6 } }],
+
+  wisp: [{ name: 'Soul Swarm', note: 'Bolts at 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.8 } }, { name: 'Haunting', note: 'Foes take +25% damage', curse: 0.25, x: { dmg: 1.4 } }],
+  bone: [{ name: 'Marrow Lance', note: 'Pierces 8 foes, more range', pierce: 8, x: { range: 1.2 } }, { name: "Giant's Rib", note: 'Double damage, +50% to bosses', bossDmg: 0.5, x: { dmg: 2, rate: 0.85 } }],
+  hex: [{ name: 'Deep Curse', note: 'Foes take +40% damage', curse: 0.4 }, { name: 'Frozen Idol', note: 'Slows by 45%, can stun', slow: 0.45, stun: 0.1, x: { dmg: 1.3 } }],
+  reaper: [{ name: 'Grave Robber', note: '+90% coins from its kills', greed: 0.9, x: { dmg: 1.2 } }, { name: 'Harvester', note: 'Wider, deadlier sweep', x: { range: 1.25, dmg: 1.4 } }],
+  banshee: [{ name: 'Wailing Queen', note: 'Pushes foes much further back', push: 3.5, x: { range: 1.2 } }, { name: 'Dread Choir', note: 'Double damage, foes take +15%', curse: 0.15, x: { dmg: 2.1 } }],
+  headsman: [{ name: 'Executioner', note: 'Finishes foes below 30% health', execute: 0.3 }, { name: 'Butcher', note: 'Swings hit everything nearby', attack: 'pulse', x: { dmg: 0.75, range: 1.15 } }],
+};
+
+// One free power per clan. It recharges only while a wave is running.
+export const POWER_WAIT = 60;
+export const POWERS = {
+  elf: { name: 'Moonlit Volley', note: 'Arrows rain on every foe', hurt: 1 },
+  human: { name: 'Rally', note: 'All towers attack 70% faster for 9 seconds', rally: 0.7, time: 9 },
+  ogre: { name: 'Earthquake', note: 'Hurts and stuns every foe on the ground', hurt: 0.35, stun: 2.5 },
+  veil: { name: 'Night Terror', note: 'Foes flee back down the road and take +25% damage', fear: 2.6, curse: 0.25, time: 6 },
+};
+
 export const CLANS = {
   elf: { name: 'Elf', house: 'Court of Silverbough', perk: '+10% critical chance, +8% range', style: 'Precise and long-ranged', color: '#7fd6bd', mod: { crit: 0.10, range: 0.08 } },
   human: { name: 'Human', house: 'Free Holds of Marrowick', perk: '+15% coins from every kill', style: 'Balanced and wealthy', color: '#e9b949', mod: { coin: 0.15 } },
@@ -127,10 +169,17 @@ export const CREEPS = {
   skitter: { name: 'Queen Skitter', boss: true, hp: 18, speed: 2.2, coin: 16, armor: 0.2, ward: 0.2, split: 10, size: 2.3, tag: 'Splits' },
   aldous: { name: 'Ser Aldous the Oathless', boss: true, hp: 19, speed: 2, coin: 18, armor: 0.55, ward: 0.25, size: 2 },
   wyrm: { name: 'The Drowned Wyrm', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.4, tag: 'Heals' },
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, hp: 17, speed: 1.75, coin: 30, armor: 0.4, ward: 0.4, size: 2.8 },
+// Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 83, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 81, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 86, speed: 0.8, coin: 30, armor: 0.35, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 82, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
 
-// Each wave: groups of [creep, count, seconds between spawns]
+// The final boss calls this many helpers, this often (seconds), and they move this much faster than usual.
+export const SUMMON = { count: 2, every: 20, haste: 1.45 };
+
+// Each wave: groups of [creep, count, seconds between spawns]. 'final' is the map's own last boss.
 export const WAVES = [
   [['rat', 10, 0.9]],
   [['wolf', 9, 0.9]],
@@ -161,10 +210,17 @@ export const WAVES = [
   [['stag', 24, 0.4]],
   [['raider', 10, 0.8], ['oathless', 14, 0.7]],
   [['imp', 14, 0.4], ['ghost', 14, 0.4], ['raven', 12, 0.4]],
-  [['oathless', 8, 0.7], ['raider', 6, 0.8], ['vorrakh', 1, 2]],
+  [['oathless', 8, 0.7], ['raider', 6, 0.8], ['final', 1, 2]],
 ];
 
 // Difficulty curve (n = 1..30)
 export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.04 ** (n - 1);
 export const waveCoin = n => 7 + 0.9 * n;
 export const waveBonus = n => 20 + 5 * n;
+
+// Endless mode: waves past 30 reuse waves 11-30 with growing numbers and health.
+export function waveList(n, map) {
+  const past = Math.max(0, n - WAVES.length), base = past ? WAVES[10 + (past - 1) % 20] : WAVES[n - 1];
+  return base.map(([t, c, gap]) => t === 'final' ? [MAPS[map].boss, 1, gap] : [t, CREEPS[t].boss ? c : Math.round(c * (1 + past * 0.03)), gap]);
+}
+export const endlessHp = n => 1.05 ** Math.max(0, n - WAVES.length);
