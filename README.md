@@ -39,4 +39,8 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 
 ## Claude skills
 
-`.claude/skills/` holds five skills that Claude Code loads when working on this project: graphics, effects, game UI, debugging and gameplay. They come unchanged from [threejs-game-skills](https://github.com/majidmanzarpour/threejs-game-skills) (MIT, commit `def2d5b`). The game itself does not use them.
+`.claude/skills/` holds seven skills that Claude Code loads when working on this project. All come unchanged from their authors, and the game itself does not use them.
+
+- Graphics, effects, game UI, debugging and gameplay: [threejs-game-skills](https://github.com/majidmanzarpour/threejs-game-skills) (MIT, commit `def2d5b`)
+- `threejs-asset-generator`, designing 3D models in code and checking their meshes (holes, inside-out faces, triangle budget, symmetry): [ThreeJS-modeling-skill](https://github.com/Luciansvon/ThreeJS-modeling-skill) (MIT, commit `5dd351f`; credits in its `THIRD_PARTY_NOTICES.md`). Its scripts need their own `npm install` inside that folder
+- `threejs-headless-visual-verification`, checking models by screenshot from fixed views: [ghibli-threejs](https://github.com/nicksonthc/ghibli-threejs) (MIT, commit `7bf1a58`)
