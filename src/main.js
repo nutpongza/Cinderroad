@@ -1,8 +1,8 @@
 // Ties rules, graphics and interface together.
-import { Game, MODES, totalRanks, tierOf } from './sim.js';
+import { Game, MODES, totalRanks, tierOf, getMap } from './sim.js';
 import { View } from './view.js';
 import { play, unlock, setMuted } from './audio.js';
-import { CLANS, TOWERS, GEAR, ATTRS, CREEPS, WAVES, MAX_RANK, ASCEND, SLOTS, COLS, ROWS, CELL, START_LIVES } from './data.js';
+import { MAPS, CLANS, TOWERS, GEAR, ATTRS, CREEPS, WAVES, MAX_RANK, ASCEND, SLOTS, COLS, ROWS, CELL, START_LIVES } from './data.js';
 
 const $ = s => document.querySelector(s), SAVE = 'cinderroad-save-1', BEST = 'cinderroad-best-1';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
@@ -14,30 +14,42 @@ const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n
 const price = (n, act = '') => `<span class="price" ${act}>${icon('coin')}${n}</span>`;
 
 const view = new View($('#scene'));
-let game = null, clan = 'elf', placing = null, picked = null, slotOpen = null, speed = 1, paused = false, auto = false, muted = false, acc = 0, rev = -1, hover = null;
+let game = null, clan = 'elf', map = 'vale', placing = null, picked = null, slotOpen = null, speed = 1, paused = false, auto = false, muted = false, acc = 0, rev = -1, hover = null;
 
 /* ---------- title screen ---------- */
 function title() {
   game = null; placing = picked = slotOpen = null; document.body.dataset.screen = 'title';
   $('#dialog').hidden = true; showClan(clan);
-  const s = store.get(SAVE), b = $('#resume'); b.hidden = !s; if (s) b.textContent = `Continue ${CLANS[s.clan].name}, wave ${s.wave + 1}`;
+  const s = store.get(SAVE), b = $('#resume'); b.hidden = !s; if (s) b.textContent = `Continue ${CLANS[s.clan].name}, ${MAPS[s.map]?.name || MAPS.vale.name}, wave ${s.wave + 1}`;
 }
-function showClan(id) {
-  clan = id; const c = CLANS[id], best = store.get(BEST) || {};
-  document.documentElement.style.setProperty('--clan', c.color); view.setClan(id); view.reset(id);
-  $('#clans').innerHTML = Object.entries(CLANS).map(([k, v]) => `<button role="radio" aria-checked="${k === id}" data-clan="${k}" style="--c:${v.color}"><b>${v.name}</b><span>${v.style}</span></button>`).join('');
-  $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul>${c.towers.map(t => `<li><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</li>`).join('')}</ul>${best[id] ? `<p class="best">Best run: wave ${best[id]} of ${WAVES.length}</p>` : ''}`;
+const bestKey = () => map === 'vale' ? clan : `${map}:${clan}`; // draft 1 only had the vale, so its records keep their old key
+const SIZE = `0 0 ${COLS * CELL} ${ROWS * CELL}`, line = pts => pts.map(([x, z]) => `${(x + COLS * CELL / 2).toFixed(1)},${(z + ROWS * CELL / 2).toFixed(1)}`).join(' ');
+function miniMap(id) {
+  const m = getMap(id), road = m.paths.map(p => `<polyline class="road" points="${line(p.pts)}"/>`).join(''), end = m.paths[0].pts.at(-1);
+  return `<svg viewBox="${SIZE}" aria-hidden="true">${m.river ? `<polyline class="${m.river.kind}" points="${line(m.river.pts)}"/>` : ''}${road}${m.paths.map(p => `<circle class="cave" r="2.4" cx="1.5" cy="${p.pts[0][1] + ROWS * CELL / 2}"/>`).join('')}<rect class="end" x="${COLS * CELL - 3}" y="${end[1] + ROWS * CELL / 2 - 3}" width="3" height="6"/></svg>`;
 }
-$('#clans').onclick = e => { const b = e.target.closest('[data-clan]'); if (b) { showClan(b.dataset.clan); $(`[data-clan=${clan}]`).focus(); } };
-$('#clans').onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const k = Object.keys(CLANS); showClan(k[(k.indexOf(clan) + d + 4) % 4]); $(`[data-clan=${clan}]`).focus(); };
+function showClan(id, mapId = map) {
+  clan = id; map = mapId; const c = CLANS[id], best = store.get(BEST) || {};
+  document.documentElement.style.setProperty('--clan', c.color); view.setWorld(id, map); view.reset(id);
+  $('#clans').innerHTML = Object.entries(CLANS).map(([k, v]) => `<button role="radio" aria-checked="${k === id}" tabindex="${k === id ? 0 : -1}" data-clan="${k}" style="--c:${v.color}"><b>${v.name}</b><span>${v.style}</span></button>`).join('');
+  $('#maps').innerHTML = Object.entries(MAPS).map(([k, v]) => `<button role="radio" aria-checked="${k === map}" tabindex="${k === map ? 0 : -1}" data-map="${k}">${miniMap(k)}<b>${v.name}</b><span>${v.level}</span></button>`).join('');
+  $('#mapnote').textContent = MAPS[map].note;
+  $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul>${c.towers.map(t => `<li><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]} of ${WAVES.length}</p>` : ''}`;
+}
+// Both pickers work the same way: click, or move with the arrow keys.
+for (const [box, attr, list, choose] of [['#clans', 'clan', CLANS, k => showClan(k)], ['#maps', 'map', MAPS, k => showClan(clan, k)]]) {
+  const go = k => { choose(k); $(`[data-${attr}=${k}]`).focus(); };
+  $(box).onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset[attr]); };
+  $(box).onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const k = Object.keys(list), i = k.indexOf(attr === 'clan' ? clan : map); go(k[(i + d + k.length) % k.length]); };
+}
 $('#begin').onclick = () => start(null);
 $('#resume').onclick = () => start(store.get(SAVE));
 
 function start(save) {
-  unlock(); if (save) showClan(save.clan);
-  view.reset(null); view.home(); game = new Game(clan, { save }); rev = -1; paused = false; acc = 0; picked = placing = slotOpen = null;
+  unlock(); if (save) showClan(save.clan, MAPS[save.map] ? save.map : 'vale');
+  view.reset(null); view.home(); game = new Game(clan, { save, map }); rev = -1; paused = false; acc = 0; picked = placing = slotOpen = null;
   document.body.dataset.screen = 'game'; buttons(); $('#dialog').hidden = true;
-  $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}"><kbd>${i + 1}</kbd><b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
+  $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}${d.limit ? `. Limit ${d.limit}` : ''}"><kbd>${i + 1}</kbd><b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}${d.limit ? `, limit ${d.limit}` : ''}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
   if (!save) toast('Pick a tower below, then click a square beside the road');
 }
 
@@ -63,7 +75,7 @@ function render() { // full redraw of panels; runs only when the rules change
 }
 function panel(t) {
   const d = TOWERS[t.type], s = t.stats, total = totalRanks(t), nextUp = ASCEND.find(n => n > total);
-  const extra = [s.slow && `slows ${Math.round(s.slow * 100)}%`, s.burn && `burns ${Math.round(s.burn * 100)}%`, s.pen && `ignores ${Math.round(s.pen * 100)}% armour`, s.greed && `+${Math.round(s.greed * 100)}% coins`, d.splash && 'area damage', !d.air && 'cannot hit flyers'].filter(Boolean).join(', ');
+  const extra = [s.slow && `slows ${Math.round(s.slow * 100)}%`, s.burn && `burns ${Math.round(s.burn * 100)}%`, s.pen && `ignores ${Math.round(s.pen * 100)}% armour`, s.greed && `+${Math.round(s.greed * 100)}% coins`, d.splash && 'area damage', d.airDmg && 'double damage to flyers', d.push && 'pushes foes back', d.execute && `finishes foes below ${Math.round(d.execute * 100)}% health`, d.income && `pays ${d.income} coins each wave`, !d.air && 'cannot hit flyers'].filter(Boolean).join(', ');
   const attrs = Object.entries(ATTRS).map(([k, a]) => { const r = t.ranks[k], max = r >= MAX_RANK, c = game.rankCost(t, k); return `<button class="attr" data-act="enhance" data-id="${k}" data-key="a-${k}" ${max ? 'disabled' : ''}>${icon(a.icon)}<b>${a.name} <em>${r}</em></b><span>${a.gives}</span>${max ? '<span class="price">Max</span>' : price(c, `data-cost="${c}"`)}<u style="--r:${r / MAX_RANK}"></u></button>`; }).join('');
   const slots = t.gear.map((g, i) => `<button data-act="slot" data-id="${i}" data-key="s-${i}" class="${g ? 'full' : ''}" aria-expanded="${slotOpen === i}">${g ? `<b>${GEAR[g].name}</b><span>${GEAR[g].text}</span><i>Remove</i>` : `${icon('plus')}<span>Empty slot</span>`}</button>`).join('');
   let shop = '';
@@ -106,17 +118,17 @@ function buttons() {
 function dialog(html) { const d = $('#dialog'); d.innerHTML = `<div>${html}</div>`; d.hidden = false; d.querySelector('button').focus(); }
 function help() {
   paused = true; buttons();
-  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>Click a tower to enhance its attributes and fit gear. Six ranks makes it ascend.</li><li>Armour weakens physical damage and wards weaken magic, so build both.</li><li>Each creep that gets through costs 1 gate strength. A boss costs 5, and the last boss ends the game.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>4</kbd> pick tower <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to clans</button>' : ''}`);
+  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>Click a tower to enhance its attributes and fit gear. Six ranks makes it ascend.</li><li>Armour weakens physical damage and wards weaken magic, so build both.</li><li>Each creep that gets through costs 1 gate strength. A boss costs 5, and the last boss ends the game.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to title</button>' : ''}`);
 }
 function finish(won) {
-  store.set(SAVE, null); const best = store.get(BEST) || {}, reached = game.wave; best[clan] = Math.max(best[clan] || 0, reached); store.set(BEST, best);
-  dialog(`<h2>${won ? 'The road is yours' : 'The gate has fallen'}</h2><p>${won ? `All ${WAVES.length} waves broken with ${game.lives} of ${START_LIVES} gate strength left.` : `You held until wave ${reached} of ${WAVES.length}.`}</p><p>${game.kills} creeps felled, ${game.earned.toLocaleString('en')} coins earned.</p><button data-act="again" class="main">Play ${CLANS[clan].name} again</button><button data-act="menu">Choose another clan</button>`);
+  store.set(SAVE, null); const best = store.get(BEST) || {}, reached = game.wave; best[bestKey()] = Math.max(best[bestKey()] || 0, reached); store.set(BEST, best);
+  dialog(`<h2>${won ? 'The road is yours' : 'The gate has fallen'}</h2><p>${won ? `All ${WAVES.length} waves broken with ${game.lives} of ${START_LIVES} gate strength left.` : `You held until wave ${reached} of ${WAVES.length}.`}</p><p>${game.kills} creeps felled, ${game.earned.toLocaleString('en')} coins earned.</p><button data-act="again" class="main">Play ${CLANS[clan].name} again</button><button data-act="menu">Choose another clan or map</button>`);
 }
 
 /* ---------- pointer and keys ---------- */
 const canvas = $('#scene'); let down = null;
 const cellAt = (x, y) => { const g = view.ground(x, y); if (!g) return null; const c = Math.round(g.x / CELL + (COLS - 1) / 2), r = Math.round(g.z / CELL + (ROWS - 1) / 2); return c >= 0 && r >= 0 && c < COLS && r < ROWS ? [c, r] : null; };
-function ghostAt(x, y) { const c = cellAt(x, y); if (!c) return view.moveGhost(null); const d = TOWERS[placing], b = TOWERS[placing].range * (1 + (CLANS[clan].mod.range || 0)); view.moveGhost(...c, game.canBuild(...c) && game.coins >= d.cost, b); }
+function ghostAt(x, y) { const c = cellAt(x, y); if (!c) return view.moveGhost(null); const d = TOWERS[placing], b = TOWERS[placing].range * (1 + (CLANS[clan].mod.range || 0)); view.moveGhost(...c, game.canBuild(...c) && game.coins >= d.cost && !game.atLimit(placing), b); }
 canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; unlock(); });
 canvas.addEventListener('pointermove', e => { hover = [e.clientX, e.clientY]; if (!game) return; if (placing) ghostAt(...hover); const g = view.ground(...hover); if (g) game.collectNear(g.x, g.z, 1.3); });
 canvas.addEventListener('pointerup', e => {
@@ -125,7 +137,7 @@ canvas.addEventListener('pointerup', e => {
   if (placing) {
     const c = cellAt(e.clientX, e.clientY), cost = TOWERS[placing].cost; if (!c) return;
     if (game.build(placing, ...c)) { if (!e.shiftKey || game.coins < cost) setPlacing(placing); }
-    else if (game.towerAt(...c)) pick(game.towerAt(...c)); else toast(game.canBuild(...c) ? 'Not enough coins' : 'You cannot build there', true);
+    else if (game.towerAt(...c)) pick(game.towerAt(...c)); else toast(!game.canBuild(...c) ? 'You cannot build there' : game.atLimit(placing) ? `You can only have ${TOWERS[placing].limit} of these` : 'Not enough coins', true);
   } else { const c = cellAt(e.clientX, e.clientY); pick(view.pickTower(e.clientX, e.clientY) || (c && game.towerAt(...c)) || null); }
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -133,7 +145,7 @@ addEventListener('keydown', e => {
   if (!game || e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('#dialog').hidden) { if (e.key === 'Escape' && (game.phase === 'build' || game.phase === 'wave')) ACT.resumeGame(); return; }
   const k = e.key.toLowerCase();
-  if (k >= '1' && k <= '4') setPlacing(CLANS[clan].towers[k - 1]);
+  if (k >= '1' && k <= '6') setPlacing(CLANS[clan].towers[k - 1]);
   else if (k === 'escape') placing ? setPlacing(placing) : pick(null);
   else if (k === 'f') ACT.speed();
   else if (k === ' ' && !e.target.closest('button')) { e.preventDefault(); game.phase === 'build' ? ACT.go() : ACT.pause(); }

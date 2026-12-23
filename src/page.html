@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Cinderroad</title>
-<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside a winding road, collect coins from fallen creeps, enhance tower attributes and fit gear, and survive 30 waves with bosses. Low-poly fantasy diorama look.">
+<meta name="claude:search" content="A 3D tower defence game played in the browser. Pick one of four fantasy clans (Elf, Human, Ogre, Devil and Ghost), build towers beside the road on four maps, collect coins from fallen creeps, enhance tower attributes and fit gear, and survive 30 waves with bosses. Sculpted fantasy diorama look.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>/*CSS*/</style>
 </head>
@@ -15,6 +15,8 @@
   <h1>Cinderroad</h1>
   <p class="lead">Four clans want the same road. Thirty waves want it more.</p>
   <div id="clans" role="radiogroup" aria-label="Choose your clan"></div>
+  <div id="maps" role="radiogroup" aria-label="Choose your map"></div>
+  <p id="mapnote" aria-live="polite"></p>
   <section id="about" aria-live="polite"></section>
   <div class="row"><button id="begin" class="main">Hold the road</button><button id="resume" hidden></button></div>
 </main>
