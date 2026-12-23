@@ -15,7 +15,7 @@ float fbm(vec3 p){ return vn(p) * .55 + vn(p * 2.3 + 7.1) * .3 + vn(p * 5.1 + 3.
 vec3 bump(vec3 n, vec3 vp, float h, float k){ vec3 dx = dFdx(vp), dy = dFdy(vp), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a);
   vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - k * g + n * 1e-9); }
 float keep(float px, float freq){ return smoothstep(.55, .12, px * freq); } // fades detail smaller than a pixel
-float pebble(vec2 p){ vec2 c = floor(p), f = fract(p) - .5; float r = h13(vec3(c, 5.)); vec2 o = vec2(h13(vec3(c, 1.)), h13(vec3(c, 2.))) - .5; f -= o * .5; f.x *= .75 + r * .6; return step(.62, r) * smoothstep(.1 + r * .16, r * .12, length(f)); }
+float pebble(vec2 p){ vec2 c = floor(p), f = fract(p) - .5; float r = h13(vec3(c, 5.)); vec2 o = vec2(h13(vec3(c, 1.)), h13(vec3(c, 2.))) - .5; f -= o * .5; f.x *= .75 + r * .6; return step(.76, r) * smoothstep(.1 + r * .16, r * .12, length(f)); }
 float ripples(vec2 p){ float s = 0.; for (int i = 0; i < 2; i++) { vec2 q = p * (1.3 + float(i) * .7) + float(i) * 5.3, c = floor(q), f = fract(q) - .5; float r = h13(vec3(c, float(i))), t = fract(uTime * .9 + r * 7.);
   float d = length(f - vec2(r - .5, fract(r * 9.) - .5) * .4); s += sin((d - t * .5) * 42.) * smoothstep(.09, 0., abs(d - t * .5)) * (1. - t); } return s; }
 `;
@@ -66,9 +66,9 @@ function sculpted(o, rim, sway = 0, look = 'none', die = 0, edge = '#ff9a4a') {
           diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .38 * top * (.5 + big));
           diffuseColor.rgb *= 1. - uWet * .32 * soak; roughnessFactor = mix(roughnessFactor, .2, uWet * (.35 + .4 * top) * (k == 6 ? .5 : 1.));
         }`)
-      .replace('#include <opaque_fragment>', `if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * .8; }
+      .replace('#include <opaque_fragment>', `if (vKind < 4.5 || vKind > 5.5) { float f = pow(max(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1e-4), 3.); outgoingLight += diffuseColor.rgb * reflectedLight.indirectDiffuse * f * ${rim.toFixed(2)} + vec3(.34, .46, .72) * f * uNight * (vKind > 1.5 && vKind < 3.5 ? .22 : .55); }
         if (uMode > .5) { int k = int(uMode + .5); float lum = dot(outgoingLight, vec3(.3, .55, .15)), fr = pow(max(1. - abs(dot(normal, normalize(vViewPosition))), 1e-4), 2.);
-          if (k == 1) outgoingLight = mix(outgoingLight, vec3(1., .85, .7), .45 + .35 * fr);
+          if (k == 1) outgoingLight = outgoingLight * 1.25 + vec3(.1, .075, .05) + vec3(1., .72, .42) * fr * .85;
           else if (k == 2) { float n = vn(vObj * 7. + vec3(0., -uTime * 1.4, 0.)), c = 1. - smoothstep(0., .075, abs(n - .5)); outgoingLight = outgoingLight * .62 + vec3(2.1, .5, .06) * c + vec3(1., .3, .05) * fr * .8; }
           else if (k == 3) { float ice = smoothstep(.35, .65, vn(vObj * 5.) * .6 + clamp(inverseTransformDirection(normal, viewMatrix).y, 0., 1.) * .5); outgoingLight = mix(mix(outgoingLight, lum * vec3(.6, 1., 1.45) + vec3(.02, .06, .1), .7), vec3(.75, .92, 1.05) * (.45 + lum), ice * .7) + vec3(.2, .5, .8) * fr * .6; }
           else if (k == 4) { float v = smoothstep(.06, 0., abs(vn(vObj * 6. + uTime * .3) - .5)); outgoingLight = mix(outgoingLight, lum * vec3(.75, .45, 1.1), .55) + vec3(.85, .12, 1.25) * (fr * .9 + v * .7); }
@@ -86,6 +86,11 @@ export const ghostMat = sculpted({ transparent: true, opacity: 0.68, emissive: 0
 const DIE = 10, set = make => ({ ...Object.fromEntries(['hit', 'burn', 'frost', 'curse', 'stun'].map(k => [k, make(k, 0)])), die: Object.fromEntries(['#ff9a4a', '#9cf5e0', '#c08cff'].map(c => [c, Array.from({ length: DIE }, (_, i) => make('die', 0.12 + i / DIE * 0.8, c))])) });
 export const LOOKS = new Map([[solidMat, set((k, d, c) => sculpted({}, 1.2, 0, k, d, c))], [ghostMat, set((k, d, c) => sculpted({ transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, 5, 0, k, d, c))]]);
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+glowMat.onBeforeCompile = s => { // hot in the middle, deeper colour towards the edge, so lamps and orbs look round
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGn, vGp;').replace('#include <project_vertex>', '#include <project_vertex>\nvGn = normalMatrix * normal; vGp = -mvPosition.xyz;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGn, vGp;')
+    .replace('#include <opaque_fragment>', `{ float f = abs(dot(normalize(vGn + vec3(1e-6)), normalize(vGp))); vec3 deep = outgoingLight * outgoingLight * .75; outgoingLight = mix(deep, outgoingLight * 1.2, smoothstep(.15, .95, f)); }\n#include <opaque_fragment>`);
+};
 
 // Ground and road share one shader: patchy soil, blades, puddles with rain rings, drifting cloud shadow.
 function earth(o, road) {
@@ -98,7 +103,7 @@ function earth(o, road) {
         { float px = length(fwidth(vW.xz)); vec3 p = vec3(vW.xz, 0.); float a = fbm(p * .33), b = fbm(p * 1.7 + 9.), grit = uFine > .5 ? vn(p * 22.) * keep(px, 22.) : .5;
           ${road ? `
           float e = abs(vRd.x - .5) * 2., rut = smoothstep(.14, 0., abs(e - .42)) * .8; diffuseColor.a *= smoothstep(.98, .8, e + (b - .5) * .75 + (vn(p * 6.) - .5) * .3 + (grit - .5) * .2);
-          diffuseColor.rgb *= .5 + b * .52 + grit * .26; diffuseColor.rgb = mix(diffuseColor.rgb, uSoil * (.75 + grit * .5), clamp(smoothstep(.35, .75, a) * .55 + smoothstep(.55, .95, e) * .45, 0., 1.)); diffuseColor.rgb *= 1. - rut * .26; float stone = uFine > .5 ? (pebble(vW.xz * 4.) + pebble(vW.xz * 7.3 + 3.) * .7) * keep(px, 5.) : 0.; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.36, .33, .29), min(stone, 1.) * .6); float hgt = b * .8 + grit * .12 - rut * .5 + stone * .3, low = 1. - b + rut * .22;`
+          diffuseColor.rgb *= .5 + b * .52 + grit * .26; diffuseColor.rgb = mix(diffuseColor.rgb, uSoil * (.75 + grit * .5), clamp(smoothstep(.35, .75, a) * .55 + smoothstep(.55, .95, e) * .45, 0., 1.)); diffuseColor.rgb *= 1. - rut * .26; float stone = uFine > .5 ? (pebble(vW.xz * 4.) + pebble(vW.xz * 7.3 + 3.) * .7) * keep(px, 5.) : 0.; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35 + .03, min(stone, 1.) * .6); float hgt = b * .8 + grit * .12 - rut * .5 + stone * .08, low = 1. - b + rut * .22;`
         : `
           float bare = smoothstep(.56, .72, a * .62 + b * .4); diffuseColor.rgb *= .66 + b * .5 + grit * .22; diffuseColor.rgb = mix(diffuseColor.rgb, uSoil * (.7 + b * .45 + grit * .2), bare * .85);
           diffuseColor.rgb *= mix(vec3(1.), vec3(1.16, 1.06, .72), smoothstep(.4, .75, vn(p * .21 + 4.)) * .6); float hgt = b + grit * .1, low = 1. - a;`}

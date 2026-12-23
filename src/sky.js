@@ -8,9 +8,9 @@ const LOOKS = {
   morning: { top: c('#6c9fce'), rim: c('#ffdcae'), sun: c('#ffca8c'), power: 3.1, dir: [-32, 17, 15], fill: c('#c9dcef'), fillI: 1.1, env: 0.5, near: 46, far: 132, wet: 0.18, rain: 0, dust: 0, cloud: 0.35, mist: 1, bugs: 0, expo: 1.02 },
   noon: { top: c('#2d7bd0'), rim: c('#c6e4f2'), sun: c('#fff4dc'), power: 3.6, dir: [-13, 38, 13], fill: c('#bfe0ff'), fillI: 1, env: 0.55, near: 74, far: 175, wet: 0, rain: 0, dust: 0, cloud: 0.6, mist: 0, bugs: 0, expo: 0.98 },
   dust: { top: c('#a08c6e'), rim: c('#d6bf98'), sun: c('#ffe0b2'), power: 2.5, dir: [-22, 26, 16], fill: c('#dccfb6'), fillI: 1.25, env: 0.45, near: 40, far: 112, wet: 0, rain: 0, dust: 1, cloud: 0.2, mist: 0.25, bugs: 0, expo: 1 },
-  rain: { top: c('#46545f'), rim: c('#8796a0'), sun: c('#c9d8e4'), power: 1.25, dir: [-14, 34, 12], fill: c('#a9bcc9'), fillI: 1.35, env: 0.7, near: 44, far: 118, wet: 1, rain: 1, dust: 0, cloud: 0.15, mist: 0.45, bugs: 0, expo: 1.05 },
-  dusk: { top: c('#41508e'), rim: c('#f7b184'), sun: c('#ffb676'), power: 3, dir: [33, 14, 11], fill: c('#b7b0cf'), fillI: 1.3, env: 0.5, near: 52, far: 135, wet: 0.12, rain: 0, dust: 0.15, cloud: 0.4, mist: 0.2, bugs: 0.35, expo: 1.02 },
-  night: { top: c('#101a30'), rim: c('#34466a'), sun: c('#b9ccf5'), power: 1.9, dir: [18, 32, 14], fill: c('#8297c0'), fillI: 1.4, env: 0.45, near: 50, far: 130, wet: 0.1, rain: 0, dust: 0, cloud: 0.3, mist: 0.35, bugs: 1, expo: 1.1 },
+  rain: { top: c('#46545f'), rim: c('#8796a0'), sun: c('#c9d8e4'), power: 1.25, dir: [-14, 34, 12], fill: c('#a9bcc9'), fillI: 1.35, env: 0.7, near: 44, far: 118, wet: 1, rain: 1, dust: 0, cloud: 0.15, mist: 0.45, bugs: 0, expo: 1.24 },
+  dusk: { top: c('#41508e'), rim: c('#f7b184'), sun: c('#ffb676'), power: 3, dir: [33, 14, 11], fill: c('#b7b0cf'), fillI: 1.3, env: 0.5, near: 52, far: 135, wet: 0.12, rain: 0, dust: 0.15, cloud: 0.4, mist: 0.2, bugs: 0.35, expo: 1.16 },
+  night: { top: c('#101a30'), rim: c('#34466a'), sun: c('#b9ccf5'), power: 1.9, dir: [18, 32, 14], fill: c('#8297c0'), fillI: 1.4, env: 0.45, near: 50, far: 130, wet: 0.1, rain: 0, dust: 0, cloud: 0.3, mist: 0.35, bugs: 1, expo: 1.32 },
 };
 const mix = (a, b, k) => a + (b - a) * k;
 
@@ -76,6 +76,10 @@ export class Sky {
     const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
     for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 4 + i % 7 * 5, x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r, q = g.createRadialGradient(x, y, 0, x, y, 28); q.addColorStop(0, 'rgba(255,255,255,0.13)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }
     this.mistMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, fog: false, opacity: 0 }); this.mist = new THREE.Group();
+    this.mistMat.onBeforeCompile = s => { // thin over the board, so the fight is always clear; full in the hills around it
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMist;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMist = (modelMatrix * vec4(position, 1.)).xz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMist;').replace('#include <opaque_fragment>', 'diffuseColor.a *= mix(.2, 1., smoothstep(0., 9., max(abs(vMist.x) - 20., abs(vMist.y) - 12.)));\n#include <opaque_fragment>');
+    };
     for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(34, 19).rotateX(-1.571), this.mistMat); m.position.set((i * 17 % 60) - 30, 0.7 + i % 4 * 0.75, (i * 11 % 40) - 23); m.userData.v = 0.25 + i % 4 * 0.12; m.renderOrder = 5; this.mist.add(m); }
     this.scene.add(this.mist);
   }

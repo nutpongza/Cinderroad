@@ -34,13 +34,13 @@ const MARKS = `vec4 shade(){ vec2 p = vUv; float r = length(p), age = vM.y, s = 
     float run = step(.45, fract(sin(floor(an * 28.) * 91.7) * 431.)) * sm(.055, .03, abs(r - .835)) * step(.25, fract(an * 28.)); a = min(1., q1 + sm(.024, .006, tri) + run); a += .16 * sm(1., .2, r); a *= sm(0., .12, age) * sm(1., .7, age); }
   else if (k == 4) { float b = .62 + (texture2D(map, vec2(an * 3. + s, .3)).r - .5) * 1.3; b *= sm(0., .1, age); a = sm(b, b - .1, r) * .92; c.rgb *= .75 + .8 * sm(.62, .75, n); }
   else if (k == 5) { float w = sin((r - age * .8) * 26.); a = sm(.2, 1., w) * sm(1., .5, r) * sm(.0, .25, r); }
-  else if (k == 6) { float g = fract(an + .5), sweep = sm(0., .4, age), lead = g / max(sweep, .02); float th = .34 * sin(clamp(lead, 0., 1.) * 3.1416); a = step(lead, 1.) * sm(.985, .95, r) * sm(1. - th - .08, .97, r) * (.35 + .65 * lead) * sm(age * .9, age * .9 + .35, m + .25); }
+  else if (k == 6) { float g = fract(an + .5), sweep = sm(0., .4, age), lead = g / max(sweep, .02); float th = .34 * sin(clamp(lead, 0., 1.) * 3.1416); a = step(lead, 1.) * sm(.985, .95, r) * sm(1. - th - .08, .97, r) * (.2 + .8 * lead) * sm(age * .9, age * .9 + .35, m + .25); float edge = sm(1. - th, .97, r); a *= .06 + .94 * edge * edge * edge * (.7 + .6 * m); c.rgb = mix(c.rgb, c.rgb * 1.2 + .35, sm(.9, .96, r)); }
   else if (k == 7) { float ang = an * 9. + sin(r * 9. + s * 20.) * .35, f = abs(fract(ang) - .5) * r; float grow = sm(0., .2, age); a = sm(.07 * (1.06 - r), .02 * (1.06 - r), f) * step(r, grow) * sm(1., .8, r); a = max(a, sm(.2, .05, r) * .8); }
   else if (k == 8) { a = max(0., 1. - r); a *= a; }
   else { float w = abs(fract(r * 3. - age * 2.4) - .5) * 2.; a = sm(.55, .95, w + (n - .5) * .3) * sm(1., .65, r) * sm(.05, .3, r) * (.6 + .4 * sin(an * 50.)); }
   c.a *= min(1., a); return c; }`;
 const RIBBONS = `vec4 shade(){ float v = abs(vUv.y), u = vUv.x; int k = int(vM.x + .5); vec4 c = vC; float a;
-  if (k == 0) { a = sm(1., .0, v); a *= a; c.rgb = mix(c.rgb, c.rgb + .7, sm(.35, 0., v)); }
+  if (k == 0) { a = sm(1., .0, v); a *= a; c.rgb = mix(c.rgb, c.rgb * 1.15 + .3, sm(.35, 0., v)); }
   else if (k == 1) { float n = texture2D(map, vec2(u * .5 - t * .6, vUv.y * .3 + vM.z)).r; a = sm(1., .3, v + (n - .5) * 1.1) * .85; }
   else if (k == 2) { float n = texture2D(map, vec2(vUv.y * .5 + vM.z, u * .35 - t * .5)).r; a = sm(1., .1, v) * (.35 + n) * sm(1., .25, u); }
   else { a = sm(1., .75, v); c.rgb = mix(c.rgb, c.rgb + .4, sm(.5, 0., v)); }
