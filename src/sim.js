@@ -215,7 +215,7 @@ export class Game {
     if (c.burnT > 0) { c.burnT -= dt; this.wound(c, c.burn * dt, c.burnBy); if (c.dead) return; }
     if (c.b.minion && (c.callT -= dt) <= 0) { // the final boss keeps calling, even while stunned
       c.callT += SUMMON.every;
-      for (let i = 0; i < SUMMON.count; i++) this.spawn(c.b.minion, c.d + 0.6 - i * 1.2, c.path, SUMMON.haste);
+      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < SUMMON.size; i++) this.spawn(c.b.minion, Math.max(0, c.d + (g ? -1 : 1) * (1 + i * 0.7)), c.path, SUMMON.haste);
       this.emit('summon', { creep: c });
     }
     if (c.stunT > 0) return;
