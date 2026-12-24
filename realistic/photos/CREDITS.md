@@ -13,3 +13,11 @@ Also Poly Haven, CC0: island_tree_01, jacaranda_tree and fern_02 (leaf pictures,
 ## Human anatomy
 
 The heads, hands, bodies, skin picture and shirt come from [MakeHuman](https://www.makehumancommunity.org) (CC0 since September 2020), through the npm package `ara3d-data` 1.4.0. `realistic/tools/bodies.mjs` reshapes them into each people and stores them in `bodies.bin`.
+
+## Animals
+
+Horse, roe deer, German shepherd, goat and pig (shapes, skeletons, coat pictures) come from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT License, Copyright (c) 2020 Microsoft. `realistic/tools/bodies.mjs` poses them and `realistic/tools/animals.py` packs their coats. The full licence is in `ROCKETBOX-LICENSE.md`; it also covers the copies inside `realistic/index.html`.
+
+## Masonry and props
+
+Poly Haven, CC0: stone_brick_wall_001 and grey_roof_tiles_02 (packed by `realistic/tools/masonry.py`); antique_estoc, kite_shield and wine_barrel_01 (thinned by `realistic/tools/bodies.mjs`).

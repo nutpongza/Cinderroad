@@ -55,7 +55,7 @@ float ripples(vec2 p){ float s = 0.; for (int i = 0; i < 2; i++) { vec2 q = p * 
   float d = length(f - vec2(r - .5, fract(r * 9.) - .5) * .4); s += sin((d - t * .5) * 42.) * smoothstep(.09, 0., abs(d - t * .5)) * (1. - t); } return s; }
 `;
 // The photographs arrive a moment after the game; until then every surface has a plain grey one.
-export const LAYERS = 19;
+export const LAYERS = 24;
 const stack = (px, n, layers, mips = true) => { const t = new THREE.DataArrayTexture(px, n, n, layers); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = mips; t.anisotropy = 4; t.needsUpdate = true; return t; };
 { const px = new Uint8Array(LAYERS * 4).map((_, i) => i % 4 === 3 ? 255 : 128); air.uPhoto.value = stack(px, 1, LAYERS, false); air.uRelief.value = stack(px.slice(), 1, LAYERS, false); }
 export async function loadPhotos(find = id => document.getElementById(id)?.textContent.trim()) {
@@ -89,7 +89,7 @@ const both = []; let detailed = true;
 const tuned = m => { (m.defines ??= {}).FINE = ''; both.push(m); return m; };
 export function setFine(on) { if (on === detailed) return; detailed = on; for (const m of both) { if (on) m.defines.FINE = ''; else delete m.defines.FINE; m.needsUpdate = true; } }
 // Kinds of surface, stored per vertex.
-export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9, eye: 10, hair: 11, hide: 12, face: 16, wear: 17, frond: 18 }; // hide: leather. Each number is also the number of its photograph
+export const KIND = { cloth: 0, metal: 1, stone: 2, wood: 3, skin: 4, leaf: 5, fur: 6, shell: 7, bone: 8, scale: 9, eye: 10, hair: 11, hide: 12, face: 16, wear: 17, frond: 18, coat: 19, brick: 22, slate: 23 }; // hide: leather. Each number is also the number of its photograph
 
 // Status looks for creeps. Same shader, different settings, so switching one is only a change of material.
 export const MODE = { none: 0, hit: 1, burn: 2, frost: 3, curse: 4, stun: 5, die: 6 };
@@ -106,13 +106,15 @@ function sculpted(o, rim, sway = 0, crowd = false, dying = false, cut = false) {
         #endif` : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vSpot; varying float vKind, vBig; varying vec3 vObj, vObjN;' + (crowd ? 'varying vec3 vLook;' : '') + '\n' + LIB)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { int k = int(vKind + .5); bool face = k == 16, worn = k == 17, frond = k == 18; if (frond) k = 5; if (face) k = 4; if (worn) k = 0; vec3 p = vObj, tone, slope; float px = length(fwidth(p)), big = BIG, v = big - .5, soak = 1., rough;
+        { int k = int(vKind + .5); bool face = k == 16, worn = k == 17, frond = k == 18; if (frond) k = 5; if (face) k = 4; if (worn) k = 0; bool coat = k > 18 && k < 22, brick = k > 21; int sheet = k; if (coat) sheet = k = 6; if (brick) k = 2; vec3 p = vObj, tone, slope; float px = length(fwidth(p)), big = BIG, v = big - .5, soak = 1., rough;
           // size of the photograph, how much of its colour, relief and roughness to use, and the plain roughness
           float size = k == 0 ? 3.1 : k == 1 ? 1.1 : k == 2 ? .62 : k == 3 ? 1.1 : k == 4 ? 2.6 : k == 5 ? 1.2 : k == 6 || k == 11 ? 2.2 : k == 7 ? 1.6 : k == 8 ? 1.4 : k == 9 ? 2.4 : 1.8;
           float much = k == 4 ? .35 : k == 0 ? .7 : k == 1 ? .34 : k == 5 ? .5 : k == 8 ? .6 : k == 10 ? 0. : k == 6 || k == 11 ? .6 : k == 2 ? 1.25 : .9, deep = k == 4 ? .35 : k == 1 ? .4 : k == 5 || k == 10 ? 0. : k == 2 ? 1.7 : k == 9 ? 1.1 : .9, dull = k == 1 ? .4 : k == 4 ? .52 : k == 7 ? .4 : k == 8 ? .52 : k == 9 ? .5 : k == 10 ? .06 : k == 12 ? .58 : k == 6 || k == 11 ? .68 : .88;
-          photo(p, normalize(vObjN + 1e-5), float(k), size, tone, slope, rough);
+          photo(p, normalize(vObjN + 1e-5), float(sheet), brick ? (sheet == 22 ? .85 : 1.25) : size, tone, slope, rough);
           if (face) { tone = texture(uPhoto, vec3(vSpot, 16.)).rgb * 2.; much = 1.; }
           ${cut ? `if (frond) { float a = texture(uRelief, vec3(vSpot, 18.)).b; vec2 sz = fwidth(vSpot) * 512.; if (a < .5 - .32 * clamp(log2(max(max(sz.x, sz.y), 1.)) * .4, 0., 1.)) discard; tone = texture(uPhoto, vec3(vSpot, 18.)).rgb * 2.; much = 1.; dull = .62; }` : ''}
+          if (coat) { tone = texture(uPhoto, vec3(vSpot, floor(vKind + .5))).rgb * 2.; tone = mix(tone, vec3(.62), clamp((vKind - floor(vKind + .5)) * 2.2, 0., 1.)); much = 1.; }
+          if (brick) { diffuseColor.rgb *= 1.7; much = 1.; deep = 2.; dull = sheet == 22 ? .84 : .62; }
           if (worn) tone *= texture(uPhoto, vec3(vSpot, 17.)).rgb * 2.;
           if (k == 5) normal = normalize(vNormal);
           if (k == 6 || k == 11) normal = normalize(mix(normal, normalize(vNormal), .7));
@@ -120,12 +122,14 @@ function sculpted(o, rim, sway = 0, crowd = false, dying = false, cut = false) {
           normal = bump2(normal, -vViewPosition, dot(slope, dFdx(p)), dot(slope, dFdy(p)), deep * .8);
           if (worn) { vec3 e = -vViewPosition, q0 = dFdx(e), q1 = dFdy(e); vec2 s0 = dFdx(vSpot), s1 = dFdy(vSpot); vec3 a = cross(q1, normal), b = cross(normal, q0), T = a * s0.x + b * s1.x, B = -(a * s0.y + b * s1.y); float m = max(dot(T, T), dot(B, B)); vec2 f = (texture(uRelief, vec3(vSpot, 17.)).xy * 2. - 1.) * 1.3 * (m > 0. ? inversesqrt(m) : 0.); normal = normalize(normal + (T * f.x + B * f.y) * (gl_FrontFacing ? 1. : -1.)); }
           if (face) normal = bump(normal, -vViewPosition, texture(uRelief, vec3(vSpot, 16.)).r, .0035 * keep(px, 90.));
+          if (coat) { vec4 r = texture(uRelief, vec3(vSpot, floor(vKind + .5))); normal = bump(normal, -vViewPosition, r.r, .007 * keep(px, 90.)); rough = mix(.5, r.b, .8); }
           #endif
           diffuseColor.rgb *= max(mix(vec3(1.), tone, much), .05); roughnessFactor = clamp(dull + (rough - .5) * .7, .05, 1.);
           vec3 up = inverseTransformDirection(normal, viewMatrix); float top = clamp(up.y, 0., 1.);
-          if (k == 1) { float worn = smoothstep(.5, .72, big); metalnessFactor = .88 - worn * .45; roughnessFactor = clamp(roughnessFactor + worn * .2, .16, 1.); diffuseColor.rgb = mix(diffuseColor.rgb * 1.25 + .02, diffuseColor.rgb * vec3(.66, .47, .34), worn * .35); soak = .1; }
+          if (k == 1) { float worn = smoothstep(.5, .72, big); metalnessFactor = .88 - worn * .45; roughnessFactor = clamp(roughnessFactor + worn * .2, .16, 1.); diffuseColor.rgb = mix(diffuseColor.rgb * 1.25 + .02, diffuseColor.rgb * vec3(.66, .47, .34), worn * .35); diffuseColor.rgb *= mix(vec3(.5, .46, .42), vec3(1.), smoothstep(.22, .5, big + (GRIT - .5) * .25)); roughnessFactor = min(1., roughnessFactor + .22 * smoothstep(.5, .25, big)); soak = .1; } // tarnish
           else if (k == 2) { diffuseColor.rgb *= .92 + v * .6; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.62, .76, .44), smoothstep(.52, .78, big) * .55 * clamp(up.y + .5, 0., 1.)); }
           else if (k == 3) diffuseColor.rgb *= .92 + v * .4;
+          else if (k == 8) { float old = smoothstep(.62, .3, big) * .75 + .25 * GRIT; diffuseColor.rgb *= mix(vec3(1.), vec3(.56, .43, .29), old); } // old bone yellows and holds dirt
           else if (k == 4) { diffuseColor.rgb *= .97 + v * .25; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, .84, .78), smoothstep(.45, .7, big) * .4); soak = .4; }
           else if (k == 5) { diffuseColor.rgb *= .85 + v * .7; soak = .5; }
           else if (k == 7 || k == 9) { diffuseColor.rgb *= .95 + v * .5; soak = .2; }
@@ -135,7 +139,7 @@ function sculpted(o, rim, sway = 0, crowd = false, dying = false, cut = false) {
           diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol, uDust * .38 * top * (.5 + big));
           diffuseColor.rgb *= 1. - uWet * .32 * soak; roughnessFactor = mix(roughnessFactor, .2, uWet * (.35 + .4 * top) * (k == 6 || k == 11 ? .5 : 1.));
         }`)
-      .replace('#include <opaque_fragment>', `int kd = int(vKind + .5); if (kd == 16) kd = 4; else if (kd == 17) kd = 0; else if (kd == 18) kd = 5; { float edge = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+      .replace('#include <opaque_fragment>', `int kd = int(vKind + .5); if (kd == 16) kd = 4; else if (kd == 17) kd = 0; else if (kd == 18) kd = 5; else if (kd > 21) kd = 2; else if (kd > 18) kd = 6; { float edge = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
           if (kd == 4) outgoingLight += diffuseColor.rgb * vec3(.42, .13, .07) * (.25 + edge * edge * .5) * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse * .35 + .04); // light that has gone through thin skin
           #if NUM_DIR_LIGHTS > 0
           if (kd == 5) { vec3 L = directionalLights[0].direction; outgoingLight += diffuseColor.rgb * directionalLights[0].color * vec3(.9, 1., .35) * pow(max(dot(normalize(-vViewPosition), L), 0.), 3.) * .12; } // sun through leaves
@@ -161,15 +165,21 @@ export const leafMat = sculpted({}, 0.8, 0.012, false, false, true); // plants w
 export const leafShadow = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); leafShadow.onBeforeCompile = s => { s.uniforms.uRelief = air.uRelief; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kind; varying vec3 vCut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = vec3(uv, kind);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vCut; uniform mediump sampler2DArray uRelief;').replace('#include <map_fragment>', '#include <map_fragment>\nif (vCut.z > 17.5 && texture(uRelief, vec3(vCut.xy, 18.)).b < .4) discard;'); }; leafShadow.customProgramCacheKey = () => 'leaf-shadow';
 export const ghostMat = sculpted({ transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, 5);
 export const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-glowMat.onBeforeCompile = s => { // hot in the middle, deeper colour towards the edge, so lamps and orbs look round
-  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGn, vGp;').replace('#include <project_vertex>', '#include <project_vertex>\nvGn = normalMatrix * normal; vGp = -mvPosition.xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGn, vGp;')
-    .replace('#include <opaque_fragment>', `{ float f = abs(dot(normalize(vGn + vec3(1e-6)), normalize(vGp))); vec3 deep = outgoingLight * outgoingLight * .75; outgoingLight = mix(deep, outgoingLight * 1.2, smoothstep(.15, .95, f)); }\n#include <opaque_fragment>`);
+glowMat.onBeforeCompile = s => { // like hot glass or a lit brew: bright inside, dark towards the edge, slowly stirring, with a glint of the sky
+  Object.assign(s.uniforms, { uNoise: air.uNoise, uTime: air.uTime });
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGn, vGp, vGo;').replace('#include <project_vertex>', '#include <project_vertex>\nvGn = normalMatrix * normal; vGp = -mvPosition.xyz; vGo = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGn, vGp, vGo; uniform sampler2D uNoise; uniform float uTime;')
+    .replace('#include <opaque_fragment>', `{ vec3 n = normalize(vGn + vec3(1e-6)), v = normalize(vGp); float f = abs(dot(n, v)); vec2 q = vGo.xy * .21 + vGo.zx * .13; float a = texture2D(uNoise, q + vec2(uTime * .006, -uTime * .011)).r, b = texture2D(uNoise, q * 2.3 - vec2(uTime * .009, uTime * .017) + a * .2).r, stir = clamp((a * .6 + b * .4 - .36) * 4.2, 0., 1.);
+      vec3 deep = outgoingLight * outgoingLight * .42; outgoingLight = mix(deep, outgoingLight * 1.12, smoothstep(.1, 1., f) * (.3 + .7 * stir)); outgoingLight += vec3(.75, .85, 1.) * pow(max(dot(n, normalize(v + vec3(-.5, .9, .25))), 1e-4), 90.) * .8 + vec3(.35, .42, .5) * pow(1. - f, 4.) * .35; }\n#include <opaque_fragment>`);
 };
+// Fire: every flame is one card that turns to the eye and burns upwards. "uv" is the corner, "heat" its width and height.
+export const flameMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, vertexColors: true, uniforms: { uNoise: air.uNoise, uTime: air.uTime },
+  vertexShader: 'attribute vec2 heat; varying vec2 vUv; varying vec3 vC; varying float vS; void main(){ vUv = uv * 2. - 1.; vC = color; mat4 M = modelViewMatrix; float z = 1.;\n#ifdef USE_INSTANCING\nM = modelViewMatrix * instanceMatrix; z = length(instanceMatrix[1].xyz);\n#endif\nvec4 p = M * vec4(position, 1.); vS = fract(position.x * 7.3 + position.z * 3.1 + heat.y * 5.) * 9.; vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), side = normalize(cross(up, normalize(-p.xyz))); p.xyz += side * vUv.x * heat.x * 1.7 * z + up * uv.y * heat.y * 1.35 * z + normalize(-p.xyz) * .06; gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform sampler2D uNoise; uniform float uTime; varying vec2 vUv; varying vec3 vC; varying float vS; void main(){ float y = vUv.y * .5 + .5, t = uTime; float n = texture2D(uNoise, vec2(vUv.x * .055 + vS, y * .075 - t * .085)).r, m = texture2D(uNoise, vec2(vUv.x * .13 + vS * 2., y * .16 - t * .17)).r; float w = pow(max(1. - y, 1e-3), .75) * smoothstep(-.08, .22, y) * .85, x = vUv.x + (n - .5) * 1.5 * y + (m - .5) * .5 * y; float d = abs(x) / max(w, .02), body = 1. - d + (m - .5) * 1.1 * (.35 + y); float a = smoothstep(0., .45, body) * smoothstep(1., .72, y + (n - .5) * .6); if (a < .01) discard; float hot = clamp(body * 1.25 - y * .55, 0., 1.); vec3 c = mix(vC * vC * .6, vC * 1.15, smoothstep(.0, .5, hot)); c = mix(c, vec3(1.25, 1.15, .95) * (.3 + .7 * vC), smoothstep(.55, 1., hot)); gl_FragColor = vec4(c * a * .62, a * .5); }' });
 
 // The batch versions of the three materials units are made of.
 const spirit = { transparent: true, opacity: 0.68, emissive: 0x2c4450, side: THREE.FrontSide }, glowing = glowMat.clone(); glowing.onBeforeCompile = s => { glowMat.onBeforeCompile(s); s.vertexShader = s.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\nvColor.rgb = color;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 bentN = normal;\n#ifdef USE_INSTANCING_COLOR\nbend(transformed, bentN, instanceColor.x);\n#endif').replace('normalMatrix * normal', 'normalMatrix * bentN'); bending(s); }; glowing.customProgramCacheKey = () => 'glow-crowd';
-const CROWD = new Map([[solidMat, { alive: sculpted({}, 1.2, 0, true), dying: sculpted({}, 1.2, 0, true, true) }], [ghostMat, { alive: sculpted(spirit, 5, 0, true), dying: sculpted(spirit, 5, 0, true, true) }], [glowMat, { alive: glowing, dying: glowing }]]);
+const CROWD = new Map([[solidMat, { alive: sculpted({}, 1.2, 0, true), dying: sculpted({}, 1.2, 0, true, true) }], [ghostMat, { alive: sculpted(spirit, 5, 0, true), dying: sculpted(spirit, 5, 0, true, true) }], [glowMat, { alive: glowing, dying: glowing }], [flameMat, { alive: flameMat, dying: flameMat }]]);
 export const crowdOf = m => CROWD.get(m);
 export const crowdMats = () => [...CROWD.values()].flatMap(c => [c.alive, c.dying]);
 

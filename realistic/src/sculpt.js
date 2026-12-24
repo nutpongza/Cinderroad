@@ -102,12 +102,20 @@ export class Clay {
 // Single hairs planted on a surface. grow(p, n) returns [x, y, z, length] for a hair, or nothing where it is bald.
 export const hair = (...a) => piece(() => fur(...a));
 function fur(geo, count, wide, color, grow, seed = 1, wild = 0.35) {
-  const P = geo.attributes.position, M = geo.attributes.normal, pos = [], nor = [], paint = [], rnd = i => { const v = Math.sin(i * 91.7 + seed * 13.1) * 43758.5453; return v - Math.floor(v); }, list = Array.isArray(color) ? color.map(col) : [col(color)];
+  const P = geo.attributes.position, M = geo.attributes.normal, pos = [], nor = [], paint = [], spots = [], rnd = i => { const v = Math.sin(i * 91.7 + seed * 13.1) * 43758.5453; return v - Math.floor(v); }, list = Array.isArray(color) ? color.map(col) : [col(color)];
+  const even = geo.userData.even && evenly(geo);
   for (let i = 0; i < count; i++) {
-    const v = Math.floor(rnd(i) * P.count), p = [P.getX(v), P.getY(v), P.getZ(v)], n = [M.getX(v), M.getY(v), M.getZ(v)], g = grow(p, n, rnd(i + 0.5)); if (!g) continue;
+    if (even) even(rnd(i), rnd(i + 0.8), rnd(i + 0.9)); const v = even ? 0 : Math.floor(rnd(i) * P.count), p = even ? even.p : [P.getX(v), P.getY(v), P.getZ(v)], n = even ? even.n : [M.getX(v), M.getY(v), M.getZ(v)], g = grow(p, n, rnd(i + 0.5)); if (!g) continue;
     let [x, y, z, L] = g; const l = Math.hypot(x, y, z) || 1, j = wild; x = x / l + (rnd(i + 0.1) - 0.5) * j; y = y / l + (rnd(i + 0.2) - 0.5) * j; z = z / l + (rnd(i + 0.3) - 0.5) * j; L *= 0.65 + rnd(i + 0.4) * 0.7;
-    let a = y * n[2] - z * n[1], b = z * n[0] - x * n[2], c = x * n[1] - y * n[0]; const w = wide * (0.7 + rnd(i + 0.6) * 0.6) / (Math.hypot(a, b, c) || 1); a *= w; b *= w; c *= w; const s = 0.006, q = [p[0] - n[0] * s, p[1] - n[1] * s, p[2] - n[2] * s], C = list[i % list.length], t = 0.75 + rnd(i + 0.7) * 0.4;
-    pos.push(q[0] - a, q[1] - b, q[2] - c, q[0] + a, q[1] + b, q[2] + c, q[0] + x * L, q[1] + y * L, q[2] + z * L); for (let u = 0; u < 3; u++) { nor.push(...n); const k = u < 2 ? 0.6 * t : 1.12 * t; paint.push(C[0] * k, C[1] * k, C[2] * k); }
+    let a = y * n[2] - z * n[1], b = z * n[0] - x * n[2], c = x * n[1] - y * n[0]; const w = wide * (0.7 + rnd(i + 0.6) * 0.6) / (Math.hypot(a, b, c) || 1); a *= w; b *= w; c *= w; const s = 0.006, q = [p[0] - n[0] * s, p[1] - n[1] * s, p[2] - n[2] * s], L0 = list[i % list.length], C = even && geo.userData.even !== 'plain' ? L0.map((v, e) => v * even.c[e]) : L0, t = 0.75 + rnd(i + 0.7) * 0.4;
+    pos.push(q[0] - a, q[1] - b, q[2] - c, q[0] + a, q[1] + b, q[2] + c, q[0] + x * L, q[1] + y * L, q[2] + z * L); for (let u = 0; u < 3; u++) { if (even) spots.push(...even.uv); nor.push(...n); const k = u < 2 ? 0.6 * t : 1.12 * t; paint.push(C[0] * k, C[1] * k, C[2] * k); }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 3)); return g;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('paint', new THREE.Float32BufferAttribute(paint, 3)); if (even) g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(spots), 2, true)); return g;
+}
+// Real animals have few, large triangles: this picks places evenly all over them, and where each place lies in the picture of the coat.
+function evenly(geo) {
+  const P = geo.attributes.position.array, M = geo.attributes.normal.array, U = geo.attributes.uv.array, K = geo.attributes.paint.array, I = geo.index.array, sum = new Float32Array(I.length / 3); let all = 0;
+  for (let t = 0; t < sum.length; t++) { const [a, b, c] = [I[t * 3] * 3, I[t * 3 + 1] * 3, I[t * 3 + 2] * 3], x = P[b] - P[a], y = P[b + 1] - P[a + 1], z = P[b + 2] - P[a + 2], u = P[c] - P[a], v = P[c + 1] - P[a + 1], w = P[c + 2] - P[a + 2]; all += Math.hypot(y * w - z * v, z * u - x * w, x * v - y * u); sum[t] = all; }
+  const pick = (r, s, q) => { let lo = 0, hi = sum.length - 1; const want = r * all; while (lo < hi) { const m = lo + hi >> 1; if (sum[m] < want) lo = m + 1; else hi = m; } if (s + q > 1) { s = 1 - s; q = 1 - q; } const k = [I[lo * 3], I[lo * 3 + 1], I[lo * 3 + 2]], w = [1 - s - q, s, q], mix = (A, n) => Array.from({ length: n }, (_, e) => A[k[0] * n + e] * w[0] + A[k[1] * n + e] * w[1] + A[k[2] * n + e] * w[2]); pick.p = mix(P, 3); pick.n = mix(M, 3); pick.uv = mix(U, 2); pick.c = mix(K, 3); };
+  return pick;
 }

@@ -11,8 +11,9 @@ function raw(name, far) {
   const [buf, start] = data, p = list[name], L = p.lod[far], A = (T, i, n) => new T(buf, start + L.at[i], n), P = A(Uint16Array, 0, L.n * 3), pos = new Float32Array(L.n * 3), nor = new Float32Array(L.n * 3), N = A(Int8Array, 1, L.n * 3), C = A(Uint8Array, 2, L.n * 3), col = new Float32Array(L.n * 3), uv = new Uint16Array(L.n * 2), T = p.uv ? A(Uint16Array, 3, L.n * 2) : null;
   for (let i = 0; i < pos.length; i++) { const a = i % 3; pos[i] = p.lo[a] + (p.hi[a] - p.lo[a]) * P[i] / 65535; nor[i] = N[i] / 127; col[i] = (C[i] / 255) ** 2 * 2; }
   if (T) for (let i = 0; i < L.n; i++) { if (!name.startsWith('head')) { uv[i * 2] = T[i * 2]; uv[i * 2 + 1] = 65535 - T[i * 2 + 1]; } else { uv[i * 2] = clamp((T[i * 2] / 65535 - 0.63) / 0.37, 0.002, 0.998) * 65535; uv[i * 2 + 1] = clamp(Math.abs(1 - T[i * 2 + 1] / 65535 - 0.5172) / 0.37, 0.002, 0.998) * 65535; } } // the photograph holds half a face
-  const r = { hold: L.at[5] >= 0 ? A(Uint8Array, 5, L.n * 4) : null, whole: !T || !name.startsWith('head'), pos, nor, col, uv, ix: A(Uint16Array, 4, L.i) }; made.set(key, r); return r;
+  const r = { hold: L.at[5] >= 0 ? A(Uint8Array, 5, L.n * 4).slice() : null, whole: !T || !name.startsWith('head'), pos, nor, col, uv, ix: A(Uint16Array, 4, L.i) }; if (L.at[6] >= 0) r.hold.tail = A(Uint8Array, 6, L.n); made.set(key, r); return r;
 }
+export const joints = name => { if (!list) open(); return list[name].joints; };
 // skin: colour. o.flip: the other side of the body. o.at(x, y, z): moves a point. o.tone(x, y, z, c): changes its colour.
 export function flesh(name, far, skin, o = {}) {
   const r = raw(name, far), n = r.pos.length / 3, c = new THREE.Color(skin), pos = r.pos.slice(), nor = r.nor.slice(), col = new Float32Array(n * 3), ix = r.ix.slice(), t = [0, 0, 0];

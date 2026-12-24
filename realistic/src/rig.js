@@ -114,6 +114,22 @@ export function beastRig({ L, h, y, f, hy, hz, tail }) {
   };
   return new Rig('beast', b, limbs, { hold, L, h, y, f, feet, reach: h * 0.97 + 0.02 });
 }
+// Real animals: the skin itself knows how much of each point goes with every leg and the tail. Anything laid on it later goes with the nearest point of the skin.
+export function animalRig(J, body) {
+  const feet = [[-1, 1], [1, -1], [1, 1], [-1, -1]], T = J.tail, [bx, by, bz] = J.body; void bx;
+  const b = [['hips', null, 0, by, bz], ['rump', 'hips', ...J.rump], ['chest', 'hips', ...J.chest], ['neck', 'chest', ...J.neck], ['head', 'neck', ...J.head], ['tail1', 'rump', ...T[0]], ['tail2', 'tail1', ...T[1]], ['tail3', 'tail2', ...T[2]]];
+  const legs = feet.map(([s, e], i) => { const L = e > 0 ? J.front : J.rear; L.forEach(([x, y, z], q) => b.push([['up', 'low', 'paw'][q] + i, q ? ['up', 'low'][q - 1] + i : e > 0 ? 'chest' : 'rump', s * x, y, z])); return [['up' + i, 'low' + i, 'paw' + i, [0, 0, e]], L]; });
+  const far = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]), nk = [0, 1, 2].map(a => J.head[a] - J.neck[a]), nl = Math.hypot(...nk), tl = far(T[0], T[1]), tm = tl + far(T[1], T[2]), len = J.chest[2] - J.rump[2], reach = Math.min(...[J.front, J.rear].map(L => far(L[0], L[1]) + far(L[1], L[2])));
+  const own = (hold, i, x, y, z, add) => {
+    let k = 1; for (let n = 0; n < 4; n++) { const w = hold[i + n] / 255; if (w < 0.01) continue; k -= w; const L = legs[n][1], d = L[0][1] - y; along(d, ['up' + n, 'low' + n, 'paw' + n], [[L[0][1] - L[1][1], 0.045], [L[0][1] - L[2][1], 0.03]], add, w); }
+    if (k < 0.01) return; const t = hold.tail[i >> 2] / 255; if (t > 0.01) { along(far([0, y, z], T[0]), ['tail1', 'tail2', 'tail3'], [[tl, tl * 0.4], [tm, tl * 0.4]], add, k * t); k *= 1 - t; }
+    const q = ((y - J.neck[1]) * nk[1] + (z - J.neck[2]) * nk[2]) / nl, f = S(-0.14, 0.12, q); if (f > 0.01) along(q, ['neck', 'head'], [[nl - 0.02, 0.09]], add, k * f); if (f < 0.99) along(z, ['rump', 'hips', 'chest'], [[(J.rump[2] + bz) / 2, len * 0.22], [(bz + J.chest[2]) / 2, len * 0.22]], add, k * (1 - f));
+  };
+  const P = body.attributes.position.array, H = body.userData.hold, C = 0.09, grid = new Map(), key = (x, y, z) => (x + 99) * 40000 + (y + 99) * 200 + z + 99; for (let i = 0; i < P.length; i += 3) { const q = key(Math.floor(P[i] / C), Math.floor(P[i + 1] / C), Math.floor(P[i + 2] / C)); grid.has(q) ? grid.get(q).push(i) : grid.set(q, [i]); }
+  const near = (x, y, z) => { let d = 1e9, r = 0; const a = Math.floor(x / C), c = Math.floor(y / C), e = Math.floor(z / C), look = i => { const u = P[i] - x, v = P[i + 1] - y, w = P[i + 2] - z, q = u * u + v * v + w * w; if (q < d) { d = q; r = i; } }; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) grid.get(key(a + i, c + j, e + k))?.forEach(look); if (d > 1) for (let i = 0; i < P.length; i += 3) look(i); return r; };
+  const hold = (part, x, y, z, add, mine, i) => { if (mine) return own(mine, i, x, y, z, add); const n = near(x, y, z); own(H, n / 3 * 4, P[n], P[n + 1], P[n + 2], add); };
+  return new Rig('beast', b, legs.map(l => l[0]), { hold, h: J.front[0][1] - 0.12, y: by, feet, reach, near });
+}
 // Birds, bats and moths. beats: wing beats per second.
 export function flyerRig({ head = true, beats = 2, glide = 0 }) {
   const b = [['hips', null, 0, 0, 0], ['head', 'hips', 0, 0.05, 0.24], ['tail', 'hips', 0, 0, -0.18]]; for (const i of [0, 1]) { const s = i * 2 - 1; b.push(['in' + i, 'hips', s * 0.09, 0.05, 0.12], ['out' + i, 'in' + i, s * 0.45, 0.09, 0.18], ['tip' + i, 'out' + i, s * 0.76, 0.08, 0.14]); }
