@@ -18,6 +18,13 @@ function piece(make) {
   if (job.made && performance.now() > job.until) throw LATER;
   job.made++; job.i++; const g = make(); job.list.push(g); return g;
 }
+// A larger part that may hold pieces of its own. Once it is finished only the result is kept, so later runs skip all of its work.
+export function part(make) {
+  if (!job) return make(); const list = job.list, i = job.i; let box = list[i];
+  if (!box) { if (job.made && performance.now() > job.until) throw LATER; list.push(box = { steps: [], done: null }); }
+  if (!box.done) { job.list = box.steps; job.i = 0; try { box.done = [make()]; box.steps = null; job.made++; } finally { job.list = list; } }
+  job.i = i + 1; return box.done[0];
+}
 
 export class Clay {
   // melt: how far lumps flow into each other. color: starting colour.

@@ -203,33 +203,33 @@ export const CREEPS = {
   rat: { name: 'Gutter Rats', hp: 0.55, speed: 3.6, coin: 0.6, armor: 0, ward: 0, size: 0.75 },
   wolf: { name: 'Grey Wolves', hp: 0.8, speed: 4.6, coin: 0.9, armor: 0, ward: 0, size: 1, tag: 'Fast' },
   boar: { name: 'Bristle Boars', hp: 1.7, speed: 2.7, coin: 1.5, armor: 0.25, ward: 0, size: 1.05 },
-  raven: { name: 'Carrion Ravens', hp: 0.7, speed: 3.7, coin: 1, armor: 0, ward: 0, air: true, size: 1 },
-  spider: { name: 'Brood Spiders', hp: 0.9, speed: 3.2, coin: 0.8, armor: 0, ward: 0.1, split: 2, size: 1, tag: 'Splits' },
+  raven: { name: 'Bonewing Wyverns', hp: 0.7, speed: 3.7, coin: 1, armor: 0, ward: 0, air: true, size: 1.25 },
+  spider: { name: 'Dread Spiders', hp: 0.9, speed: 3.2, coin: 0.8, armor: 0, ward: 0.1, split: 2, size: 1, tag: 'Splits' },
   spiderling: { name: 'Spiderlings', hp: 0.25, speed: 4.2, coin: 0.15, armor: 0, ward: 0, size: 0.5 },
-  bat: { name: 'Cave Bats', hp: 0.5, speed: 4.7, coin: 0.6, armor: 0, ward: 0, air: true, size: 0.8 },
-  stag: { name: 'Blighted Stags', hp: 1.2, speed: 4.9, coin: 1.1, armor: 0.1, ward: 0.1, size: 1.1, tag: 'Fast' },
+  bat: { name: 'Bloodwing Fiends', hp: 0.5, speed: 4.7, coin: 0.6, armor: 0, ward: 0, air: true, size: 1.05 },
+  stag: { name: 'Plague Stags', hp: 1.2, speed: 4.9, coin: 1.1, armor: 0.1, ward: 0.1, size: 1.1, tag: 'Fast' },
   scorpion: { name: 'Iron Scorpions', hp: 1.4, speed: 2.7, coin: 1.4, armor: 0.55, ward: 0, size: 1.1 },
-  serpent: { name: 'Marsh Serpents', hp: 1.9, speed: 2.9, coin: 1.6, armor: 0.1, ward: 0.2, regen: 0.025, size: 1.1, tag: 'Heals' },
-  raider: { name: 'Ogre Raiders', hp: 2.6, speed: 2.2, coin: 2.2, armor: 0.3, ward: 0, size: 1.3 },
-  ghost: { name: 'Lost Ghosts', hp: 0.9, speed: 3, coin: 1.2, armor: 0.7, ward: 0, size: 1 },
-  outcast: { name: 'Elf Outcasts', hp: 1, speed: 4, coin: 1.2, armor: 0, ward: 0.5, size: 1 },
+  serpent: { name: 'Marsh Hydras', hp: 1.9, speed: 2.9, coin: 1.6, armor: 0.1, ward: 0.2, regen: 0.025, size: 1.1, tag: 'Heals' },
+  raider: { name: 'Ogre Ravagers', hp: 2.6, speed: 2.2, coin: 2.2, armor: 0.3, ward: 0, size: 1.3 },
+  ghost: { name: 'Wailing Wraiths', hp: 0.9, speed: 3, coin: 1.2, armor: 0.7, ward: 0, size: 1 },
+  outcast: { name: 'Wendigos', hp: 1, speed: 4, coin: 1.2, armor: 0, ward: 0.5, size: 1 },
   oathless: { name: 'Oathless Knights', hp: 1.8, speed: 2.6, coin: 1.7, armor: 0.55, ward: 0.1, size: 1.1 },
   imp: { name: 'Cinder Imps', hp: 0.9, speed: 3.9, coin: 1, armor: 0, ward: 0.6, size: 0.85 },
   // resist: the share of every slow, root and stun they shake off. Slowing towers will not hold these; damage and reach will.
-  runner: { name: 'Ash Runners', hp: 0.8, speed: 5.9, coin: 1, armor: 0, ward: 0.1, resist: 0.85, size: 0.95, tag: 'Very fast, resists slows and roots' },
-  ram: { name: 'Ironhoof Rams', hp: 1.5, speed: 4.6, coin: 1.5, armor: 0.3, ward: 0, resist: 0.85, size: 1.15, tag: 'Fast, resists slows and roots' },
+  runner: { name: 'Hellhounds', hp: 0.8, speed: 5.9, coin: 1, armor: 0, ward: 0.1, resist: 0.85, size: 0.95, tag: 'Very fast, resists slows and roots' },
+  ram: { name: 'Ironhoof Minotaurs', hp: 1.5, speed: 4.6, coin: 1.5, armor: 0.3, ward: 0, resist: 0.85, size: 1.15, tag: 'Fast, resists slows and roots' },
   // Bosses
-  greymaw: { name: 'Old Greymaw', boss: true, hp: 16, speed: 2.1, coin: 14, armor: 0.1, ward: 0.1, size: 2 },
+  greymaw: { name: 'Greymaw the Behemoth', boss: true, hp: 16, speed: 2.1, coin: 14, armor: 0.1, ward: 0.1, size: 2 },
   skitter: { name: 'Queen Skitter', boss: true, hp: 18, speed: 2.2, coin: 16, armor: 0.2, ward: 0.2, split: 10, size: 2.3, tag: 'Splits' },
-  wyrm: { name: 'The Drowned Wyrm', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.4, tag: 'Heals' },
+  wyrm: { name: 'The Drowned Hydra', boss: true, hp: 20, speed: 2, coin: 20, armor: 0.25, ward: 0.35, regen: 0.004, size: 2.2, tag: 'Heals' },
   // Mini bosses: a round of their own after waves 10 and 20. They call helpers like the final bosses do.
-  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 40, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
-  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 45, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
+  gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 40, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.6, tag: 'Calls helpers' },
+  aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 45, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.5, tag: 'Calls helpers' },
   // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, helpers every few seconds, and a turn at 66% and 33% health.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 105, speed: 0.72, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 120, speed: 0.75, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 127.5, speed: 0.55, coin: 30, armor: 0.25, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 135, speed: 0.68, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 105, speed: 0.72, coin: 30, armor: 0.25, ward: 0.25, size: 3, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 120, speed: 0.75, coin: 30, armor: 0.15, ward: 0.35, size: 2.7, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 127.5, speed: 0.55, coin: 30, armor: 0.25, ward: 0.15, size: 2.9, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 135, speed: 0.68, coin: 30, armor: 0.25, ward: 0.3, size: 2.9, tag: 'Calls helpers' },
 };
 
 // What a boss does when its health first falls to these shares. Each share triggers once, even if one blow skips past it.
@@ -249,43 +249,41 @@ for (const id in TURNS) Object.assign(CREEPS[id], { turn: TURNS[id], tag: `Calls
 
 // Each clan is attacked by the others. A foe fills the role of one of the creeps above ('as': same health, speed and
 // resistances, so every line-up is equally hard) but belongs to a clan and looks the part. 'look' picks its trail and how it dies.
-const HOME = { boar: 'ogre', raider: 'ogre', ram: 'ogre', greymaw: 'ogre', gorrund: 'ogre', outcast: 'elf', stag: 'elf', serpent: 'elf', oathless: 'human', aldous: 'human', spider: 'veil', spiderling: 'veil', skitter: 'veil', bat: 'veil', ghost: 'veil', imp: 'veil', runner: 'veil' };
+const HOME = { raven: 'ogre', raider: 'ogre', ram: 'ogre', greymaw: 'ogre', gorrund: 'ogre', outcast: 'elf', stag: 'elf', serpent: 'elf', wyrm: 'elf', oathless: 'human', aldous: 'human', spider: 'veil', spiderling: 'veil', skitter: 'veil', bat: 'veil', ghost: 'veil', imp: 'veil', runner: 'veil', scorpion: 'dwarf' };
 for (const id in HOME) CREEPS[id].from = HOME[id];
 const foe = (id, as, from, name, look, more) => { CREEPS[id] = { ...CREEPS[as], name, as, from, look, ...more }; };
-// Elf
-foe('sprite', 'rat', 'elf', 'Thorn Sprites', 'sprite'); foe('hawk', 'raven', 'elf', 'Silverbough Hawks', 'hawk'); foe('lynx', 'wolf', 'elf', 'Moon Lynxes', 'wolf');
-foe('treant', 'raider', 'elf', 'Bark Wardens', 'treant'); foe('dryad', 'ghost', 'elf', 'Grove Spirits', 'ghost'); foe('moonling', 'imp', 'elf', 'Moonfire Adepts', 'moonling');
-foe('thornbud', 'spiderling', 'elf', 'Thornbuds', 'spiderling'); foe('thornling', 'spider', 'elf', 'Thorn Crawlers', 'spider', { brood: 'thornbud' });
-foe('thornqueen', 'skitter', 'elf', 'The Briar Mother', 'skitter', { brood: 'thornbud' }); foe('elder', 'greymaw', 'elf', 'Old Hollowroot', 'treant');
-foe('ysmere', 'aldous', 'elf', 'Ysmere of the Silver Thorn', 'outcast');
-// Human
-foe('terrier', 'rat', 'human', 'Camp Terriers', 'rat'); foe('levy', 'boar', 'human', 'Shield Levies', 'levy'); foe('falcon', 'raven', 'human', 'Hunting Falcons', 'hawk');
-foe('dove', 'bat', 'human', 'War Pigeons', 'hawk'); foe('hound', 'wolf', 'human', 'War Hounds', 'wolf'); foe('halberd', 'raider', 'human', 'Hold Halberdiers', 'oathless'); foe('charger', 'stag', 'human', 'Riderless Chargers', 'charger');
-foe('courier', 'runner', 'human', 'Courier Steeds', 'courier'); foe('destrier', 'ram', 'human', 'Barded Destriers', 'ram'); foe('cart', 'scorpion', 'human', 'Siege Carts', 'cart');
-foe('bray', 'greymaw', 'human', 'Ser Bray of the Ford', 'oathless'); foe('odo', 'gorrund', 'human', 'Marshal Odo Hartwell', 'aldous');
-// Ogre
-foe('runt', 'rat', 'ogre', 'Mudtooth Runts', 'runt'); foe('vulture', 'raven', 'ogre', 'Bone Vultures', 'raven'); foe('hyena', 'wolf', 'ogre', 'Camp Hyenas', 'wolf');
-foe('boulder', 'scorpion', 'ogre', 'Spiked Boulders', 'boulder'); foe('bogshaman', 'serpent', 'ogre', 'Bog Shamans', 'bogshaman'); foe('mire', 'wyrm', 'ogre', 'Old Mother Mire', 'bogshaman');
+// Elf: what the old forest turned into
+foe('wyvern', 'raven', 'elf', 'Briar Wyverns', 'drake'); foe('moonfang', 'wolf', 'elf', 'Moonfang Panthers', 'moonfang'); foe('treant', 'raider', 'elf', 'Bark Wardens', 'treant');
+foe('dryad', 'ghost', 'elf', 'Antlered Banshees', 'ghost'); foe('moonling', 'imp', 'elf', 'Moonfire Satyrs', 'moonling'); foe('thornbud', 'spiderling', 'elf', 'Thornbuds', 'spiderling');
+foe('thornling', 'spider', 'elf', 'Thorn Crawlers', 'spider', { brood: 'thornbud' }); foe('thornqueen', 'skitter', 'elf', 'The Briar Mother', 'skitter', { brood: 'thornbud' });
+foe('elder', 'greymaw', 'elf', 'Old Hollowroot', 'treant'); foe('ysmere', 'aldous', 'elf', 'Ysmere, the Thorn Queen', 'ysmere');
+// Human: a kingdom that would not stay buried
+foe('levy', 'boar', 'human', 'Gravebound Levies', 'levy'); foe('griffin', 'raven', 'human', 'Cursed Griffins', 'griffin'); foe('gargoyle', 'bat', 'human', 'Stone Gargoyles', 'gargoyle');
+foe('wolfman', 'wolf', 'human', 'Werewolves', 'wolfman'); foe('halberd', 'raider', 'human', 'Fallen Executioners', 'executioner'); foe('nightmare', 'stag', 'human', 'Nightmare Steeds', 'nightmare');
+foe('courier', 'runner', 'human', 'Phantom Steeds', 'phantom'); foe('destrier', 'ram', 'human', 'Dread Destriers', 'ram'); foe('bray', 'greymaw', 'human', 'Ser Bray the Headless', 'oathless');
+foe('odo', 'gorrund', 'human', 'Odo, the Golden Tyrant', 'oathless');
+// Ogre: the wild ones
+foe('tusker', 'boar', 'ogre', 'Tuskgore Butchers', 'tusker'); foe('warg', 'wolf', 'ogre', 'Ogre Wargs', 'wolf'); foe('rocktroll', 'scorpion', 'ogre', 'Boulder Trolls', 'boulder');
+foe('bogtroll', 'serpent', 'ogre', 'Bog Trolls', 'bogshaman'); foe('mire', 'wyrm', 'ogre', 'Old Mother Mire', 'bogshaman');
 // Devil & Ghost
-foe('lantern', 'raven', 'veil', 'Grave Lanterns', 'lantern'); foe('acolyte', 'outcast', 'veil', 'Hollow Acolytes', 'acolyte'); foe('boneguard', 'oathless', 'veil', 'Bone Guards', 'boneguard');
-foe('tormentor', 'raider', 'veil', 'Chain Tormentors', 'boneguard');
+foe('lantern', 'raven', 'veil', 'Flaming Skulls', 'lantern'); foe('ghoul', 'outcast', 'veil', 'Grave Ghouls', 'ghoul'); foe('boneguard', 'oathless', 'veil', 'Death Knights', 'boneguard'); foe('tormentor', 'raider', 'veil', 'Pit Fiends', 'fiend');
 // Alchemist
-foe('droplet', 'spiderling', 'mage', 'Acid Droplets', 'slime'); foe('slime', 'spider', 'mage', 'Vitriol Slimes', 'slime', { brood: 'droplet' }); foe('moth', 'bat', 'mage', 'Fume Moths', 'moth');
-foe('homunculus', 'imp', 'mage', 'Runaway Homunculi', 'homunculus'); foe('adept', 'outcast', 'mage', 'Masked Adepts', 'adept'); foe('golem', 'oathless', 'mage', 'Copper Golems', 'golem');
-foe('azoth', 'aldous', 'mage', 'Magister Azoth', 'azoth');
+foe('droplet', 'spiderling', 'mage', 'Acid Droplets', 'slime'); foe('slime', 'spider', 'mage', 'Vitriol Slimes', 'slime', { brood: 'droplet' }); foe('moth', 'bat', 'mage', 'Deathshead Moths', 'moth');
+foe('homunculus', 'imp', 'mage', 'Flesh Homunculi', 'homunculus'); foe('adept', 'outcast', 'mage', 'Plague Adepts', 'adept'); foe('golem', 'oathless', 'mage', 'Copper Golems', 'golem');
+foe('azoth', 'aldous', 'mage', 'Azoth, the Plague Magister', 'azoth');
 // Dwarf
-foe('badger', 'wolf', 'dwarf', 'Tunnel Badgers', 'wolf'); foe('ornithopter', 'raven', 'dwarf', 'Ornithopters', 'ornithopter'); foe('minecart', 'scorpion', 'dwarf', 'Slag Carts', 'minecart');
-foe('delver', 'raider', 'dwarf', 'Deep Delvers', 'delver'); foe('ironclad', 'oathless', 'dwarf', 'Hearth Ironclads', 'oathless'); foe('brokk', 'gorrund', 'dwarf', 'Thane Brokk Emberbeard', 'gorrund');
+foe('slaggolem', 'scorpion', 'dwarf', 'Slag Golems', 'slag'); foe('ornithopter', 'raven', 'dwarf', 'Clockwork Wyverns', 'ornithopter');
+foe('delver', 'raider', 'dwarf', 'Deep Delvers', 'delver'); foe('ironclad', 'oathless', 'dwarf', 'Hearth Ironclads', 'oathless'); foe('brokk', 'gorrund', 'dwarf', 'Brokk, the Living Forge', 'brokk');
 
-// Who comes instead of whom, by the clan that is defending. Used from this wave on; the first waves are the wild animals of the road.
-export const RIVALS_FROM = 3;
+// Who comes instead of whom, by the clan that is defending. The first three waves are the wild animals of the road; from this wave on only monsters come.
+export const RIVALS_FROM = 4;
 export const RIVALS = {
-  elf: { rat: 'runt', raven: 'ornithopter', wolf: 'hound', stag: 'charger', bat: 'moth', outcast: 'acolyte', oathless: 'ironclad', scorpion: 'boulder', serpent: 'bogshaman', wyrm: 'mire' },
-  human: { rat: 'sprite', raven: 'hawk', wolf: 'badger', greymaw: 'elder', spider: 'slime', raider: 'treant', oathless: 'boneguard', imp: 'homunculus', scorpion: 'minecart', aldous: 'ysmere' },
-  ogre: { rat: 'terrier', boar: 'levy', raven: 'falcon', wolf: 'lynx', greymaw: 'bray', outcast: 'adept', oathless: 'golem', raider: 'delver', scorpion: 'cart', ram: 'destrier', gorrund: 'odo' },
-  veil: { rat: 'runt', boar: 'levy', raven: 'vulture', wolf: 'hyena', spider: 'thornling', raider: 'halberd', ghost: 'dryad', bat: 'dove', imp: 'moonling', runner: 'courier', oathless: 'golem', scorpion: 'minecart', skitter: 'thornqueen', serpent: 'bogshaman', gorrund: 'brokk' },
-  mage: { rat: 'terrier', raven: 'ornithopter', wolf: 'badger', raider: 'delver', oathless: 'boneguard', scorpion: 'minecart', ghost: 'dryad', outcast: 'acolyte', bat: 'dove', wyrm: 'mire', gorrund: 'brokk' },
-  dwarf: { rat: 'sprite', raven: 'lantern', wolf: 'hyena', spider: 'slime', raider: 'tormentor', oathless: 'golem', bat: 'moth', imp: 'homunculus', outcast: 'adept', scorpion: 'boulder', ram: 'destrier', aldous: 'azoth' },
+  elf: { boar: 'tusker', wolf: 'warg', stag: 'nightmare', bat: 'moth', outcast: 'ghoul', oathless: 'ironclad', scorpion: 'rocktroll', serpent: 'bogtroll', wyrm: 'mire' },
+  human: { boar: 'tusker', raven: 'wyvern', wolf: 'moonfang', greymaw: 'elder', spider: 'slime', raider: 'treant', oathless: 'boneguard', imp: 'homunculus', scorpion: 'slaggolem', aldous: 'ysmere' },
+  ogre: { boar: 'levy', raven: 'griffin', wolf: 'wolfman', greymaw: 'bray', bat: 'gargoyle', outcast: 'adept', oathless: 'golem', raider: 'delver', ram: 'destrier', gorrund: 'odo' },
+  veil: { boar: 'levy', wolf: 'warg', spider: 'thornling', raider: 'halberd', ghost: 'dryad', bat: 'gargoyle', imp: 'moonling', runner: 'courier', oathless: 'golem', scorpion: 'slaggolem', skitter: 'thornqueen', serpent: 'bogtroll', gorrund: 'brokk' },
+  mage: { boar: 'tusker', raven: 'ornithopter', wolf: 'wolfman', raider: 'delver', oathless: 'boneguard', ghost: 'dryad', stag: 'nightmare', outcast: 'ghoul', bat: 'gargoyle', wyrm: 'mire', gorrund: 'brokk' },
+  dwarf: { boar: 'tusker', raven: 'lantern', wolf: 'warg', spider: 'slime', raider: 'tormentor', oathless: 'golem', bat: 'moth', imp: 'homunculus', outcast: 'adept', scorpion: 'rocktroll', ram: 'destrier', aldous: 'azoth' },
 };
 export const rivalOf = (clan, type) => RIVALS[clan]?.[type] || type;
 

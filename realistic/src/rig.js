@@ -2,6 +2,7 @@
 // All bones rest unturned, so a bone is just a point. Forward is +Z. Side 0 is x < 0, side 1 is x > 0 (the weapon hand).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { part as stage } from './sculpt.js';
 
 const S = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -55,16 +56,16 @@ export function skin(root, rig) {
   const add = (name, w) => { const i = rig.id[name]; if (i === undefined || !(w > 0.004)) return; if (!share[i]) seen.push(i); share[i] += w; };
   for (const kid of [...root.children]) {
     if (kid.name === 'arm0' || kid.name === 'arm1') { kid.rotation.set(0, 0, 0); kid.updateMatrixWorld(true); } // arms are joined on hanging straight
-    kid.traverse(m => { if (!m.isMesh) return; const part = m.parent.name || kid.name || 'body', g = m.geometry.clone().applyMatrix4(m.matrixWorld), p = g.attributes.position, n = p.count, B = new Uint8Array(n * 4), W = new Uint8Array(n * 4);
+    kid.traverse(m => { if (!m.isMesh) return; const part = m.parent.name || kid.name || 'body', g = stage(() => { const g = m.geometry.clone().applyMatrix4(m.matrixWorld), p = g.attributes.position, n = p.count, B = new Uint8Array(n * 4), W = new Uint8Array(n * 4);
       for (let i = 0; i < n; i++) {
         P.fromBufferAttribute(p, i); rig.hold(part, P.x, P.y, P.z, add, kid.userData.hold, i * 4); if (!seen.length) add(rig.root || 'hips', 1);
         seen.sort((a, b) => share[b] - share[a]); let sum = 0; const k = Math.min(4, seen.length); for (let j = 0; j < k; j++) sum += share[seen[j]]; let left = 255;
         for (let j = k - 1; j >= 0; j--) { const w = j ? Math.round(share[seen[j]] / sum * 255) : left; B[i * 4 + j] = seen[j]; W[i * 4 + j] = w; left -= w; } for (const j of seen) share[j] = 0; seen.length = 0;
       }
-      g.setAttribute('bone', new THREE.BufferAttribute(B, 4)); g.setAttribute('hold', new THREE.BufferAttribute(W, 4, true)); if (!by.has(m.material)) by.set(m.material, { list: [], cast: m.castShadow }); by.get(m.material).list.push(g); });
+      g.setAttribute('bone', new THREE.BufferAttribute(B, 4)); g.setAttribute('hold', new THREE.BufferAttribute(W, 4, true)); return g; }); if (!by.has(m.material)) by.set(m.material, { list: [], cast: m.castShadow }); by.get(m.material).list.push(g); });
     kid.removeFromParent();
   }
-  for (const [mat, { list, cast }] of by) { const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = cast; root.add(m); }
+  for (const [mat, { list, cast }] of by) { const m = new THREE.Mesh(stage(() => mergeGeometries(list)), mat); m.castShadow = m.receiveShadow = cast; root.add(m); }
   return root;
 }
 // Shares a point between bones that follow each other along a line. stops: the joints between them, as [place, half the width of the bend].
@@ -148,7 +149,60 @@ export function snakeRig(n = 12, gap = 0.26) {
   return new Rig('snake', b, [], { gap, long: n, root: 's0', hold: (part, x, y, z, add) => { const i = +part.slice(1), d = z + i * gap; if (i === 0 && y > 0.32) return along(y, ['s0', 'neck', 'head'], [[0.36, 0.05], [0.64, 0.07]], add); const o = 0.5 * S(0.02, 0.17, Math.abs(d)), j = d > 0 ? i - 1 : i + 1; if (j < 0 || j >= n) return add(part, 1); add(part, 1 - o); add('s' + j, o); } });
 }
 // A ghost: a body with sleeves over a long torn robe.
-export function shadeRig() {
-  const b = [['hips', null, 0, 0.92, 0], ['chest', 'hips', 0, 1.02, 0], ['head', 'chest', 0, 1.17, 0], ['arm0', 'chest', -0.24, 1.06, 0.02], ['arm1', 'chest', 0.24, 1.06, 0.02], ['robe1', 'hips', 0, 0.8, 0], ['robe2', 'robe1', 0, 0.5, -0.04], ['robe3', 'robe2', 0, 0.22, -0.08]];
-  return new Rig('shade', b, [], { hold: (part, x, y, z, add) => { const a = Math.abs(x) > 0.18 && y < 1.12 && (z > 0.02 || y > 0.68) ? S(0.18, 0.27, Math.abs(x)) : 0; if (a) add(x > 0 ? 'arm1' : 'arm0', a); if (y > 0.92) along(y, ['hips', 'chest', 'head'], [[0.98, 0.05], [1.14, 0.05]], add, 1 - a); else along(-y, ['hips', 'robe1', 'robe2', 'robe3'], [[-0.84, 0.06], [-0.5, 0.12], [-0.2, 0.12]], add, 1 - a); } });
+export function shadeRig(jaw) {
+  const b = [['hips', null, 0, 0.92, 0], ['chest', 'hips', 0, 1.02, 0], ['head', 'chest', 0, 1.17, 0], ['arm0', 'chest', -0.24, 1.06, 0.02], ['arm1', 'chest', 0.24, 1.06, 0.02], ['robe1', 'hips', 0, 0.8, 0], ['robe2', 'robe1', 0, 0.5, -0.04], ['robe3', 'robe2', 0, 0.22, -0.08]]; if (jaw) b.push(['jaw', 'head', 0, ...jaw]);
+  return new Rig('shade', b, [], { hold: (part, x, y, z, add) => { if (part === 'skull') return add('head', 1); if (part === 'jaw') return add('jaw', 1); const a = Math.abs(x) > 0.18 && y < 1.12 && (z > 0.02 || y > 0.68) ? S(0.18, 0.27, Math.abs(x)) : 0; if (a) add(x > 0 ? 'arm1' : 'arm0', a); if (y > 0.92) along(y, ['hips', 'chest', 'head'], [[0.98, 0.05], [1.14, 0.05]], add, 1 - a); else along(-y, ['hips', 'robe1', 'robe2', 'robe3'], [[-0.84, 0.06], [-0.5, 0.12], [-0.2, 0.12]], add, 1 - a); } });
+}
+
+// Monsters. Two legs, bent like an animal's or straight; a head that hangs forward from hunched shoulders, a jaw that opens, and a tail for some.
+// J: hip [x, y], knee and ankle [y, z], sh [x, y, z], elbow, wrist (below the shoulder), neckAt and headAt [y, z], jaw [y, z] of its hinge below the head, tail [[y, z] x 3], apart (two heads).
+export function fiendRig(J) {
+  const [hx, hy] = J.hip, [sx, sy, sz] = J.sh, two = J.heads > 1, X = two ? J.apart : 0, b = [['hips', null, 0, hy + 0.05, 0], ['spine', 'hips', 0, J.spine, J.lean * 0.15], ['chest', 'spine', 0, J.chest, J.lean * 0.5], ['neck', 'chest', 0, ...J.neckAt], ['head', 'neck', X, ...J.headAt], ['jaw', 'head', X, J.headAt[0] + J.jaw[0], J.headAt[1] + J.jaw[1]]];
+  if (two) b.push(['head2', 'neck', -X, ...J.headAt], ['jaw2', 'head2', -X, J.headAt[0] + J.jaw[0], J.headAt[1] + J.jaw[1]]);
+  for (const i of [0, 1]) { const s = i * 2 - 1; b.push(['arm' + i, 'chest', s * sx, sy, sz], ['fore' + i, 'arm' + i, s * sx, sy - J.elbow, sz], ['hand' + i, 'fore' + i, s * sx, sy - J.wrist, sz], ['thigh' + i, 'hips', s * hx, hy, 0], ['shin' + i, 'thigh' + i, s * hx, ...J.kneeAt], ['foot' + i, 'shin' + i, s * hx, ...J.ankleAt]); }
+  if (J.cape) b.push(['cape1', 'chest', 0, sy - 0.02, sz - 0.2], ['cape2', 'cape1', 0, sy - 0.45, sz - 0.3], ['cape3', 'cape2', 0, sy - 0.88, sz - 0.36]);
+  if (J.shield) b.push(['shield', null, ...J.shield]);
+  if (J.wings) for (const i of [0, 1]) { const s = i * 2 - 1; b.push(['wing' + i, 'chest', s * 0.12, sy, sz - 0.16], ['tip' + i, 'wing' + i, s * J.span, sy + 0.45, sz - 0.34]); }
+  if (J.tail) J.tail.forEach(([y, z], i) => b.push(['tail' + (i + 1), i ? 'tail' + i : 'hips', 0, y, z]));
+  const stack = (y, add, k = 1) => along(y, ['hips', 'spine', 'chest'], [[J.spine, 0.08], [J.chest, 0.09]], add, k), dy = J.headAt[0] - J.neckAt[0], dz = J.headAt[1] - J.neckAt[1], dl = Math.hypot(dy, dz), T = J.tail, t1 = T && Math.hypot(T[1][0] - T[0][0], T[1][1] - T[0][1]), t2 = T && t1 + Math.hypot(T[2][0] - T[1][0], T[2][1] - T[1][1]);
+  const hold = (part, x, y, z, add) => {
+    const i = x > 0 ? 1 : 0, n = part.at(-1);
+    if (part.startsWith('skull')) return add(n === '2' ? 'head2' : 'head', 1); if (part.startsWith('jaw')) return add(n === '2' ? 'jaw2' : 'jaw', 1); if (part === 'held') return add('hand1', 1); if (part === 'shield') return add('shield', 1);
+    if (part.startsWith('arm')) { const d = sy - y; return along(d, ['arm' + n, 'fore' + n, 'hand' + n], [[J.elbow, 0.06], [J.wrist, 0.035]], add); }
+    if (part.startsWith('pad')) { add('chest', 0.5); return add('arm' + n, 0.5); }
+    if (part.startsWith('leg')) return along(-y, ['thigh' + n, 'shin' + n, 'foot' + n], [[-J.kneeAt[0], 0.07], [-J.ankleAt[0], 0.04]], add);
+    if (part === 'cape') return along(-y, ['chest', 'cape1', 'cape2', 'cape3'], [[-sy + 0.05, 0.06], [-sy + 0.42, 0.2], [-sy + 0.86, 0.22]], add);
+    if (part === 'tail') return along(Math.hypot(y - T[0][0], z - T[0][1]), ['tail1', 'tail2', 'tail3'], [[t1, t1 * 0.45], [t2, t1 * 0.45]], add);
+    if (part === 'wings') return along(Math.abs(x), ['chest', 'wing' + i, 'tip' + i], [[0.14, 0.06], [J.span, 0.14]], add);
+    if (part === 'skirt') { const q = S(hy + 0.02, hy - 0.3, y) * 0.7, t = S(-hx, hx, x); add('thigh0', q * (1 - t)); add('thigh1', q * t); return add('hips', 1 - q); }
+    if (two) { const t = S(0.02, 0.2, y - J.neckAt[0]); if (t > 0.01) { add('neck', t * 0.35); add(i ? 'head' : 'head2', t * 0.65); } return stack(y, add, 1 - t); }
+    const t = ((y - J.neckAt[0]) * dy + (z - J.neckAt[1]) * dz) / dl, f = S(-0.05, 0.1, t); if (f > 0.01) { const h = S(dl - 0.08, dl + 0.03, t); add('neck', f * (1 - h)); add('head', f * h); } if (f < 0.99) stack(y, add, 1 - f);
+  };
+  return new Rig('walker', b, [0, 1].map(i => ['thigh' + i, 'shin' + i, 'foot' + i, [0, 0, 1]]), { J: { ...J, ankle: J.ankleAt[0], heel: J.ankleAt[1], knee: J.kneeAt[0], thick: J.thick || 0.15 }, hold });
+}
+// Monsters on four legs. J: front and rear [[x, y, z] x 3] (shoulder or hip, the joint that bends, ankle), body, rump, chest [y, z], neckAt, headAt, jaw [y, z], tail [[y, z] x 3].
+export function stalkerRig(J) {
+  const feet = [[-1, 1], [1, -1], [1, 1], [-1, -1]], b = [['hips', null, 0, ...J.body], ['rump', 'hips', 0, ...J.rump], ['chest', 'hips', 0, ...J.chest], ['neck', 'chest', 0, ...J.neckAt], ['head', 'neck', 0, ...J.headAt], ['jaw', 'head', 0, J.headAt[0] + J.jaw[0], J.headAt[1] + J.jaw[1]]], far = (a, c) => Math.hypot(...a.map((v, i) => v - c[i])), T = J.tail; T.forEach(([y, z], i) => b.push(['tail' + (i + 1), i ? 'tail' + i : 'rump', 0, y, z]));
+  const legs = feet.map(([s, e], i) => { const L = e > 0 ? J.front : J.rear; L.forEach(([x, y, z], q) => b.push([['up', 'low', 'paw'][q] + i, q ? ['up', 'low'][q - 1] + i : e > 0 ? 'chest' : 'rump', s * x, y, z])); return L; });
+  const t1 = far(T[0], T[1]), t2 = t1 + far(T[1], T[2]), dy = J.headAt[0] - J.neckAt[0], dz = J.headAt[1] - J.neckAt[1], dl = Math.hypot(dy, dz), len = J.chest[1] - J.rump[1], mid = J.body[1], spine = (z, add, k) => along(z, ['rump', 'hips', 'chest'], [[(J.rump[1] + mid) / 2, len * 0.22], [(J.chest[1] + mid) / 2, len * 0.22]], add, k);
+  const hold = (part, x, y, z, add) => {
+    const n = part.at(-1); if (part === 'skull') return add('head', 1); if (part === 'jaw') return add('jaw', 1);
+    if (part.startsWith('leg')) { const L = legs[n], q = S(L[0][1] + 0.12, L[0][1] - 0.12, y); add(feet[n][1] > 0 ? 'chest' : 'rump', (1 - q) * 0.6); return along(-y, ['up' + n, 'low' + n, 'paw' + n], [[-L[1][1], 0.05], [-L[2][1], 0.035]], add, 1 - (1 - q) * 0.6); }
+    if (part === 'tail') return along(Math.hypot(y - T[0][0], z - T[0][1]), ['tail1', 'tail2', 'tail3'], [[t1, t1 * 0.45], [t2, t1 * 0.45]], add);
+    const t = ((y - J.neckAt[0]) * dy + (z - J.neckAt[1]) * dz) / dl, f = S(-0.1, 0.1, t); if (f > 0.01) { const h = S(dl - 0.1, dl + 0.03, t); add('neck', f * (1 - h)); add('head', f * h); } if (f < 0.99) spine(z, add, 1 - f);
+  };
+  return new Rig('beast', b, feet.map(([, e], i) => ['up' + i, 'low' + i, 'paw' + i, [0, 0, e]]), { hold, h: J.front[0][1] - 0.12, y: J.body[0], feet, reach: Math.min(...[J.front, J.rear].map(L => far(L[0], L[1]) + far(L[1], L[2]))) });
+}
+// Monsters in the air: like the birds, with a jaw and a long tail that swings after them. span: where the wing bends.
+export function drakeRig({ beats = 1.6, glide = 0.6, head = [0.1, 0.34], tail = [[0, -0.2], [-0.02, -0.48], [-0.05, -0.8]], jaw = [-0.02, 0.02] }) {
+  const b = [['hips', null, 0, 0, 0], ['head', 'hips', 0, ...head], ['jaw', 'head', 0, head[0] + jaw[0], head[1] + jaw[1]], ['tail', 'hips', 0, ...tail[0]], ['tail2', 'tail', 0, ...tail[1]], ['tail3', 'tail2', 0, ...tail[2]]]; for (const i of [0, 1]) { const s = i * 2 - 1; b.push(['in' + i, 'hips', s * 0.1, 0.07, 0.1], ['out' + i, 'in' + i, s * 0.48, 0.12, 0.16], ['tip' + i, 'out' + i, s * 0.86, 0.1, 0.1]); }
+  return new Rig('flyer', b, [], { beats, glide, hold: (part, x, y, z, add) => { const i = part.at(-1); if (part.startsWith('wing')) return along(Math.abs(x), ['in' + i, 'out' + i, 'tip' + i], [[0.48, 0.13], [0.86, 0.12]], add); if (part === 'skull') return add('head', 1); if (part === 'jaw') return add('jaw', 1); if (z < 0) return along(-z, ['hips', 'tail', 'tail2', 'tail3'], [[-tail[0][1], 0.08], [-tail[1][1], 0.12], [-tail[2][1], 0.12]], add); along(z, ['hips', 'head'], [[head[1] - 0.12, 0.12]], add); } });
+}
+// A serpent with several necks. necks: [root, bend, skull] of each, as points; jaws: [y, z] of each hinge below its skull.
+export function hydraRig({ n = 11, gap = 0.26, necks, jaws }) {
+  const b = []; for (let i = 0; i < n; i++) b.push(['s' + i, null, 0, 0.16, -i * gap]); necks.forEach(([a, c, d], i) => b.push(['root' + i, 's0', ...a], ['bend' + i, 'root' + i, ...c], ['head' + i, 'bend' + i, ...d], ['jaw' + i, 'head' + i, d[0], d[1] + jaws[i][0], d[2] + jaws[i][1]]));
+  return new Rig('snake', b, [], { gap, long: n, necks: necks.length, root: 's0', hold: (part, x, y, z, add) => {
+    const i = +part.at(-1); if (part.startsWith('skull')) return add('head' + i, 1); if (part.startsWith('jaw')) return add('jaw' + i, 1);
+    if (part.startsWith('neck')) { const [a, c, d] = necks[i], far = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), u = far(a, c), w = far(c, d), t1 = ((x - a[0]) * (c[0] - a[0]) + (y - a[1]) * (c[1] - a[1]) + (z - a[2]) * (c[2] - a[2])) / u, t2 = ((x - c[0]) * (d[0] - c[0]) + (y - c[1]) * (d[1] - c[1]) + (z - c[2]) * (d[2] - c[2])) / w; return along(t2 > 0 && t1 > u * 0.6 ? u + t2 : Math.min(t1, u), ['s0', 'root' + i, 'bend' + i, 'head' + i], [[0.02, 0.09], [u, 0.13], [u + w - 0.03, 0.06]], add); }
+    const q = +part.slice(1), e = z + q * gap, o = 0.5 * S(0.02, 0.17, Math.abs(e)), j = e > 0 ? q - 1 : q + 1; if (j < 0 || j >= n) return add(part, 1); add(part, 1 - o); add('s' + j, o); } });
 }

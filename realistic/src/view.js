@@ -338,7 +338,7 @@ export class View {
       let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const by = live ? d * (1 - Math.exp(-dt * (c.b.boss ? 4 : 8))) : 0; r.rotation.y += by; if (dt > 0) m.turn += (by / dt - m.turn) * Math.min(1, dt * 10); // big ones turn slowly
       v.flinch = Math.max(0, v.flinch - dt * 6); if (v.pose) move(v, c, dt); else this.roll(v, c, dt);
       const w = m.phase * Math.PI * 2;
-      const top = y + size * (v.wings ? 0.7 : v.float || v.arm ? 1.95 : 1.5) + 0.15, wide = c.b.boss ? 3 : 1.05, tall = c.b.boss ? 0.28 : 0.15, k = Math.max(0, c.hp / c.max);
+      const top = y + size * (v.wings ? 0.7 : v.crown ? v.crown + 0.45 : v.float || v.arm ? 1.95 : 1.5) + 0.15, wide = c.b.boss ? 3 : 1.05, tall = c.b.boss ? 0.28 : 0.15, k = Math.max(0, c.hp / c.max);
       if ((k < 1 || c.b.boss) && bars < 199) {
         Q.copy(this.camera.quaternion);
         this.barBack.setMatrixAt(bars, M.compose(V.set(c.x, top, c.z), Q, S.set(wide + 0.1, tall + 0.1, 1)));
