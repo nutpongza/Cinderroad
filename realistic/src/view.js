@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { COLS, ROWS, CELL, cellX, cellZ, CLANS, CREEPS, comingUp } from './data.js';
 import { getMap, pathAt } from './sim.js';
 import { Crowd } from './crowd.js';
-import { air, setFine, crowdMats, solidMat, plantMat, leafMat, leafShadow, groundMat, roadMat, waterMat, lavaMat } from './surface.js';
+import { air, setFine, crowdMats, solidMat, plantMat, leafMat, leafShadow, groundMat, waterMat, lavaMat, drawPlan, bedAt } from './surface.js';
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
 import { Arms } from './weapons.js';
@@ -30,7 +30,7 @@ const THEMES = {
 export const QUALITY = {
   low: { name: 'Low', dpr: 1.4, shadow: 1024, plants: 0.35, fine: 0, detail: 0.6 },
   medium: { name: 'Medium', dpr: 1.7, shadow: 2048, plants: 0.55, fine: 1, glow: true, samples: 2, detail: 0.75 },
-  high: { name: 'High', dpr: 2, shadow: 3072, plants: 1, fine: 1, glow: true, samples: 4, contact: true, lights: true, detail: 1 },
+  high: { name: 'High', dpr: 2, shadow: 3072, plants: 1, fine: 2, glow: true, samples: 4, contact: true, lights: true, detail: 1 },
 };
 // Effects levels: how much smoke, sparks, mist, rain and loose light is drawn. They are separate from the graphics level, cost nothing to change in a fight, and never change the rules.
 // puffs: most clouds and sparks at once. linger: how long smoke hangs. rich: 0 = only what the fight needs, 2 = everything. air: share of the weather's mist, dust and rain.
@@ -39,6 +39,7 @@ export const EFFECTS = {
   medium: { name: 'Medium', density: 0.7, puffs: 460, marks: 95, linger: 0.9, rich: 1, air: 0.6 },
   high: { name: 'High', density: 1, puffs: 860, marks: 150, linger: 1, rich: 2, air: 1, lights: true },
 };
+const LAMP = { elf: '#7dffb8', veil: '#8a62ff', mage: '#ffa850', dwarf: '#ff8a3a' }; // colour of each clan's lamplight; the others burn plain fire
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), E = new THREE.Euler();
 const noise = (x, z) => Math.sin(x * 0.21 + 1.7) * Math.cos(z * 0.17) + Math.sin(x * 0.09 - z * 0.13) * 1.4;
 function rand(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
@@ -65,12 +66,12 @@ export class View {
   }
   // Changing the level rebuilds the world, because scenery and models have fewer parts on the lower ones.
   setQuality(id) {
-    const q = this.quality = QUALITY[id]; this.level = id; this.crowd.clear(); setDetail(q.detail); setFine(!!q.fine); this.prime(); this.battle.fx.setLevel(q, this.effects);
+    const q = this.quality = QUALITY[id]; this.level = id; this.crowd.clear(); setDetail(q.detail); setFine(q.fine); this.prime(); this.battle.fx.setLevel(q, this.effects);
     const sh = this.sky.sun.shadow; sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null; this.tick = 0;
-    this.composer?.passes.forEach(p => p.dispose?.()); this.composer?.dispose(); this.composer = null;
+    this.composer?.passes.forEach(p => p.dispose?.()); this.composer?.dispose(); this.composer = this.finish = null;
     if (q.glow) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: q.samples, ...(q.contact && { depthTexture: new THREE.DepthTexture(1, 1) }) }));
-      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(this.finish = new Finish(this.camera, q.contact)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.32, 1.1)); this.composer.addPass(new OutputPass());
+      this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(this.finish = new Finish(this.camera, this.sky, q.contact)); this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.32, 1.1)); this.composer.addPass(new OutputPass());
     }
     this.resize();
     for (const m of [this.towers, this.creeps]) { for (const v of m.values()) v.root.removeFromParent(); m.clear(); } this.battle.clear(); // drawn again from the rules next frame
@@ -106,7 +107,8 @@ export class View {
       if (tall) { z -= sx * 0.9; x += sy * 0.9; } else { x += sx * 0.9; z += sy * 0.9; }
       d = Math.max(30, Math.min(130, d * (1 + (Math.max((b - a) / (x1 - x0), (g - e) / (y1 - y0)) - 1) * 0.8)));
     }
-    put(); this.far = d; this.rest = o.target.clone(); o.maxDistance = d; this.sky.push = Math.max(0, d - 60); this.sky.apply();
+    put(); this.far = d; this.grow = Math.min(1.35, Math.max(1, 13 * 2 * d * Math.tan(c.fov * Math.PI / 360) / H)); // on a small screen the creatures are drawn a little larger, or nobody could tell them apart
+    this.rest = o.target.clone(); o.maxDistance = d; this.sky.reach = P.reduce((m, p) => Math.max(m, V.set(...p).applyMatrix4(c.matrixWorldInverse).z * -1), 0); this.sky.apply();
     if (keep) { c.position.copy(was[0]); o.target.copy(was[1]); } if (o.enabled) o.update();
   }
 
@@ -124,7 +126,7 @@ export class View {
     this.range.position.y = 0.12; this.fx.add(this.range);
     this.shotGeo = { arrow: makeArrow(), bolt: makeArrow(true), rock: makeShot(), ball: makeShot(true), hawk: makeHawkShot(), flask: makeFlask(), coin: makeCoinShot() };
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.3, 'rgba(255,255,255,0.5)'); q.addColorStop(0.65, 'rgba(255,255,255,0.12)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
-    this.lamps = pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 60); // pools of lamplight after dark
+    this.lamps = pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, fog: false }), 60); // pools of lamplight after dark
     this.shades = pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0a0806', map: this.lamps.material.map, transparent: true, depthWrite: false, opacity: 0.62 }), 260); this.shades.renderOrder = -1; // soft dark patch where a unit stands
   }
 
@@ -134,47 +136,43 @@ export class View {
     this.clan = clan; const map = this.map = getMap(mapId), river = map.river, lava = river?.kind === 'lava';
     const t = THEMES[clan], rnd = rand(42);
     this.world.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.dispose?.(); } }); this.world.clear();
-    this.sky.home(t.sky, t.gnd); groundMat.userData.soil.value.set(t.soil); roadMat.color.set(t.road);
+    this.sky.home(t.sky, t.gnd); groundMat.userData.soil.value.set(t.soil); groundMat.userData.road.value.set(t.road); drawPlan(map);
     let n = 0; for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (map.buildable(c, r)) this.tiles.setMatrixAt(n++, M.makeTranslation(cellX(c), 0.09, cellZ(r)));
     this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true;
     // ground: flat under the board, rolling hills outside, carved where the river runs
     const smooth = v => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
-    const lift = (x, z) => {
-      const o = Math.max(Math.abs(x) - 25, Math.abs(z) - 16, 0), hill = o ? smooth(o / 14) * (2.2 + noise(x, z) * 1.6) + Math.max(0, o - 16) * 0.3 * (1 + 0.5 * noise(z * 1.3, x)) : 0;
-      if (!river) return hill;
-      const d = map.riverDist(x, z); return hill * smooth((d - river.width) / 9) - 0.95 * (1 - smooth((d - river.width * 0.55) / (river.width * 0.75)));
+    const hills = (x, z) => { const o = Math.max(Math.abs(x) - 25, Math.abs(z) - 16, 0), hill = o ? smooth(o / 14) * (2.2 + noise(x, z) * 1.6) + Math.max(0, o - 16) * 0.3 * (1 + 0.5 * noise(z * 1.3, x)) : 0; return river ? hill * smooth((map.riverDist(x, z) - river.width) / 9) : hill; };
+    const lift = (x, z) => hills(x, z) + (river ? bedAt(map.riverDist(x, z) / river.width) : 0);
+    const shades = t.grass.map(c => new THREE.Color(c)), hill = new THREE.Color(t.hill);
+    const land = (g, high, under = () => 0) => { // gives a flat sheet its height, slope and colours
+      const p = g.attributes.position, col = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i), y = high(x, z), v = Math.sin(x * 0.43 + Math.sin(z * 0.31) * 2) * Math.cos(z * 0.37 - x * 0.11);
+        p.setY(i, y + under(x, z)); V.set(high(x - 0.2, z) - high(x + 0.2, z), 0.4, high(x, z - 0.2) - high(x, z + 0.2)).normalize().toArray(nor, i * 3);
+        C.copy(shades[0]).lerp(shades[v > 0 ? 1 : 2], Math.abs(v)).lerp(hill, smooth(y / 7) * 0.9).toArray(col, i * 3);
+      }
+      g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; this.world.add(m);
     };
-    const g = new THREE.PlaneGeometry(200, 160, ...(this.quality.fine ? [200, 160] : [110, 88])).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3);
-    const hill = new THREE.Color(t.hill), bank = new THREE.Color(lava ? '#2c2322' : t.road).lerp(new THREE.Color(t.grass[2]), lava ? 0 : 0.35), shades = t.grass.map(c => new THREE.Color(c));
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i), y = lift(x, z), v = Math.sin(x * 0.43 + Math.sin(z * 0.31) * 2) * Math.cos(z * 0.37 - x * 0.11);
-      p.setY(i, y);
-      C.copy(shades[0]).lerp(shades[v > 0 ? 1 : 2], Math.abs(v)).lerp(hill, smooth(y / 7) * 0.9);
-      if (river) C.lerp(bank, 1 - smooth((map.riverDist(x, z) - river.width - 0.1) / (lava ? 3 : 1.3)));
-      C.toArray(col, i * 3);
+    const field = new THREE.PlaneGeometry(200, 160, ...(this.quality.fine ? [200, 160] : [110, 88])).rotateX(-Math.PI / 2);
+    if (river) { // where the river runs this sheet has a hole, and a finer one takes its place
+      const p = field.attributes.position, wet = i => map.riverDist(p.getX(i), p.getZ(i)) < river.width * 1.5, ix = field.index.array, left = [];
+      for (let i = 0; i < ix.length; i += 3) if (!(wet(ix[i]) && wet(ix[i + 1]) && wet(ix[i + 2]))) left.push(ix[i], ix[i + 1], ix[i + 2]);
+      field.setIndex(left);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-    const ground = new THREE.Mesh(g, groundMat); ground.receiveShadow = true; this.world.add(ground);
-    if (river) { // the liquid is a flat sheet that only shows where the ground is carved below it
-      const v = [], b = [], R = river.width + 1.6, N = this.quality.fine ? 0.75 : 1.5, put = (x, z) => { v.push(x, -0.34, z); b.push(map.riverDist(x, z) / river.width / 0.92); };
-      for (let x = -99; x < 99; x += N) for (let z = -79; z < 79; z += N) if (map.riverDist(x + N / 2, z + N / 2) < R) for (const [e, f] of [[0, 0], [0, N], [N, N], [0, 0], [N, N], [N, 0]]) put(x + e, z + f);
-      const w = new THREE.BufferGeometry(); w.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); w.setAttribute('aBank', new THREE.Float32BufferAttribute(b, 1)); w.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => +(i % 3 === 1)), 3));
+    land(field, hills, (x, z) => river && map.riverDist(x, z) < river.width * 1.5 ? -4 : 0);
+    if (river) {
+      const patch = (N, reach, y) => { // squares of size N along the river
+        const at = new Map(), v = [], idx = [], put = (i, j) => { const k = i * 4096 + j; if (!at.has(k)) { at.set(k, v.length / 3); v.push(i * N - 99, y, j * N - 79); } return at.get(k); };
+        for (let i = 0; i * N < 198; i++) for (let j = 0; j * N < 158; j++) if (map.riverDist((i + 0.5) * N - 99, (j + 0.5) * N - 79) < reach) { const a = put(i, j), b = put(i, j + 1), c = put(i + 1, j + 1), d = put(i + 1, j); idx.push(a, b, c, a, c, d); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(idx); return g;
+      };
+      land(patch(this.quality.fine ? 0.4 : 0.6, river.width * 1.5 + 1.6, 0), lift, () => 0.008);
+      const w = patch(1.2, river.width * 1.15 + 1, -0.34); w.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from(w.attributes.position.array, (_, i) => +(i % 3 === 1)), 3));
       const m = new THREE.Mesh(w, lava ? lavaMat : waterMat); m.receiveShadow = !lava; m.renderOrder = -3; this.world.add(m);
     }
-    // the road: a strip whose edges the shader wears away into the grass
-    map.paths.forEach((path, k) => {
-      const v = [], u = [], y = 0.045 + k * 0.006, W = 1.18, step = 0.35; let last = null;
-      for (let d = 0; d <= path.total + step; d += step) {
-        const q = pathAt(path, Math.min(d, path.total)), l = Math.hypot(q.dx, q.dz) || 1, nx = -q.dz / l * W, nz = q.dx / l * W, e = [q.x - nx, q.z - nz, q.x + nx, q.z + nz];
-        if (last && !(river && map.riverDist(q.x, q.z) < river.width * 0.95)) for (const [x, z, s] of [[last[0], last[1], 0], [last[2], last[3], 1], [e[2], e[3], 1], [last[0], last[1], 0], [e[2], e[3], 1], [e[0], e[1], 0]]) { v.push(x, y, z); u.push(s, d / 3.4); }
-        last = e;
-      }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => +(i % 3 === 1)), 3));
-      const m = new THREE.Mesh(g, roadMat); m.receiveShadow = true; m.renderOrder = -2 + k * 0.1; this.world.add(m);
-    });
     const seen = [];
     if (river) for (const path of map.paths) for (let d = 0, from = null; d < path.total; d += 0.2) { // a bridge wherever the road meets the river
-      const q = pathAt(path, d), wet = map.riverDist(q.x, q.z) < river.width + 0.5;
+      const q = pathAt(path, d), wet = map.riverDist(q.x, q.z) < river.width + 0.55;
       if (wet && from === null) from = d;
       if (!wet && from !== null) { const m = pathAt(path, (from + d) / 2), b = makeBridge(d - from); b.position.set(m.x, 0.02, m.z); b.rotation.y = Math.atan2(m.dx, m.dz); this.world.add(b); seen.push([m.x, m.z, (d - from) / 2]); from = null; }
     }
@@ -188,7 +186,7 @@ export class View {
     for (let i = 0; i < 15000 * share; i++) {
       const x = (rnd() - 0.5) * 74, z = (rnd() - 0.5) * 52, L = lush(x, z), f = i % 16 === 0; if (rnd() > (f ? 0.42 : 0.4 + L * 0.42)) continue; if (!dry(x, z, 0.5)) continue;
       const c = Math.round(x / CELL + (COLS - 1) / 2), r = Math.round(z / CELL + (ROWS - 1) / 2); if (map.isRoad(c, r)) continue;
-      (f ? flowers : tufts).push([x, z, 0.65 + rnd() * 0.5 + Math.max(0, L) * 0.35, lift(x, z) - 0.02]);
+      if (f) for (let k = 0; k < (this.quality.fine ? 4 : 1); k++) flowers.push([x + (rnd() - 0.5) * 0.9, z + (rnd() - 0.5) * 0.9, 0.34 + rnd() * 0.22, lift(x, z) - 0.02]); else tufts.push([x, z, 0.65 + rnd() * 0.5 + Math.max(0, L) * 0.35, lift(x, z) - 0.02]);
     }
     const bushes = [], logs = [], ruins = [], ends = map.paths.flatMap(q => [q.pts[0], q.pts.at(-1)]); // a dressed edge around the board
     for (let i = 0; i < 90 * share; i++) { const x = (rnd() - 0.5) * 72, z = (rnd() - 0.5) * 50; if (Math.abs(x) < 23.6 && Math.abs(z) < 15 || !dry(x, z, 1.4) || x > 20 || ends.some(q => Math.hypot(q[0] - x, q[1] - z) < 5)) continue; const w = i % 12; (w === 3 ? ruins : w === 7 || w === 11 ? logs : bushes).push([x, z, w === 3 ? 1.1 + rnd() * 0.4 : 0.9 + rnd() * 0.7, lift(x, z) - 0.05]); }
@@ -232,7 +230,7 @@ export class View {
   pickShop(px, py) { this.ground(px, py); return this.ray.intersectObject(this.shop, true).length > 0; }
   portrait(size = 144) { // a picture of the peddler, taken with the scene as it is now
     const r = this.renderer, d = r.getPixelRatio(), px = Math.min(size, innerWidth, innerHeight) / d, cam = new THREE.PerspectiveCamera(20, 1, 0.5, 60), who = this.shop.userData.who, at = who.localToWorld(new THREE.Vector3(0, 1.68, 0)), cv = document.createElement('canvas');
-    cam.position.copy(who.localToWorld(new THREE.Vector3(0.55, 1.7, 2.6))); cam.lookAt(at); r.setViewport(0, 0, px, px); r.setScissor(0, 0, px, px); r.setScissorTest(true); r.render(this.scene, cam);
+    cam.position.copy(who.localToWorld(new THREE.Vector3(0.55, 1.7, 2.6))); cam.lookAt(at); r.setViewport(0, 0, px, px); r.setScissor(0, 0, px, px); r.setScissorTest(true); air.uMirror.value = 0; r.render(this.scene, cam); air.uMirror.value = 1;
     r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); const n = Math.round(px * d); cv.width = cv.height = n; cv.getContext('2d').drawImage(r.domElement, 0, r.domElement.height - n, n, n, 0, 0, n, n); return cv.toDataURL('image/jpeg', 0.9);
   }
   setGhost(type) {
@@ -295,7 +293,7 @@ export class View {
   lightLamps() {
     const n = this.sky.now, k = Math.max(n.bugs, n.rain * 0.45); let i = 0;
     const put = (x, z, r, color) => { this.lamps.setMatrixAt(i, M.compose(V.set(x, 0.1, z), Q.identity(), S.set(r, 1, r))); this.lamps.setColorAt(i++, C.set(color).multiplyScalar(k * 0.42)); };
-    if (k > 0.03 && this.map) { put(this.gateAt[0] - 0.8, this.gateAt[1], 10, '#ff9a45'); put(this.shop.position.x - 1, this.shop.position.z + 1, 8, '#ffb050'); for (const { pts: [q] } of this.map.paths) put(q[0] + 1.2, q[1], 8, '#ff5a35'); for (const t of this.towers.values()) if (i < 58) put(t.root.position.x, t.root.position.z, 5 + t.tier, '#ffa050'); }
+    if (k > 0.03 && this.map) { put(this.gateAt[0] - 0.8, this.gateAt[1], 10, LAMP[this.clan] || '#ff9a45'); put(this.shop.position.x - 1, this.shop.position.z + 1, 8, '#ffb050'); for (const { pts: [q] } of this.map.paths) put(q[0] + 1.2, q[1], 8, '#ff5a35'); for (const t of this.towers.values()) if (i < 58) put(t.root.position.x, t.root.position.z, 5 + t.tier, LAMP[this.clan] || '#ffa050'); }
     this.flush(this.lamps, i);
   }
   contacts() { // contact patches under towers and walkers
@@ -334,13 +332,13 @@ export class View {
     for (const c of game.creeps) {
       if (c.dead) continue; seen.add(c.id);
       let v = this.creeps.get(c.id);
-      if (!v) { v = makeCreep(c.type); v.type = c.type; v.flinch = 0; v.mover = new Mover(c.id); v.root.rotation.order = 'YXZ'; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(c.b.size); this.units.add(v.root); this.creeps.set(c.id, v); }
-      const m = v.mover, size = c.b.size, r = v.root, y = c.b.air ? 3 + Math.sin(T * 1.7 + c.id) * 0.16 : v.float ? 0.14 + Math.sin(T * 1.9 + c.id) * 0.09 : 0; r.position.set(c.x, y, c.z);
+      if (!v) { v = makeCreep(c.type); v.type = c.type; v.big = c.b.size * (c.b.boss ? Math.min(1.12, this.grow) : this.grow * (this.grow > 1 && c.b.size < 1 ? 1 + (1 - c.b.size) * 0.8 : 1)); v.flinch = 0; v.mover = new Mover(c.id); v.root.rotation.order = 'YXZ'; v.root.rotation.y = Math.atan2(c.dx, c.dz); v.root.scale.setScalar(v.big); this.units.add(v.root); this.creeps.set(c.id, v); }
+      const m = v.mover, size = v.big, r = v.root, y = c.b.air ? 3 + Math.sin(T * 1.7 + c.id) * 0.16 : v.float ? 0.14 + Math.sin(T * 1.9 + c.id) * 0.09 : 0; r.position.set(c.x, y, c.z);
       const far = Math.hypot(eye.x - c.x, eye.y - y, eye.z - c.z) / Math.sqrt(size) / close; if (v.near ? far > 23 : far < 19 && spare > 0 && (warm(v.type, true) || spare-- < 0)) refine(v, v.type, !v.near);
       let d = Math.atan2(c.dx, c.dz) + (c.fearT > 0 ? Math.PI : 0) - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); const by = live ? d * (1 - Math.exp(-dt * (c.b.boss ? 4 : 8))) : 0; r.rotation.y += by; if (dt > 0) m.turn += (by / dt - m.turn) * Math.min(1, dt * 10); // big ones turn slowly
       v.flinch = Math.max(0, v.flinch - dt * 6); if (v.pose) move(v, c, dt); else this.roll(v, c, dt);
       const w = m.phase * Math.PI * 2;
-      const top = y + c.b.size * (v.wings ? 0.7 : v.float || v.arm ? 1.95 : 1.5) + 0.15, wide = c.b.boss ? 3 : 1.05, tall = c.b.boss ? 0.28 : 0.15, k = Math.max(0, c.hp / c.max);
+      const top = y + size * (v.wings ? 0.7 : v.float || v.arm ? 1.95 : 1.5) + 0.15, wide = c.b.boss ? 3 : 1.05, tall = c.b.boss ? 0.28 : 0.15, k = Math.max(0, c.hp / c.max);
       if ((k < 1 || c.b.boss) && bars < 199) {
         Q.copy(this.camera.quaternion);
         this.barBack.setMatrixAt(bars, M.compose(V.set(c.x, top, c.z), Q, S.set(wide + 0.1, tall + 0.1, 1)));
@@ -354,14 +352,14 @@ export class View {
   }
   // Things without bones: slimes hop and wobble, wagons rattle, boulders bounce.
   roll(v, c, dt) {
-    const m = v.mover, r = v.root, s = c.b.size, T = m.t += dt, on = c.stunT > 0 ? 0 : 1; m.go += (on - m.go) * Math.min(1, dt * 8); const gone = m.d === null ? 0 : c.d - m.d; m.d = c.d;
+    const m = v.mover, r = v.root, s = v.big, T = m.t += dt, on = c.stunT > 0 ? 0 : 1; m.go += (on - m.go) * Math.min(1, dt * 8); const gone = m.d === null ? 0 : c.d - m.d; m.d = c.d;
     if (v.wheels) { for (const l of v.wheels) l.rotation.x = c.d * v.roll / s; const rut = Math.sin(c.d * 5.1 + c.id) * 0.5 + Math.sin(c.d * 9.7) * 0.5, one = v.wheels.length === 1; r.position.y += Math.abs(rut) * (one ? 0.09 : 0.025) * s; r.rotation.z = m.spring('z', rut * (one ? 0.05 : 0.035) - m.turn * 0.05 + v.flinch * 0.05, 3, 0.25, dt); r.rotation.x = m.spring('x', Math.sin(c.d * 6.3 + 1) * 0.022 - v.flinch * 0.08, 3, 0.25, dt); return; }
     if (v.float) { r.rotation.x = m.spring('x', -0.12 * m.go + Math.sin(T * 1.3 + c.id) * 0.06 - v.flinch * 0.2, 0.9, 0.2, dt); r.rotation.z = m.spring('z', Math.sin(T * 1.7 + c.id) * 0.1 - m.turn * 0.15, 0.9, 0.2, dt); return; }
     m.phase += Math.min(Math.abs(gone) / s / 1.1, 3 * dt); const p = m.phase % 1, up = p > 0.35 ? Math.sin((p - 0.35) / 0.65 * Math.PI) : 0, k = m.spring('k', p < 0.35 ? -0.2 * Math.sin(p / 0.35 * Math.PI) : up * 0.16, 4, 0.3, dt) * m.go - v.flinch * 0.12 + Math.sin(T * 5 + c.id) * 0.015; r.position.y += up * 0.24 * s * m.go; r.scale.set(s * (1 - k * 0.55), s * (1 + k), s * (1 - k * 0.55)); r.rotation.x = (p - 0.6) * 0.16 * m.go * (up > 0 ? 1 : 0.3); // gathers, leaps, lands with a splat
   }
   // A body falling over: limbs give way first, then the weight goes down and settles.
   drop(d, dt, k) {
-    const v = d.v, r = v.root, m = v.mover, c = d.c, s = c.b.size, kind = v.pose?.rig.kind, side = d.side; m.dir ||= side;
+    const v = d.v, r = v.root, m = v.mover, c = d.c, s = v.big, kind = v.pose?.rig.kind, side = d.side; m.dir ||= side;
     { const f = Math.exp(-dt * (d.air ? 0.6 : 3.4)); d.pace = (d.pace ?? c.b.speed * (c.stunT > 0 ? 0 : c.slowT > 0 ? 1 - c.slow : 1) * (kind === 'walker' && m.dir < 0 ? -0.35 : 0.8)) * f; r.position.x += c.dx * d.pace * dt; r.position.z += c.dz * d.pace * dt; } // it was on its way somewhere
     if (d.air) { d.vy = (d.vy ?? 1) - 14 * dt; d.y += d.vy * dt; if (d.y < 0.2 * s) { d.y = 0.2 * s; d.vy *= -0.25; } else { r.rotation.z += dt * 3.4 * side; r.rotation.x += dt * 1.6; } r.position.y = d.y; m.fall = k; if (v.pose) move(v, c, dt); return; }
     if (!v.pose) { r.rotation.z = side * Math.min(1, k * 1.6) * (v.wheels ? 0.75 : 0); if (!v.wheels) { r.scale.set(s * (1 + k * 0.7), s * Math.max(0.12, 1 - k), s * (1 + k * 0.7)); } r.position.y = d.y - k * k * 0.2; return; }

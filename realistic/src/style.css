@@ -122,3 +122,6 @@ body.picked #build{display:none}
 #cast{position:fixed;inset:0;pointer-events:none;opacity:0;z-index:0;background:radial-gradient(ellipse at center,transparent 45%,var(--cast));--cast:#7fb8ff99}
 #cast[data-clan=human]{--cast:#ffc84a99}#cast[data-clan=ogre]{--cast:#ff5a1a99}#cast[data-clan=veil]{--cast:#5a1aa8cc}#cast[data-clan=mage]{--cast:#8fc42a99}#cast[data-clan=dwarf]{--cast:#ff8a2a99}
 #cast.on{animation:cast 1.5s ease-out}@keyframes cast{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
+/* upright phones: gate and tower numbers stand on two lines, so that every button keeps a full finger's width */
+@media(max-width:560px) and (min-height:481px){#top{display:grid;grid-template-columns:auto auto 44px 1fr;grid-template-rows:1fr 1fr;gap:0 7px;padding:0 6px;align-items:center}#gate{grid-area:1/1;align-self:end}#count{grid-area:2/1;align-self:start}#purse{grid-area:1/2/3/3}#shopbtn{grid-area:1/3/3/4;width:44px;height:44px;padding:0;justify-content:center;gap:2px;position:relative}#shopbtn i{position:absolute;top:-4px;right:-4px;padding:2px 5px;font-size:12px}#top .tools{grid-area:1/4/3/5;justify-self:end;margin:0;gap:3px}#top .tools button{width:44px;flex:none}#gate,#count{font-size:16px;line-height:1.1}}
+@media(max-width:374px){#top{gap:0 4px;padding:0 4px}#top .tools{gap:2px}#top .tools button{width:42px}}

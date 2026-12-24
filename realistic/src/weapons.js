@@ -45,7 +45,7 @@ export class Arms extends Battle {
   plume(x, z, n, color, k = 1) { if (air.uRain.value > 0.5) color = '#6a6258'; for (let i = this.fx.many(n); i-- > 0;) { const a = R(TAU), v = R(0.3, 1.5) * k; this.fx.puff('smoke', x, 0.15, z, { vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: R(3.6, 6.2) * Math.sqrt(k), g: 9.5, size: R(0.14, 0.24) * k, grow: 2.4, life: R(0.55, 0.8), color, alpha: 0.85, tall: 1.8 }); } } // earth thrown straight up
   // An explosion: a blink of light, a ball of fire that cools into smoke, earth thrown up, and a column that hangs in the air.
   explode(x, y, z, r, { land = true, fire = 5, k = 1, smoke = '#3b3632' } = {}) {
-    const f = this.fx, [soil] = this.earth(); this.flash(x, y + 0.3, z, '#ffc48a', r * 0.6, 0.07); f.light(x, y + 1, z, '#ff9a4a', 34 * k);
+    const f = this.fx, [soil] = this.earth(); if (r > 1.2 && f.level.rich) this.view.finish?.blast(x, y + 0.3, z, r * 1.7); this.flash(x, y + 0.3, z, '#ffc48a', r * 0.6, 0.07); f.light(x, y + 1, z, '#ff9a4a', 34 * k);
     for (let i = f.many(fire); i-- > 0;) { const a = R(TAU), u = R(0.2, 1), c = Math.cos(a) * u, s = Math.sin(a) * u; f.puff('blaze', x + c * r * 0.2, y + R(0.15, 0.4), z + s * r * 0.2, { vx: c * r * 1.7, vz: s * r * 1.7, vy: R(0.8, 2.6), drag: 3.6, size: r * R(0.22, 0.34), grow: 2, life: R(0.55, 0.95), color: smoke, alpha: 0.95, spin: R(-1, 1) }); }
     f.sparks(x, y + 0.2, z, SPARK, 8 * k, 7, { up: 1 });
     if (land) { this.plume(x, z, 4 * k, soil, r / 2.4); this.debris(x, 0.25, z, soil, 7 * k, 0.085, 3.4, 6.5, { flat: 0.7 }); f.mark('scorch', x, z, r * 0.8, '#ff6a1a', 3.4, { glow: 0 }); this.dust(x, z, r * 0.85); }
@@ -98,7 +98,7 @@ export class Arms extends Battle {
     }
     this.sweep([t.x + ux * 0.5, 1.35 * big, t.z + uz * 0.5], [e.x, 0.8, e.z], '#e8e4da', 0.07 * big, 0.5); f.sparks(e.x - ux * 0.2, 0.9, e.z - uz * 0.2, STEEL, 6, 5, { dx: ux, dz: uz, wide: 0.5 }); this.smoke(e.x, 0.5, e.z, this.earth()[1], 2, 0.24, 0.8, { alpha: 0.35 }); if (t.path === 1) this.dust(e.x, e.z, 0.7);
   }
-  slam(x, z, r, k = 1) { const f = this.fx, [soil] = this.earth(); f.mark('crack', x, z, r, soil, 2.4, { glow: 0, from: 0.75, alpha: 0.85 }); this.dust(x, z, r * 0.85); this.plume(x, z, 2.5 * k, soil, 0.6); this.debris(x, 0.25, z, soil, 5 * k, 0.09, 2.6, 5.5); } // something heavy hits the ground
+  slam(x, z, r, k = 1) { const f = this.fx, [soil] = this.earth(); if (r > 1.4 && f.level.rich) this.view.finish?.blast(x, 0.2, z, r * 1.4, 0.34); f.mark('crack', x, z, r, soil, 2.4, { glow: 0, from: 0.75, alpha: 0.85 }); this.dust(x, z, r * 0.85); this.plume(x, z, 2.5 * k, soil, 0.6); this.debris(x, 0.25, z, soil, 5 * k, 0.09, 2.6, 5.5); } // something heavy hits the ground
   pulse(t, r, big) {
     const f = this.fx, { x, z } = t, p = t.path, [soil, dust] = this.earth(), rich = f.level.rich;
     switch (t.type) {

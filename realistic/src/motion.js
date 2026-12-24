@@ -135,8 +135,8 @@ function habits(rig, speed, size, one = [0, 0, 0, 0]) {
 }
 // Moves creature v (its root has already been placed) on by dt seconds.
 export function move(v, c, dt) {
-  const P = v.pose, m = v.mover, o = v.habit ??= habits(P.rig, c.b.speed, c.b.size, m.own); m.t += dt; if (m.roar > 0) m.roar = max(0, m.roar - dt); o.cry = m.roar > 0 ? ease((1.5 - m.roar) * 4) * ease(m.roar * 2.6) : 0; if (m.fall !== null) { o.cry = o.daze = o.burn = 0; m.go = max(0, m.go - dt * 11); MOVES[P.rig.kind](P, m, o, dt, c, v.root); return; }
-  const gone = m.d === null ? 0 : min(abs(c.d - m.d), 1.5) / c.b.size; m.d = c.d; const still = c.stunT > 0 || dt > 0 && gone / dt < o.speed * 0.08;
+  const P = v.pose, m = v.mover, o = v.habit ??= habits(P.rig, c.b.speed, v.big || c.b.size, m.own); m.t += dt; if (m.roar > 0) m.roar = max(0, m.roar - dt); o.cry = m.roar > 0 ? ease((1.5 - m.roar) * 4) * ease(m.roar * 2.6) : 0; if (m.fall !== null) { o.cry = o.daze = o.burn = 0; m.go = max(0, m.go - dt * 11); MOVES[P.rig.kind](P, m, o, dt, c, v.root); return; }
+  const gone = m.d === null ? 0 : min(abs(c.d - m.d), 1.5) / (v.big || c.b.size); m.d = c.d; const still = c.stunT > 0 || dt > 0 && gone / dt < o.speed * 0.08;
   if (dt > 0) { m.go += ((still ? 0 : clamp(0.55 + gone / dt / o.speed * 0.5)) - m.go) * (1 - Math.exp(-dt * 8)); m.phase += min(gone / o.stride, (o.quick || 4.2) * dt); m.phase -= m.phase > 1000 ? 1000 : 0; }
   const drag = o.drag = m.spring('drag', c.slowT > 0 && !(c.stunT > 0) ? clamp(c.slow) : 0, 1.6, 0.8, dt); o.daze = c.stunT > 0 ? 1 : 0; o.burn = c.burnT > 0 ? 1 : 0; // slowed: leans into it and drags itself on
   o.crouch = m.spring('crouch', c.stunT > 0 ? 0.45 : drag * 0.5, 2.2, 0.5, dt); o.lean = m.spring('lurch', c.stunT > 0 ? 0.18 : c.fearT > 0 ? 0.22 : drag * 0.55, 2, 0.6, dt); o.twist = 0;
