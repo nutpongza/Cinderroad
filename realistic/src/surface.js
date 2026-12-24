@@ -219,11 +219,11 @@ export const crowdOf = m => CROWD.get(m);
 export const crowdMats = () => [...CROWD.values()].flatMap(c => [c.alive, c.dying]);
 
 // The ground, with the road worn into it: patchy soil and grass, wheel ruts, muddy banks, puddles that mirror the sky, scorched earth beside lava.
-export const groundMat = tuned(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); groundMat.userData = { soil: { value: new THREE.Color('#7a5a3a') }, road: { value: new THREE.Color('#8a7258') } };
+export const groundMat = tuned(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })); groundMat.userData = { soil: { value: new THREE.Color('#7a5a3a') }, road: { value: new THREE.Color('#8a7258') }, lift: { value: 1 } }; // lift: 1 where the road is lighter than the grass, -1 where it is darker
 groundMat.onBeforeCompile = s => {
-  uniforms(s); s.uniforms.uSoil = groundMat.userData.soil; s.uniforms.uRoad = groundMat.userData.road;
+  uniforms(s); s.uniforms.uSoil = groundMat.userData.soil; s.uniforms.uRoad = groundMat.userData.road; s.uniforms.uLift = groundMat.userData.lift;
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.)).xyz;');
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform vec3 uSoil, uRoad;\n' + LIB)
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform vec3 uSoil, uRoad; uniform float uLift;\n' + LIB)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       float gPool = 0., gRing = 0.; vec3 gHeat = vec3(0.);
       { float px = length(fwidth(vW.xz)); vec3 p = vec3(vW.xz, 0.); vec2 lay = plan(vW.xz), u1 = vW.xz * .23, u2 = mat2(.8, .6, -.6, .8) * vW.xz * .087 + .3, gx = dFdx(u1), gy = dFdy(u1); float a = gf(p * .33), b = gr(p * 1.7 + 9.), c6 = gn(p * 6.), grit = GRIT, wd = lay.y, e = lay.x / 1.18 + step(wd, .95) * 9.;
@@ -264,7 +264,7 @@ groundMat.onBeforeCompile = s => {
         { vec2 sl = -(lean.xy * 2. - 1.); normal = bump2(normal, -vViewPosition, dot(sl, dFdx(vW.xz)), dot(sl, dFdy(vW.xz)), 1.4); }
         #endif
         float damp = smoothstep(.35, .9, uWet) * flatness, rim = smoothstep(pool0 - .1, pool0 + .02, low) * damp, pool = smoothstep(pool0, pool0 + .1, low) * damp;
-        diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol * mix(.8, 1.15, way), uDust * .34) * (1. - uDust * .22 * smoothstep(.35, 0., abs(e - 1.02))); diffuseColor.rgb *= 1. - uWet * .3 - rim * .2; // dust settles on the trodden road and leaves its verge dark, so the way stays easy to see
+        float veil = clamp(.2 + uDust * .9 + uMist * .5 + uWet * .55, 0., 1.); diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol * mix(.95 - uLift * .15, .85 + uLift * .3, way), uDust * .34) * exp(uLift * way * veil * .42) * (1. - veil * .24 * smoothstep(.35, 0., abs(e - 1.02))); diffuseColor.rgb *= 1. - uWet * .3 - rim * .2; // the thicker the air, the more the road and its dark verge stand out, so the way stays easy to see
          roughnessFactor = mix(clamp(.95 + (lean.b - .5) * .4, .5, 1.), .55, uWet * .7); roughnessFactor = mix(roughnessFactor, .24, max(gloss * .9, rim * .7));
         diffuseColor.rgb = mix(diffuseColor.rgb, uSoil * .2 + diffuseColor.rgb * .3, pool); roughnessFactor = mix(roughnessFactor, .06, pool);
         vec3 still = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz); normal = normalize(mix(normal, still, pool * .97)); gPool = pool;

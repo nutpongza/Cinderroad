@@ -22,9 +22,9 @@ const THEMES = {
   elf: { sky: '#6f8f9c', gnd: '#2c4042', grass: ['#3a5a42', '#466a48', '#31503f'], road: '#7d705e', stone: '#78818a', leaf: '#2c5a3c', leaf2: '#8fb898', trunk: '#4a4a42', hill: '#33524a', flower: '#f4faf0', look: 'morning', soil: '#564638' },
   human: { sky: '#b8a488', gnd: '#4c4c38', grass: ['#565e3c', '#686a42', '#4a5638'], road: '#8a7258', stone: '#8a8480', leaf: '#465a30', leaf2: '#6a6e38', trunk: '#4f3c30', hill: '#565e3e', flower: '#a83a34', look: 'noon', soil: '#64503a' },
   ogre: { sky: '#a0583e', gnd: '#46291f', grass: ['#5e5030', '#6a5836', '#50462c'], road: '#4a362e', stone: '#5f4e44', leaf: '#54502c', leaf2: '#665a32', trunk: '#382822', hill: '#6a3c2c', flower: '#c07a34', look: 'dusk', soil: '#5a3e28' },
-  veil: { sky: '#4c4273', gnd: '#2c2440', grass: ['#5a586c', '#686478', '#4e4c60'], road: '#7d768a', stone: '#6a6285', leaf: '#4b3f6b', leaf2: '#4b3f6b', trunk: '#302840', dead: true, hill: '#443a68', flower: '#9f7cf0', look: 'night', soil: '#3f3648' },
+  veil: { sky: '#4c4273', gnd: '#2c2440', grass: ['#5a586c', '#686478', '#4e4c60'], road: '#8e869e', stone: '#6a6285', leaf: '#4b3f6b', leaf2: '#4b3f6b', trunk: '#302840', dead: true, hill: '#443a68', flower: '#9f7cf0', look: 'night', soil: '#3f3648' },
   mage: { sky: '#8fa89a', gnd: '#38463c', grass: ['#5c6a46', '#6e7a4c', '#4c5a42'], road: '#86766a', stone: '#7c8a86', leaf: '#4c6a4a', leaf2: '#a8733a', trunk: '#4a382e', hill: '#566a5c', flower: '#e08a3a', look: 'morning', soil: '#5a4a3c' },
-  dwarf: { sky: '#98a2b0', gnd: '#404248', grass: ['#5a6056', '#6a6e62', '#4c524c'], road: '#6e6660', stone: '#74747a', leaf: '#344c40', leaf2: '#466050', trunk: '#3c3028', hill: '#64666e', flower: '#e0a44c', look: 'noon', soil: '#4c443e' },
+  dwarf: { sky: '#98a2b0', gnd: '#404248', grass: ['#5a6056', '#6a6e62', '#4c524c'], road: '#8f7d66', stone: '#74747a', leaf: '#344c40', leaf2: '#466050', trunk: '#3c3028', hill: '#64666e', flower: '#e0a44c', look: 'noon', soil: '#4c443e' },
 };
 // Graphics levels. dpr: sharpest pixel ratio used. plants: share of scenery drawn. glow: bloom around lights and lava.
 export const QUALITY = {
@@ -136,7 +136,7 @@ export class View {
     this.clan = clan; const map = this.map = getMap(mapId), river = map.river, lava = river?.kind === 'lava';
     const t = THEMES[clan], rnd = rand(42);
     this.world.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.dispose?.(); } }); this.world.clear();
-    this.sky.home(t.sky, t.gnd); groundMat.userData.soil.value.set(t.soil); groundMat.userData.road.value.set(t.road); drawPlan(map);
+    this.sky.home(t.sky, t.gnd); groundMat.userData.soil.value.set(t.soil); groundMat.userData.road.value.set(t.road); { const light = c => { C.set(c); return C.r * 0.21 + C.g * 0.72 + C.b * 0.07; }; groundMat.userData.lift.value = light(t.road) > light(t.grass[0]) ? 1 : -1; } drawPlan(map);
     let n = 0; for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++) if (map.buildable(c, r)) this.tiles.setMatrixAt(n++, M.makeTranslation(cellX(c), 0.09, cellZ(r)));
     this.tiles.count = n; this.tiles.instanceMatrix.needsUpdate = true;
     // ground: flat under the board, rolling hills outside, carved where the river runs
