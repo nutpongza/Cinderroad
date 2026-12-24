@@ -53,7 +53,7 @@ export class View {
     this.parts = []; this.time = 0; this.shake = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.battle = new Arcane(this, new Fx(this.scene)); this.battle.fx.calm = this.calm; this.makePools(); this.setQuality(quality);
-    addEventListener('resize', () => this.resize()); this.resize(); this.home();
+    this.controls.addEventListener('start', () => { this.untouched = false; }); addEventListener('resize', () => this.resize()); this.resize(); this.home();
   }
   // Changing the level rebuilds the world, because scenery and models have fewer parts on the lower ones.
   setQuality(id) {
@@ -79,24 +79,26 @@ export class View {
     const w = innerWidth, h = innerHeight, r = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, this.quality?.dpr || 1) * this.sharp);
     this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(r); this.composer?.setSize(w, h);
     const tall = w < h * 0.75, turned = this.tall !== undefined && this.tall !== tall; this.tall = tall;
-    this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (turned) this.home();
+    this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h;
   }
-  home() { // frame the whole board whatever the window shape
-    this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0);
-    if (this.tall) { // upright phones look along the road, from the gate towards the cave, which makes everything nearly twice as large
-      let d = Math.max(56, 54 / this.camera.aspect);
-      // the cave has to show below the wave panel and the core above the build bar; move back and along the road until both do
-      const put = (d, x) => { this.controls.target.set(x, 0, 0); this.camera.position.set(x + d * 0.5, d * 0.88, 0); this.controls.update(); this.camera.updateMatrixWorld(); }, ends = this.map ? [...this.map.paths.map(p => p.pts[0]), this.map.paths[0].pts.at(-1)] : [];
-      let x = -2.7; put(d, x);
-      for (let i = 0; i < 60 && ends.length; i++) {
-        const y = ends.map(p => this.project(p[0], 0, p[1])[1]), top = 158 - Math.min(...y), low = Math.max(...y) - (innerHeight - 128); if (low <= 0 && top <= 0) break;
-        if (low > 0 && top < -1) x += 0.2; else if (top > 0 && low < -1) x -= 0.2; else d += 0.8; put(d, x);
-      }
-      this.sky.push = Math.max(0, d - 60); this.sky.apply(); return;
+  // The one size of the board: as near as possible while the whole road, the cave and the core fit between the menus. It is also the farthest anyone can zoom out.
+  home() { this.frame(); this.untouched = true; }
+  frame(keep = false) { // keep = only work out the farthest distance, leave the camera where the player put it
+    const c = this.camera, o = this.controls, tall = this.tall, was = keep && [c.position.clone(), o.target.clone()]; if (!keep) { this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0); }
+    const box = q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; }, W = innerWidth, H = innerHeight, left = box('#left'), top = box('#top')?.bottom || 56, low = box('#build')?.top || H - 100;
+    const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall ? Math.max(top, left?.bottom || 0, 158) + 2 : top + 4, y1 = low - 4; // the free part of the screen
+    const from = tall ? [0.66, 0.75, 0] : [0, 0.79, 0.613], P = []; // upright phones look along the road, from the core towards the cave
+    if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]); } else P.push([-20, 0, -12], [20, 0, 12], [-20, 0, 12], [20, 0, -12]);
+    let d = 60, x = 0, z = 0; const put = () => { o.target.set(x, 0, z); c.position.set(x + d * from[0], d * from[1], z + d * from[2]); c.lookAt(o.target); c.updateMatrixWorld(); };
+    for (let i = 0; i < 40; i++) {
+      put(); let a = 1e9, b = -1e9, e = 1e9, g = -1e9; for (const p of P) { const [u, v] = this.project(...p); a = Math.min(a, u); b = Math.max(b, u); e = Math.min(e, v); g = Math.max(g, v); }
+      const unit = H / (2 * d * Math.tan(c.fov * Math.PI / 360)), sx = ((a + b) - (x0 + x1)) / 2 / unit, sy = ((e + g) - (y0 + y1)) / 2 / unit / from[1]; // move to the middle of the free part
+      if (tall) { z -= sx * 0.9; x += sy * 0.9; } else { x += sx * 0.9; z += sy * 0.9; }
+      d = Math.max(30, Math.min(130, d * (1 + (Math.max((b - a) / (x1 - x0), (g - e) / (y1 - y0)) - 1) * 0.8)));
     }
-    const far = Math.max(0, 80 / this.camera.aspect - 60); this.sky.push = far; this.sky.apply();
-    const a = this.camera.aspect, low = innerHeight < 480, d = Math.min(120, Math.max(low ? 54 : 48, 80 / a)), x = low ? -4.5 : a > 1.05 ? -1.8 : 0; // on a phone held sideways the left panel is large
-    this.controls.target.set(x, 0, 1.5); this.camera.position.set(x, d * 0.8, d * 0.62); this.controls.update();
+    put(); this.far = d; this.rest = o.target.clone(); o.maxDistance = d; this.sky.push = Math.max(0, d - 60); this.sky.apply();
+    if (keep) { c.position.copy(was[0]); o.target.copy(was[1]); } if (o.enabled) o.update();
   }
 
   /* ---------- pooled instances ---------- */
@@ -239,6 +241,11 @@ export class View {
   }
   showRange(x, z, r, color) { this.range.visible = true; this.range.position.x = x; this.range.position.z = z; this.range.scale.set(r, 1, r); for (const m of this.range.children) m.material.color.set(color); }
   select(t) { this.selected = t; this.range.visible = false; }
+  // The nearer the camera, the farther it may wander from the middle; fully zoomed out the board stays put.
+  hold() {
+    const g = this.controls.target, c = this.camera.position, r = this.rest || g, room = Math.max(0, 1 - c.distanceTo(g) / (this.far || 60)), lim = (v, m, s, k) => Math.max(m + s - 1 - k * room, Math.min(m + s + 1 + k * room, v));
+    V.set(lim(g.x, r.x, this.slid.x, 34), 0, lim(g.z, r.z, this.slid.z, 24)).sub(g); g.add(V); c.add(V);
+  }
   // Slides the camera back until tower t stands above screen height y, so the menu at the bottom does not hide it. null slides home again.
   reveal(t, y) {
     const c = this.camera, g = this.controls.target, back = c.position.clone().sub(g).setY(0).normalize(), from = c.position.clone(), at = g.clone(); this.slideTo.set(0, 0, 0); if (!t) return;
@@ -278,7 +285,7 @@ export class View {
     this.prepare(game); if (this.gateAt) this.battle.core(dt); this.battle.update(dt, this.camera); this.contacts();
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
     if (this.slid.distanceToSquared(this.slideTo) > 1e-6) { V.copy(this.slideTo).sub(this.slid).multiplyScalar(1 - Math.exp(-Math.max(dt, 0.016) * 9)); this.slid.add(V); this.camera.position.add(V); this.controls.target.add(V); }
-    if (this.controls.enabled) { this.controls.update(); const g = this.controls.target; g.x = Math.max(-20, Math.min(20, g.x)); g.z = Math.max(-13, Math.min(14, g.z)); g.y = 0; }
+    if (this.controls.enabled) { this.controls.update(); this.hold(); }
     this.crowd.draw(); if (this.primer && this.primed++ > 3) { this.primer.removeFromParent(); this.primer = null; }
     if (this.primer && this.primed === 2 && !this.composer) this.renderer.compile(this.scene, this.camera); // effects too, which are still hidden
     const map = this.renderer.shadowMap; map.autoUpdate = !!this.quality.contact; if (!map.autoUpdate) map.needsUpdate = this.tick++ % 2 === 0; // shadows every other frame, except on High

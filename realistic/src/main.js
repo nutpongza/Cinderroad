@@ -57,9 +57,10 @@ $('#resume').onclick = () => start(store.get(SAVE));
 
 function start(save) {
   unlock(); if (save) showClan(save.clan, MAPS[save.map] ? save.map : 'vale');
-  view.reset(null); view.home(); game = new Game(clan, { save, map }); rev = -1; paused = false; acc = 0; danger = 0; rest = null; picked = placing = slotOpen = null; openShop(false);
+  view.reset(null); game = new Game(clan, { save, map }); rev = -1; paused = false; acc = 0; danger = 0; rest = null; picked = placing = slotOpen = null; openShop(false);
   document.body.dataset.screen = 'game'; buttons(); $('#power b').textContent = POWERS[clan].name; $('#power').title = POWERS[clan].note; $('#dialog').hidden = true;
   $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}${d.limit ? `. Limit ${d.limit}` : ''}"><kbd>${i + 1}</kbd>${towerIcon(t)}<b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}${d.limit ? `, limit ${d.limit}` : ''}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
+  view.home(); // after the menus are laid out, because the board fills the space between them
   if (!save) toast(`Pick a tower below, then ${coarse.matches ? 'tap' : 'click'} a square beside the road`);
 }
 
