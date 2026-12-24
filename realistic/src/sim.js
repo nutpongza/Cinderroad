@@ -220,7 +220,7 @@ export class Game {
   }
   spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1, share = 1) {
     const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * earlyHp(this.wave, this.map.id) * (b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
-    const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, share, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
+    const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, share, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, turns: 0, shield: 0, shieldT: 0, mendT: 0, chargeT: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
     this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
   }
   place(c) {
@@ -242,7 +242,7 @@ export class Game {
   }
   endWave() {
     for (const d of this.drops) this.collect(d);
-    this.drops = []; this.shots = [];
+    this.drops = []; this.shots = []; for (const t of this.towers) t.numbT = 0;
     const toll = this.towers.reduce((n, t) => n + (t.form.income || 0), 0), mini = this.mini, bonus = waveBonus(this.wave) * (mini ? 2 : 1) + toll;
     this.coins += bonus; this.earned += bonus;
     this.phase = this.wave >= WAVES.length && !this.endless ? 'won' : 'build'; this.mini = null; this.recalc();
@@ -254,14 +254,15 @@ export class Game {
     if (c.b.regen && c.burnT <= 0) c.hp = Math.min(c.max, c.hp + c.max * c.b.regen * dt);
     if (c.burnT > 0) { c.burnT -= dt; this.wound(c, c.burn * dt, c.burnBy); if (c.dead) return; }
     if (c.b.minion && (c.callT -= dt) <= 0) { // the final boss keeps calling, even while stunned
-      c.callT += SUMMON.every;
-      const size = c.b.mini ? SUMMON.miniSize : SUMMON.size;
-      for (let g = 0; g < SUMMON.groups; g++) for (let i = 0; i < size; i++) this.queue.push({ type: rivalOf(this.clan, c.b.minion), at: this.time + (g * size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
+      c.callT += SUMMON.every; this.callHelpers(c, SUMMON.groups);
       this.emit('summon', { creep: c });
     }
+    if (c.shield > 0 && (c.shieldT -= dt) <= 0) c.shield = 0; // not broken in time: it fades, and the boss is not stunned
+    if (c.mendT > 0) { c.mendT -= dt; if (c.burnT <= 0) c.hp = Math.min(c.max, c.hp + c.max * c.b.turn.mend / c.b.turn.time * dt); }
+    c.chargeT -= dt;
     if (c.stunT > 0) return;
     if (c.fearT > 0) { c.fearT -= dt; c.d = Math.max(0, c.d - c.b.speed * 0.9 * dt); this.place(c); return; }
-    c.d += c.b.speed * c.haste * (1 + (WEATHER[this.weather].pace || 0)) * (c.slowT > 0 ? 1 - c.slow : 1) * dt;
+    c.d += c.b.speed * c.haste * (1 + (WEATHER[this.weather].pace || 0)) * (c.slowT > 0 ? 1 - c.slow : 1) * (c.chargeT > 0 ? 1 + c.b.turn.charge : 1) * dt;
     this.place(c);
     if (c.d >= c.path.total) {
       c.dead = true;
@@ -271,12 +272,27 @@ export class Game {
     }
   }
 
+  callHelpers(c, groups) { // they line up behind anyone who is still on the way, so the queue stays in order
+    const size = c.b.mini ? SUMMON.miniSize : SUMMON.size, type = rivalOf(this.clan, c.b.minion), from = Math.max(this.time, (this.queue.at(-1)?.at ?? 0) + SUMMON.gap);
+    for (let g = 0; g < groups; g++) for (let i = 0; i < size; i++) this.queue.push({ type, at: from + (g * size + i) * SUMMON.gap + g * SUMMON.pause, haste: SUMMON.haste });
+  }
+  turn(c) { // a boss has fallen to one of its marks
+    const p = c.b.turn;
+    if (p.kind === 'shield') { c.shield = c.shieldFull = c.max * p.shield; c.shieldT = p.time; }
+    else if (p.kind === 'numb') { for (const t of this.towers) if (Math.hypot(t.x - c.x, t.z - c.z) <= p.reach) t.numbT = p.time; }
+    else if (p.kind === 'mend') c.mendT = p.time;
+    else if (p.kind === 'charge') c.chargeT = p.time;
+    else if (p.kind === 'horde') this.callHelpers(c, p.horde);
+    this.emit('turn', { creep: c, kind: p.kind });
+  }
+
   /* ---------- combat ---------- */
   inRange(t, range) {
     const air = t.form.air;
     return this.creeps.filter(c => !c.dead && c.d > 0.5 && (air || !c.b.air) && Math.hypot(c.x - t.x, c.z - t.z) <= range);
   }
   fire(t, dt) {
+    if (t.numbT > 0) { t.numbT -= dt; return; } // frozen by a boss
     if ((t.cd -= dt * (this.rallyT > 0 ? 1 + POWERS[this.clan].rally : 1)) > 0) return;
     const b = t.form, s = t.stats, list = this.inRange(t, s.range);
     if (!list.length) { t.cd = 0; return; }
@@ -348,8 +364,12 @@ export class Game {
   wound(c, dmg, t) {
     if (c.dead) return;
     if (c.curseT > 0) dmg *= 1 + c.curse;
+    if (c.shield > 0) {
+      const held = Math.min(c.shield, dmg); t.dealt += held; c.shield -= held; dmg -= held; if (c.shield > 0) return;
+      c.stunT = Math.max(c.stunT, c.b.turn.daze); this.emit('shatter', { creep: c });
+    }
     t.dealt += Math.min(dmg, c.hp); c.hp -= dmg;
-    if (c.hp > 0) return;
+    if (c.hp > 0) { if (c.b.turn) while (c.turns < c.b.turn.at.length && c.hp <= c.max * c.b.turn.at[c.turns]) { c.turns++; this.turn(c); } return; }
     c.dead = true; t.kills++; this.kills++;
     const full = Math.max(1, Math.round(waveCoin(this.wave) * c.b.coin * (1 + (CLANS[this.clan].mod.coin || 0) + (WEATHER[this.weather].coin || 0) + t.stats.greed))), val = Math.floor(full * c.share + this.penny + 1e-6); this.penny += full * c.share - val; // fractions carry over to the next kill
     this.drops.push({ id: this.uid++, x: c.x, z: c.z, val, age: 0, big: !!c.b.boss });

@@ -15,11 +15,13 @@ const TONE = { // tower: main colour, hot colour
   rivet: ['#ff9a3a', '#fff0d0'], hammer: ['#ff9a4a', '#ffe8c8'], smith: ['#60c8ff', '#ecfaff'], pipe: ['#ff7a1a', '#fff0b0'], bombard: ['#ff8020', '#fff0c0'], breaker: ['#ffb050', '#fff4dc'],
 };
 const BOSS = { vorrakh: ['dome', '#7ff0d8'], ithrune: ['storm', '#58d8f0'], aldous: ['wall', '#ff3a4a'], azhgar: ['storm', '#ff5a1a'], gorrund: ['wall', '#ff8a3a'], grull: ['storm', '#c89a60'], greymaw: ['storm', '#a8a0c0'], delver: ['wall', '#ffb050'], brokk: ['wall', '#ff9a30'], azoth: ['storm', '#a8f03a'] };
+const LAND = { vorrakh: ['rime', '#a8d4d0', 0.1, 0], ithrune: ['mire', '#2a4648', 0, 0], wyrm: ['mire', '#2c4a4c', 0, 0], azhgar: ['blight', '#ff5a14', 0, 1], aldous: ['blight', '#c02030', 0, 0.55], azoth: ['blight', '#7fb020', 0, 0.6] }, EARTH = ['blight', '#6a5a48', 0, 0]; // what the ground around a boss turns into: mark, colour, glow, how brightly its cracks shine
+const HUSH = { veil: 0.3 }, hush = clan => HUSH[clan] || 0.5; // how strongly each clan's circles show. The circles are an accent under the towers, not the main thing on the board
 const lin = {}; const colour = c => lin[c] ??= (n => [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => (v / 255) ** 2.2))(parseInt(c.slice(1), 16));
 
 export class Arcane extends Battle {
   /* ---------- shapes ---------- */
-  circle(x, z, size, color, life, o = {}) { this.fx.mark(this.view.clan, x, z, size, color, life, { ...o, alpha: (o.alpha || 1) * 0.62 }); }
+  circle(x, z, size, color, life, o = {}) { this.fx.mark(this.view.clan, x, z, size, color, life, { ...o, alpha: (o.alpha || 1) * 0.62 * hush(this.view.clan) }); }
   gather(x, y, z, color, n, reach, life = 0.28) { for (let i = this.fx.many(n); i-- > 0;) { const a = R(TAU), e = R(-0.6, 1), r = reach * R(0.7, 1), u = [Math.cos(a) * r, e * r, Math.sin(a) * r]; this.fx.puff('star', x + u[0], y + u[1], z + u[2], { vx: -u[0] / life, vy: -u[1] / life, vz: -u[2] / life, size: 0.22, grow: 0.5, life, color, glow: 1 }); } } // light drawn inwards
   helix(x, z, r, h, color, n = 2, life = 0.8, w = 0.14, turns = 1.6) { const o = R(TAU); for (let k = 0; k < n; k++) { const pts = []; for (let i = 0; i <= 16; i++) { const u = i / 16, a = o + k * TAU / n + u * turns * TAU, q = r * (1 - u * 0.65); pts.push([x + Math.cos(a) * q, 0.1 + u * h, z + Math.sin(a) * q]); } this.fx.ribbon(pts, color, w, life, { taper: 0.75 }); } }
   nova(x, y, z, r, color, life = 0.45) { this.fx.shell('nova', x, y, z, r, color, life, { from: 0.25 }); }
@@ -32,7 +34,7 @@ export class Arcane extends Battle {
     super.fire(e); const t = e.tower, f = this.fx, [c, hot] = TONE[t.type], [x, y, z] = this.muzzle(t), lv = t.level, k = 0.8 + lv * 0.2, far = t.form.attack; if (t.form.rate > 1.6) { if (this.often(1, 0.5)) this.bloom(x, y, z, c, 0.55 * k); return; } // fast guns stay light
     if (far === 'pulse') return this.wave(t, c, hot, k);
     if (far === 'melee') return this.cut(t, e, c, hot, k);
-    this.bloom(x, y, z, c, 1.15 * k); if (lv > 1) this.circle(t.x, t.z, 1.7 * k, c, 0.75, { alpha: 0.75 });
+    this.bloom(x, y, z, c, 1.15 * k); if (lv > 2) this.circle(t.x, t.z, 1.35 * k, c, 0.75, { alpha: 0.75 });
     if (['moonbow', 'star', 'moonwell', 'hex', 'bone', 'still', 'shaman', 'crucible', 'longwatch', 'toll'].includes(t.type)) this.gather(x, y, z, hot, 5, 0.9 * k);
     if (t.type === 'hex') f.puff('orb', x, y, z, { size: 0.42 * k, grow: 1.5, life: 0.3, color: c, glow: 1 });
     if (t.type === 'longwatch') { const Y = e.air ? 3 : 0.7; f.ribbon([[x, y, z], [(x + e.x) / 2, (y + Y) / 2, (z + e.z) / 2], [e.x, Y, e.z]], c, 0.12 * k, 0.5, { kind: 5, alpha: 0.8 }); }
@@ -48,27 +50,27 @@ export class Arcane extends Battle {
     this.bloom(x, y, z, hot, 1.1 * k);
   }
   wave(t, c, hot, k) {
-    const f = this.fx, { x, z } = t, r = t.stats.range; this.circle(x, z, r * 0.97, c, 1, { alpha: 0.6 });
+    const f = this.fx, { x, z } = t, r = t.stats.range; this.circle(x, z, r * 0.8, c, 0.8, { alpha: 0.45 });
     if (t.type === 'thorn') { this.helix(x, z, r * 0.45, 2.4 * k, '#3f8f4a', 3, 0.8, 0.13, 0.8); this.ringOf(8, x, z, r * 0.6, (a, b) => f.puff('leaf', a, 0.3, b, { vx: R(-1, 1), vz: R(-1, 1), vy: R(1.2, 2.4), g: 1, size: 0.17, life: 1.2, color: pick(['#8fff9a', '#e8fff0']), glow: 0.6, spin: 4 })); }
     else if (t.type === 'chapel') { f.shell('pillar', x, 0, z, 0.9 * k, c, 0.6, { tall: 8 }); f.shell('dome', x, 0, z, r * 0.9, c, 0.6, { from: 0.15, tall: 0.5, alpha: 0.55 }); this.runesUp(x, z, r * 0.55, 6, hot); }
     else if (t.type === 'volley') { f.shell('storm', x, 0.1, z, 1.7 * k, '#ffb050', 0.7, { tall: 2, alpha: 0.9 }); f.shell('nova', x, 0.2, z, r * 0.85, c, 0.5, { from: 0.15, tall: 0.35 }); }
     else if (t.type === 'brute') { this.nova(x, 0.2, z, r * 0.55, '#ff8a40', 0.35); this.crystals(x, z, r * 0.55, 8, '#c8501a', 0.9 * k, 0.6); }
     else if (t.type === 'drum') { for (let i = 0; i < 2; i++) f.after(i * 0.13, () => f.shell('dome', x, 0.2, z, r * (0.7 + i * 0.25), c, 0.45, { from: 0.15, tall: 0.35, alpha: 0.6 })); this.runesUp(x, z, 1.1, 4, hot, 2.2); }
-    else if (t.type === 'censer') { f.mark('vortex', x, z, r * 0.9, c, 1.1, { alpha: 0.55 }); f.shell('storm', x, 0, z, 1.4 * k, c, 0.9, { tall: 1.8, alpha: 0.6 }); this.runesUp(x, z, r * 0.5, 4, hot); }
+    else if (t.type === 'censer') { f.mark('vortex', x, z, r * 0.7, c, 0.9, { alpha: 0.2 }); f.shell('storm', x, 0, z, 1.4 * k, c, 0.9, { tall: 1.8, alpha: 0.6 }); this.runesUp(x, z, r * 0.5, 4, hot); }
     else if (t.type === 'hammer') { this.nova(x, 0.2, z, r * 0.6, c, 0.35); this.crystals(x, z, r * 0.5, 7, '#e07820', 0.8 * k, 0.55); this.bloom(x, 0.8, z, hot, 1.7 * k); }
     else if (t.type === 'smith') { f.shell('wall', x, 0, z, r * 0.6, c, 1, { tall: 0.3, alpha: 0.8 }); this.crystals(x, z, r * 0.75, 7, '#58b8f0', 0.8 * k, 0.9); this.bloom(x, 1.7, z, hot, 1.4 * k); }
-    else if (t.type === 'reaper') { f.mark('vortex', x, z, r * 0.75, '#2fae58', 0.9, { alpha: 0.7 }); this.ringOf(4, x, z, r * 0.5, (a, b) => f.puff('shade', a, 0.8, b, { vy: 1.1, size: 0.6, grow: 1.4, life: 0.9, color: '#7affa0', alpha: 0.65, glow: 0.6 })); }
+    else if (t.type === 'reaper') { f.mark('vortex', x, z, r * 0.6, '#2fae58', 0.8, { alpha: 0.3 }); this.ringOf(4, x, z, r * 0.5, (a, b) => f.puff('shade', a, 0.8, b, { vy: 1.1, size: 0.6, grow: 1.4, life: 0.9, color: '#7affa0', alpha: 0.65, glow: 0.6 })); }
     else if (t.type === 'banshee') { f.shell('storm', x, 0.1, z, 1.6 * k, c, 0.8, { tall: 2.2, alpha: 0.9 }); f.shell('nova', x, 0.3, z, r * 0.8, c, 0.55, { from: 0.15, tall: 0.4 }); f.puff('shade', x, 3.1, z, { vy: 0.7, size: 1.1 * k, grow: 1.5, life: 0.8, color: '#c890ff', alpha: 0.8, glow: 0.7 }); }
   }
   pierce(e) {
     super.pierce(e); const t = e.tower, f = this.fx, a = this.muzzle(t), b = [e.x, 0.7, e.z], [c, hot] = TONE[t.type], k = 0.8 + t.level * 0.2; this.bloom(...a, hot, 1.6 * k);
     if (t.type === 'pipe') { f.ribbon([a, [(a[0] + b[0]) / 2, a[1] * 0.6 + 0.35, (a[2] + b[2]) / 2], b], c, 0.95 * k, 0.42, { kind: 4 }); f.after(0.1, () => this.nova(...b, 1.1 * k, c, 0.35)); return; }
     f.ribbon([a, b], c, 0.5 * k, 0.6, { kind: 5 }); f.ribbon([a, b], c, 0.8 * k, 0.32, { kind: 4, alpha: 0.6 });
-    f.puff('orb', ...a, { size: 0.5 * k, grow: 1.6, life: 0.4, color: c, glow: 1 }); this.circle(t.x, t.z, 2 * k, c, 0.9);
+    f.puff('orb', ...a, { size: 0.5 * k, grow: 1.6, life: 0.4, color: c, glow: 1 }); this.circle(t.x, t.z, 1.4 * k, c, 0.8);
     const L = Math.hypot(b[0] - a[0], b[2] - a[2]), n = Math.min(7, Math.ceil(L / 1.6)); for (let i = 1; i <= n; i++) { const u = i / n, x = a[0] + (b[0] - a[0]) * u, z = a[2] + (b[2] - a[2]) * u; f.after(u * 0.12, () => t.type === 'bone' ? f.spike(x + R(-0.3, 0.3), z + R(-0.3, 0.3), R(0.5, 1), '#e8ffe8', 0.7, 0.6) : f.mark('ring', x, z, 0.8, c, 0.4, { from: 0.2 })); }
   }
   chain(e) {
-    super.chain(e); const f = this.fx, t = e.tower, [c, hot] = TONE[t.type], k = 0.8 + t.level * 0.2, p = e.pts; this.circle(t.x, t.z, 1.8 * k, c, 0.7, { alpha: 0.8 });
+    super.chain(e); const f = this.fx, t = e.tower, [c, hot] = TONE[t.type], k = 0.8 + t.level * 0.2, p = e.pts; this.circle(t.x, t.z, 1.3 * k, c, 0.7, { alpha: 0.8 });
     if (p[0]) { f.puff('orb', p[0][0], p[0][2], p[0][1], { size: 0.46 * k, grow: 1.3, life: 0.35, color: c, glow: 1 }); this.bloom(p[0][0], p[0][2], p[0][1], hot, 1.3 * k); }
     for (let i = 1; i < p.length; i++) { const [x, z, y] = p[i], a = p[i - 1]; f.after((i - 1) * 0.05, () => { if (t.type === 'star') f.ribbon([[a[0], a[2], a[1]], [(a[0] + x) / 2, Math.max(a[2], y) + 0.9, (a[1] + z) / 2], [x, y, z]], c, 0.32, 0.5, { kind: 5 }); else { f.bolt([x + R(-1.4, 1.4), 7, z + R(-1.4, 1.4)], [x, y, z], c, 0.13, 0.22, 0.7); this.nova(x, y, z, 0.7 * k, c, 0.3); } this.bloom(x, y, z, hot, 1 * k); }); }
   }
@@ -78,7 +80,7 @@ export class Arcane extends Battle {
     if (t.type === 'mortar') { this.circle(x, z, r * 1.15, c, 1.3); f.shell('pillar', x, 0, z, r * 0.36, '#ffc060', 0.55, { tall: 9 }); this.helix(x, z, r * 0.7, 3.4, hot, 2, 0.6, 0.13); }
     else if (t.type === 'bombard') { this.circle(x, z, r * 1.1, c, 1.2, { alpha: 0.7 }); this.crystals(x, z, r * 0.6, 8, '#ff7a1a', 1.3 * k, 0.8); f.shell('storm', x, 0, z, r * 0.6, '#ff7a22', 0.7, { tall: 2.4 }); }
     else if (t.type === 'crucible') { f.shell('storm', x, 0, z, r * 0.75, c, 1, { tall: 2.8 }); this.runesUp(x, z, r * 0.7, 8, hot, 2.4); this.helix(x, z, r * 0.8, 4, pick(['#ff7ad0', '#5fffd0']), 3, 0.8, 0.14); }
-    else if (t.type === 'hex') { f.mark('vortex', x, z, r * 1.2, c, 1.1); f.shell('wall', x, 0, z, r * 0.75, c, 0.9, { tall: 0.6 }); f.puff('portal', x, 1.5, z, { size: r * 0.5, grow: 1.4, life: 0.6, color: c, glow: 0.3 }); }
+    else if (t.type === 'hex') { f.mark('vortex', x, z, r, c, 0.9, { alpha: 0.4 }); f.shell('wall', x, 0, z, r * 0.6, c, 0.7, { tall: 0.6, alpha: 0.5 }); f.puff('portal', x, 1.5, z, { size: r * 0.5, grow: 1.4, life: 0.6, color: c, glow: 0.3 }); }
     else if (t.type === 'vial') { f.mark('vortex', x, z, r, c, 1.2, { alpha: 0.6 }); for (let i = f.many(4); i-- > 0;) f.puff('orb', x + R(-r, r) * 0.5, 0.2, z + R(-r, r) * 0.5, { vy: R(0.8, 1.7), size: R(0.12, 0.26), grow: 1.5, life: R(0.5, 0.9), color: c, glow: 0.8 }); }
     else f.shell('storm', x, 0, z, r * 0.6, c, 0.6, { tall: 1.9 });
   }
@@ -95,15 +97,15 @@ export class Arcane extends Battle {
   }
   towerIdle(t, v, dt) {
     super.towerIdle(t, v, dt); const f = this.fx, [c, hot] = TONE[t.type], lv = t.level, [a] = AURA[this.view.clan]; // the clan's circle turns under every tower and wakes when it fires
-    f.mb.put(t.x, 0.135, t.z, 1.42 + lv * 0.1, colour(a), 0.04 + lv * 0.04 + (v.kick || 0) * 0.22, MARK[this.view.clan], 0.4, t.id * 0.13 % 1, 1);
-    if (lv > 2) { f.sb.put(t.x, 0.1, t.z, 1.36, colour(c), 0.36, SHELL.wall, 0.3, t.id * 0.37 % 1, 1, 0, 0.62); if (this.often(dt, 1.2)) f.puff('rune', t.x + R(-1, 1), 0.4, t.z + R(-1, 1), { vy: R(0.6, 1), size: 0.17, grow: 1, life: 1.7, color: hot, glow: 1 }); }
+    f.mb.put(t.x, 0.135, t.z, 1.12 + lv * 0.07, colour(a), (0.04 + lv * 0.035 + (v.kick || 0) * 0.16) * hush(this.view.clan) * 1.3, MARK[this.view.clan], 0.4, t.id * 0.13 % 1, 1);
+    if (lv > 2) { f.sb.put(t.x, 0.1, t.z, 1.12, colour(c), 0.36 * hush(this.view.clan), SHELL.wall, 0.3, t.id * 0.37 % 1, 1, 0, 0.62); if (this.often(dt, 1.2)) f.puff('rune', t.x + R(-1, 1), 0.4, t.z + R(-1, 1), { vy: R(0.6, 1), size: 0.17, grow: 1, life: 1.7, color: hot, glow: 1 }); }
     if (['star', 'moonwell', 'hex', 'wisp', 'bone', 'shaman', 'still', 'smith', 'chapel', 'crucible'].includes(t.type) && this.often(dt, 1.6)) { const u = this.muzzle(t, 0); this.gather(...u, c, 2, 0.8, 0.6); }
   }
 
   /* ---------- the field ---------- */
   core(dt) {
     super.core(dt); const v = this.view, f = this.fx, [x, z] = v.gateAt, [c, hot] = AURA[v.clan], T = v.time; v.guard = Math.max(0, (v.guard || 0) - dt * 0.8);
-    f.mb.put(x + 1.2, 0.14, z, 4.6, colour(c), 0.3, MARK[v.clan], 0.4, 0.2, 1); f.sb.put(x + 1.2, 0, z, 4.7, colour(v.guard > 0.05 ? '#ff5a45' : c), 0.13 + v.guard * 0.7, SHELL.dome, 0.3 + (T * 0.09) % 0.3, 0.3, 1, 0, 0.95); f.sb.put(x + 1.2, 0, z, 0.7, colour(c), 0.26, SHELL.pillar, 0.3, 0.6, 1, 0, 26);
+    f.mb.put(x + 1.2, 0.14, z, 4.6, colour(c), 0.3 * Math.min(1, hush(v.clan) * 1.6), MARK[v.clan], 0.4, 0.2, 1); f.sb.put(x + 1.2, 0, z, 4.7, colour(v.guard > 0.05 ? '#ff5a45' : c), 0.13 + v.guard * 0.7, SHELL.dome, 0.3 + (T * 0.09) % 0.3, 0.3, 1, 0, 0.95); f.sb.put(x + 1.2, 0, z, 0.7, colour(c), 0.26, SHELL.pillar, 0.3, 0.6, 1, 0, 26);
     for (const { pts: [q] } of v.map.paths) { // the way in: a torn portal in the mouth of the cave
       const wake = v.creeps.size ? 1 : 0.7; f.now('portal', q[0] + 0.5, 1.5, q[1], 1.75 + Math.sin(T * 1.7) * 0.05, '#ff4a2a', wake, 0.25, 0.4, 0, 1.05); f.mb.put(q[0] + 1.3, 0.14, q[1], 2.3, colour('#ff3a1a'), 0.4 * wake, MARK.vortex, 0.4, 0.7, 1);
       if (this.often(dt, 4)) f.puff('star', q[0] + 0.6, R(0.4, 2.6), q[1] + R(-1.3, 1.3), { vx: R(0.6, 1.8), vy: R(0.2, 1), size: 0.18, grow: 0.3, life: 1.1, color: pick(['#ff7a3a', '#ff3a4a', '#ffc060']), glow: 1 });
@@ -120,11 +122,19 @@ export class Arcane extends Battle {
 
   /* ---------- monsters ---------- */
   aura(c, v, y, dt, s, h, mid) {
-    super.aura(c, v, y, dt, s, h, mid); const f = this.fx; if (!c.b.boss) { if (c.haste > 1) f.mb.put(c.x, 0.126, c.z, 0.85 * s, colour('#ff3a2a'), 0.5, MARK.vortex, 0.4, c.id % 7 / 7, 1); return; }
-    const [kind, col] = BOSS[c.b.look || c.type] || ['wall', '#ff6a45'], low = c.hp / c.max < 0.5 ? 1.5 : 1; f.mb.put(c.x, 0.125, c.z, 1.7 * s * (0.6 + 0.12 * low), colour(col), 0.5 * low, MARK.vortex, 0.4, 0.3, 1);
-    f.sb.put(c.x, 0.05, c.z, (kind === 'storm' ? 0.95 : 0.85) * s * 0.85, colour(col), (kind === 'dome' ? 0.45 : kind === 'wall' ? 0.6 : 0.42) * Math.min(1.2, low), SHELL[kind], 0.3, 0.4, 1, 0, kind === 'wall' ? 0.45 : kind === 'dome' ? 1.6 : 1.5);
-    if (this.often(dt, 5)) { const a = R(TAU); f.puff('orb', c.x + Math.cos(a) * s * 0.8, 0.3, c.z + Math.sin(a) * s * 0.8, { vy: R(0.8, 1.7), size: 0.09 * s, grow: 0.4, life: 1.1, color: col, glow: 1 }); }
+    super.aura(c, v, y, dt, s, h, mid); const f = this.fx; if (!c.b.boss) return;
+    const id = BOSS[c.type] ? c.type : c.b.look, col = (BOSS[id] || [0, '#ff6a45'])[1], [land, tint, glow, shine] = LAND[id] || EARTH, low = c.hp / c.max < 0.5, T = this.view.time;
+    f.mb.put(c.x, 0.125, c.z, 1.25 * s, colour(tint), 0.9, MARK[land], land === 'blight' ? shine * (0.45 + (low ? 0.35 : 0) + 0.12 * Math.sin(T * 2.3)) : 0.4, 0.3, glow); // the ground sickens under a boss. No circle: it has soft edges and stays put while the boss walks on
+    if (c.shield > 0) { const k = c.shield / c.shieldFull; f.sb.put(c.x, 0.02, c.z, 0.62 * s, colour('#9cc4ff'), 0.3 + 0.35 * k + 0.05 * Math.sin(T * 6), SHELL.dome, 0.3 + T * 0.12 % 0.3, 0.4, 1, 0, 2.6); }
+    if (c.mendT > 0 && c.burnT <= 0) { if (this.often(dt, 16)) { const a = R(TAU), r = R(0.3, 0.9) * s; f.puff('drop', c.x + Math.cos(a) * r, 0.2, c.z + Math.sin(a) * r, { vy: R(1.6, 3), size: 0.12, grow: 0.6, life: 1.2, color: '#a8f5e2', glow: 0.6 }); } f.now('glow', c.x, mid, c.z, 0.9 * s, '#5fe0c0', 0.22 + 0.08 * Math.sin(T * 5)); }
+    if (c.chargeT > 0 && c.stunT <= 0) { if (this.often(dt, 14)) f.puff('smoke', c.x - c.dx * 0.4 * s + R(-0.3, 0.3) * s, 0.25, c.z - c.dz * 0.4 * s + R(-0.3, 0.3) * s, { vx: -c.dx, vz: -c.dz, vy: 0.7, size: 0.32 * s, grow: 2.2, life: 1, color: '#a08a6c', alpha: 0.5 }); if (this.often(dt, 10)) f.puff('flame', c.x + R(-0.3, 0.3) * s, R(0.5, 1.2) * s, c.z + R(-0.3, 0.3) * s, { vx: -c.dx * 2, vz: -c.dz * 2, vy: 0.8, size: 0.26, grow: 0.5, life: 0.5, color: '#ff4a22', glow: 0.9 }); }
+    if (this.often(dt, low ? 4 : 2)) { const a = R(TAU); f.puff('star', c.x + Math.cos(a) * s * 0.6, 0.3, c.z + Math.sin(a) * s * 0.6, { vy: R(0.8, 1.7), size: 0.05 * s, grow: 0.4, life: 1.2, color: col, glow: 1 }); }
   }
+  turn(e) {
+    super.turn(e); const c = e.creep, f = this.fx, s = c.b.size, { x, z } = c, col = (BOSS[c.type] || BOSS[c.b.look] || [0, '#ff6a45'])[1]; this.bloom(x, 0.7 * s, z, col, 2.2 * s); this.nova(x, 0.6 * s, z, 1.5 * s, col, 0.6);
+    if (e.kind === 'numb') f.shell('nova', x, 0.2, z, c.b.turn.reach, '#bfe8f4', 0.8, { from: 0.1, tall: 0.3 }); else if (e.kind === 'mend') this.helix(x, z, 0.9 * s, 1.6 * s, '#8ff0dc', 3, 1.4, 0.14, 1.4); else if (e.kind === 'horde') this.crystals(x, z, 0.9 * s, 10, '#e0521a', 1.6, 1.2);
+  }
+  shatter(e) { super.shatter(e); const c = e.creep, s = c.b.size; this.nova(c.x, 0.6 * s, c.z, 1.3 * s, '#cfe2ff', 0.45); this.bloom(c.x, 0.7 * s, c.z, '#ffffff', 2 * s); }
   spawn(e) {
     super.spawn(e); const c = e.creep, f = this.fx; if (c.d > 1) return; const col = c.b.boss ? (BOSS[c.b.look || c.type] || [0, '#ff6a45'])[1] : '#ff5a35', x = c.x + 0.4;
     if (!c.b.boss) { this.bloom(x, c.b.air ? 3 : 1, c.z, col, 1.1); return; }
@@ -139,7 +149,7 @@ export class Arcane extends Battle {
     super.fall(c, s, edge); const f = this.fx, { x, z } = c, col = (BOSS[c.b.look || c.type] || [0, edge])[1]; f.mark('vortex', x, z, s * 2.4, col, 1.6); this.gather(x, s * 0.7, z, col, 26, s * 1.8, 0.9); f.shell('storm', x, 0, z, s * 1.2, col, 1.5, { tall: 2.6 });
     f.after(1.25, () => { this.nova(x, s * 0.6, z, s * 2.6, col, 0.9); f.after(0.12, () => this.nova(x, s * 0.6, z, s * 1.7, '#fff0d0', 0.6)); f.shell('pillar', x, 0, z, s * 0.8, col, 1.6, { tall: 14 }); this.circle(x, z, s * 2.4, AURA[this.view.clan][0], 2.4); this.helix(x, z, s * 1.4, 9, col, 4, 1.3, 0.3, 2); this.bloom(x, s * 0.7, z, '#ffffff', s * 3.4); this.ringOf(14, x, z, s * 0.6, (a, b, q) => f.puff('soul', a, 1, b, { vx: Math.cos(q) * 2.4, vz: Math.sin(q) * 2.4, vy: R(2, 4), size: 0.4, grow: 0.6, life: 1.5, color: col, glow: 0.8 })); });
   }
-  call(e) { super.call(e); const c = e.creep, col = (BOSS[c.b.look || c.type] || [0, '#ff6a45'])[1]; this.fx.shell('dome', c.x, 0.1, c.z, c.b.size * 2.2, col, 0.9, { from: 0.2 }); for (const { pts: [q] } of this.view.map.paths) this.fx.shell('storm', q[0] + 0.8, 0, q[1], 1.9, '#ff4a35', 1.4, { tall: 2.4 }); }
+  call(e) { super.call(e); const c = e.creep, col = (BOSS[c.b.look || c.type] || [0, '#ff6a45'])[1]; this.fx.shell('dome', c.x, 0.1, c.z, c.b.size * 1.7, col, 0.8, { from: 0.2, alpha: 0.45 }); for (const { pts: [q] } of this.view.map.paths) this.fx.shell('storm', q[0] + 0.8, 0, q[1], 1.9, '#ff4a35', 1.4, { tall: 2.4 }); }
 
   /* ---------- clan powers ---------- */
   power(e) {

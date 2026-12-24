@@ -31,6 +31,7 @@ const HEAVY = new Set(['treant', 'cart', 'boulder', 'charger', 'courier', 'boneg
 const BEAST = new Set(['charger', 'courier', 'rat', 'wolf', 'boar', 'runner', 'ram']), BUG = new Set(['spider', 'spiderling', 'skitter', 'scorpion', 'slime', 'homunculus']), PLATE = new Set(['levy', 'oathless', 'raider', 'ram', 'scorpion', 'golem', 'delver', 'ornithopter']), BIRD = new Set(['hawk', 'raven', 'bat', 'moth']);
 const VINE = new Set(['thorn']), GOO = new Set(['tar', 'hurler']), HAND = new Set(['reaper']), FUME = new Set(['censer']); // what slowed a monster decides how it looks; anything else is ice
 
+const COAT = { goo: 0, vine: 1, hand: 2, fume: 3 }, BARK = { vine: ['#4e3d27', '#3f4a22', '#382c1a'], hand: ['#6f967a', '#8f8b72', '#4f755c'] };
 const LEAFY = new Set(['treant', 'sprite']), WOODEN = new Set(['cart', 'levy', 'treant', 'ornithopter']), STONY = new Set(['boulder', 'minecart']), BONY = new Set(['boneguard']);
 const BURN = { moonbow: ['#6fdc8a', '#2f4a38'], thorn: ['#8fc23a', '#33402a'], volley: ['#ffeecb', '#8d857a'], banshee: ['#a040ff', '#33204a'], vial: ['#b8ff3a', '#44502a'], censer: ['#a8d83a', '#44502a'], vat: ['#b8ff3a', '#44502a'], mage: ['#b8ff3a', '#44502a'] }, FLAME = ['#ff7a22', '#3a3430'], TOXIC = new Set(['moonbow', 'thorn', 'vial', 'censer', 'vat']); // colours of what keeps hurting a monster
 const TINT = { poison: [MODE.curse, 1, 0], holy: [MODE.burn, 1, 0], hell: [MODE.burn, 2, 0] };
@@ -195,6 +196,8 @@ export class Battle {
     const f = this.fx, y = v.root.userData.muzzle * v.root.scale.y;
     if (this.rally > 0) { const k = Math.min(1, this.rally); f.mb.put(t.x, 0.14, t.z, 1.55 + Math.sin(this.view.time * 9 + t.id) * 0.06, colour('#ffcf6a'), 0.75 * k, 11, 0.4, 0.2, 1, 0); if (this.often(dt, 6)) { const a = R(TAU); f.puff('flame', t.x + Math.cos(a) * 0.95, 0.4, t.z + Math.sin(a) * 0.95, { vy: R(1.6, 2.6), size: 0.2, grow: 0.3, life: 0.7, color: '#ffc84a', glow: 1, tall: 1.6 }); } }
     const near = (size, up, o) => f.puff(o.kind || 'smoke', t.x + R(-size, size), y + up, t.z + R(-size, size), o);
+    v.chill = Math.max(0, Math.min(1, (v.chill || 0) + dt * (t.numbT > 0 ? 3 : -1.5))); // a tower frozen by a boss
+    if (v.chill > 0) { const l = v.coat ??= [MODE.frost, 0, 0]; l[1] = v.chill * 1.4; v.root.userData.look = l; f.mb.put(t.x, 0.127, t.z, 1.7, colour('#c4dcea'), 0.95 * v.chill, 20, 0.4, 0.3, 0.1); if (this.often(dt, 4)) near(R(-0.5, 0.5), 0, { vy: 0.15, size: 0.4, grow: 2, life: 1.3, color: '#dcebf4', alpha: 0.28 }); } else if (v.coat) { v.coat = null; v.root.userData.look = null; }
     if (t.type === 'furnace' && this.often(dt, 5)) near(0.2, 0.5, { vy: 1.1, vx: 0.3, size: 0.22, grow: 3, life: 1.6, color: '#4a4440', alpha: 0.5 });
     if (t.type === 'wisp' && this.often(dt, 1.6)) near(0.5, -0.3, { kind: 'soul', vy: 0.6, size: 0.17, grow: 0.7, life: 1.3, color: '#6aff8a', alpha: 0.7, glow: 0.8 });
     if (t.type === 'moonbow' && this.often(dt, 2)) near(0.4, 0.1, { vy: 0.5, size: 0.14, grow: 2, life: 1.4, color: '#7fd89a', alpha: 0.45 });
@@ -233,6 +236,14 @@ export class Battle {
     const f = this.fx, y = 0.5 * c.b.size, col = held === 'vine' ? '#5c8f3c' : held === 'goo' ? '#2a1c16' : '#d5f3ff';
     this.debris(c.x, y, c.z, col, 6, 0.08, 4, 3.5, { flat: held === 'vine' ? 0.2 : 0.6, long: 2 }); f.mark('ring', c.x, c.z, 0.95 * c.b.size, '#ffe2a8', 0.32, { from: 0.35, alpha: 0.9 }); this.glint(c.x, y + 0.3, c.z, '#fff0c8', 0.6);
   }
+  coils(c, v, y, s, G) { // tendrils that rise from the ground and wind around the legs. They follow the monster and draw back when they let go
+    const f = this.fx; if (!v.coils) { if (f.lines.length > 130) return; v.coils = Array.from({ length: f.density > 0.5 ? 5 : 3 }, (_, i) => ({ a: i * 1.9 + c.id, dir: i % 2 ? 1 : -1, h: R(0.35, 0.85), wide: R(0.85, 1.25), w: R(0.018, 0.034), turn: R(2.6, 4.6), wave: R(TAU) })); }
+    v.coils.forEach((q, i) => {
+      if (!q.r || q.r.age >= q.r.life) { if (f.lines.length > 200) return; q.r = f.ribbon(Array.from({ length: 14 }, () => [0, 0, 0]), BARK[v.held][i % 3], q.w * s, 0.12, { kind: 6, glow: 0, taper: 0.8 }); f.lines.at(-1) === q.r || (q.r = null); }
+      if (!q.r) return; q.r.age = 0; q.r.alpha = Math.min(1, G * 1.6);
+      q.r.pts.forEach((p, n) => { const u = n / 13 * G, a = q.a + q.dir * u * q.turn, r = (0.74 - 0.48 * Math.sin(Math.min(1, u * 1.6) * 1.57) + 0.05 * Math.sin(u * 11 + q.wave)) * q.wide * s; p[0] = c.x + Math.cos(a) * r; p[1] = y - 0.05 + (Math.min(1, u * 5) * 0.12 + u * u * q.h + 0.03 * Math.sin(u * 14 + q.wave)) * s; p[2] = c.z + Math.sin(a) * r; });
+    });
+  }
   look(v, name) { // change the surface of every part at once
     if (v.now === name) return; v.now = name;
     v.root.userData.look = name ? TINT[name] || [MODE[name], 0, 0] : null;
@@ -241,26 +252,30 @@ export class Battle {
   status(c, v, y, dt, step) {
     const f = this.fx, T = this.view.time, s = c.b.size, h = y + s * (v.wings ? 0.4 : v.float || v.arm ? 1.75 : 1.15), mid = y + s * 0.6, g = c.b.air ? null : 0.125;
     v.flash = Math.max(0, (v.flash || 0) - dt);
-    this.look(v, v.flash > 0.52 && !f.calm ? 'hit' : c.stunT > 0 ? 'stun' : c.burnT > 0 ? { moonbow: 'poison', thorn: 'poison', volley: 'holy', banshee: 'hell', vial: 'poison', censer: 'poison', vat: 'poison' }[c.burnBy?.type] || 'burn' : c.slowT > 0 && !c.b.resist && (v.held || 'ice') === 'ice' ? 'frost' : c.curseT > 0 || c.fearT > 0 ? 'curse' : null);
+    const held = c.slowT > 0 && !c.b.resist, G = v.grip = Math.min(1, Math.max(0, (v.grip || 0) + ((held ? 1.02 : -0.02) - (v.grip || 0)) * (1 - Math.exp(-dt * (held ? 5 : 2.6))))), what = COAT[v.held] ?? -1, hit = v.flash > 0.52 && !f.calm, burning = c.burnT > 0 && !(G > 0.05 && TOXIC.has(c.burnBy?.type)); // what holds a monster spreads and lets go gradually
+    if (G > 0.02 && !(c.stunT > 0) && !burning) { v.now = 'held'; const l = v.coat ??= [0, 0, 0]; l[0] = what < 0 ? MODE.frost : MODE.coat; l[1] = G; l[2] = Math.max(0, what) + (hit ? 0.5 : 0); v.root.userData.look = l; }
+    else this.look(v, hit ? 'hit' : c.stunT > 0 ? 'stun' : c.burnT > 0 ? { moonbow: 'poison', thorn: 'poison', volley: 'holy', banshee: 'hell', vial: 'poison', censer: 'poison', vat: 'poison' }[c.burnBy?.type] || 'burn' : c.curseT > 0 || c.fearT > 0 ? 'curse' : null);
     const under = (kind, size, color, alpha, age = 0.4, glow = 1) => g && f.mb.put(c.x, g, c.z, size * s, colour(color), alpha, kind, age, c.id % 7 / 7, glow, 0);
     if (c.stunT > 0) for (let i = 0; i < 3; i++) { const a = T * 5 + i * TAU / 3; f.now('star', c.x + Math.cos(a) * 0.42 * s, h + 0.18 + Math.sin(a * 2) * 0.05, c.z + Math.sin(a) * 0.42 * s, 0.22 + s * 0.05, '#ffe98a', 1, 1, 0, a); }
-    if (c.burnT > 0) { const [hot, ash] = BURN[c.burnBy?.type] || FLAME, toxic = TOXIC.has(c.burnBy?.type); under(8, 1.1, hot, 0.55); if (toxic) { if (this.often(dt, 5)) f.puff('smoke', c.x + R(-0.3, 0.3) * s, mid, c.z + R(-0.3, 0.3) * s, { vy: 0.9, size: 0.26 * s, grow: 1.9, life: 0.8, color: hot, alpha: 0.5 }); } else { if (this.often(dt, 9 + s * 4)) this.flames(c.x, mid - 0.15 * s, c.z, 1.4, 0.36 * s, hot, 0.28 * s); if (this.often(dt, 3)) f.puff('smoke', c.x, h, c.z, { vy: 1.2, size: 0.2 * s, grow: 2.4, life: 0.8, color: ash, alpha: 0.45 }); } }
-    if (c.slowT > 0 && !c.b.resist) {
-      if (v.held === 'vine') { under(7, 1.35, '#8fd048', 1); for (let i = 0; i < 5; i++) { const a = i * TAU / 5 + c.id, q = 0.56 * s; f.now('leaf', c.x + Math.cos(a) * q, y + (0.28 + i % 3 * 0.14) * s, c.z + Math.sin(a) * q, 0.27 * s, i % 2 ? '#a4dc5a' : '#6aa83a', 1, 0, 0, a + Math.sin(T * 3 + i) * 0.25, 1.5); } if (this.often(dt, 2)) f.puff('leaf', c.x + R(-0.3, 0.3), mid, c.z, { vy: 0.7, g: 1.5, vx: R(-0.6, 0.6), size: 0.11, grow: 0.8, life: 0.9, color: '#8cc455', spin: 3 }); }
-      else if (v.held === 'hand') { under(7, 1.3, '#3fbf62', 0.8); for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + c.id, q = 0.5 * s; f.now('leaf', c.x + Math.cos(a) * q, y + (0.2 + i % 2 * 0.14) * s, c.z + Math.sin(a) * q, 0.3 * s, i % 2 ? '#efe2c8' : '#cbbd9c', 1, 0, 0, a + Math.sin(T * 4 + i) * 0.3, 1.7); } }
-      else if (v.held === 'fume') { under(4, 1.1, '#7fae2a', 0.6, 0.5, 0.2); if (this.often(dt, 7)) f.puff('smoke', c.x + R(-0.45, 0.45) * s, y + R(0.1, 0.5) * s, c.z + R(-0.45, 0.45) * s, { vy: 0.35, size: 0.3 * s, grow: 2, life: 1, color: pick(['#a8d83a', '#6f8f3a']), alpha: 0.45 }); }
-      else if (v.held === 'goo') { under(4, 1.05, '#120d0b', 0.95, 0.5, 0); if (this.often(dt, 7)) f.puff('drop', c.x + R(-0.35, 0.35) * s, mid, c.z + R(-0.3, 0.3) * s, { vy: -0.2, g: 5, size: 0.12 * s, grow: 0.8, life: 0.5, color: '#1c1310' }); }
-      else { under(7, 0.85, '#bfeaff', 0.65); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + T * 0.9 + c.id; f.now('star', c.x + Math.cos(a) * 0.5 * s, y + 0.25 * s + Math.sin(T * 2 + i * 2) * 0.08, c.z + Math.sin(a) * 0.5 * s, 0.16 * s, '#d8f6ff', 0.9, 1, 0, a); } if (this.often(dt, 2.5)) f.puff('smoke', c.x + R(-0.3, 0.3), y + 0.2, c.z + R(-0.3, 0.3), { size: 0.24 * s, grow: 2, life: 0.8, color: '#d8f2ff', alpha: 0.3 }); }
+    if (c.burnT > 0) { const [hot, ash] = BURN[c.burnBy?.type] || FLAME, toxic = TOXIC.has(c.burnBy?.type); under(8, 1.1, hot, 0.32); if (toxic) { if (this.often(dt, 5)) f.puff('smoke', c.x + R(-0.3, 0.3) * s, mid, c.z + R(-0.3, 0.3) * s, { vy: 0.9, size: 0.26 * s, grow: 1.9, life: 0.8, color: hot, alpha: 0.5 }); } else { if (this.often(dt, 9 + s * 4)) this.flames(c.x, mid - 0.15 * s, c.z, 1.4, 0.36 * s, hot, 0.28 * s); if (this.often(dt, 3)) f.puff('smoke', c.x, h, c.z, { vy: 1.2, size: 0.2 * s, grow: 2.4, life: 0.8, color: ash, alpha: 0.45 }); } }
+    if (G > 0.02) {
+      const grow = 0.55 + 0.45 * G, near = (q = 0.45) => [c.x + R(-q, q) * s, c.z + R(-q, q) * s];
+      if (v.held === 'vine' || v.held === 'hand') {
+        under(22, 1.45 * grow, v.held === 'vine' ? '#5a4629' : '#5f9a78', 0.95 * G, 0.4, 0); if (!c.b.air) this.coils(c, v, y, s, G);
+        if (held && this.often(dt, 1.2)) { const [x, z] = near(); v.held === 'vine' ? f.puff('leaf', x, mid, z, { vy: 0.5, g: 1.3, vx: R(-0.4, 0.4), size: 0.1, grow: 0.8, life: 1, color: pick(['#7d9a45', '#5f7d34']), spin: 3 }) : f.puff('soul', x, y + 0.2 * s, z, { vy: 0.7, size: 0.13 * s, grow: 0.7, life: 0.9, color: '#8fe0ac', alpha: 0.5, glow: 0.5 }); }
+      } else if (v.held === 'fume') { under(21, 1.2 * grow, '#5c6a20', 0.55 * G, 0.4, 0); if (held && this.often(dt, 5)) { const [x, z] = near(); f.puff('smoke', x, y + R(0.1, 0.5) * s, z, { vy: 0.3, size: 0.32 * s, grow: 2.2, life: 1.3, color: pick(['#8fb03a', '#6f8f3a']), alpha: 0.32 }); } }
+      else if (v.held === 'goo') { under(21, 1.2 * grow, '#3d2f20', G, 0.4, 0); if (held && this.often(dt, 5)) { const [x, z] = near(0.3); f.puff('drop', x, y + R(0.3, 0.7) * s, z, { vy: -0.1, g: 5, size: 0.075 * s, grow: 0.8, life: 0.45, color: '#35261a' }); } }
+      else { under(20, 1.35 * grow, '#c4dcea', 0.9 * G, 0.4, 0.12); if (held && this.often(dt, 3)) { const [x, z] = near(); f.puff('star', x, y + R(0.3, 1) * s, z, { vy: -0.35, vx: R(-0.15, 0.15), size: 0.07, grow: 0.6, life: 0.9, color: '#e4f4ff', alpha: 0.8, glow: 0.8 }); } if (held && this.often(dt, 1.8)) { const [x, z] = near(); f.puff('smoke', x, y + 0.12, z, { vy: 0.08, size: 0.34 * s, grow: 1.9, life: 1.4, color: '#dcebf4', alpha: 0.2 }); } }
     }
     if (c.stunT > 0 && this.often(dt, 7)) { const a = R(TAU); f.ribbon([[c.x + Math.cos(a) * 0.5 * s, y + 0.1, c.z + Math.sin(a) * 0.5 * s], [c.x + R(-0.2, 0.2), mid, c.z + R(-0.2, 0.2)], [c.x - Math.cos(a) * 0.4 * s, h, c.z - Math.sin(a) * 0.4 * s]], '#ffe98a', 0.05, 0.12, { jag: 0.18 }); }
     const low = c.hp / c.max; // wounds: badly hurt monsters trail smoke or spirit light; bosses rage from half health
     if (!c.b.boss && low < 0.35 && this.often(dt, 5)) f.puff(SPIRIT.has(kind(c)) ? 'soul' : 'smoke', c.x - c.dx * 0.3, mid, c.z - c.dz * 0.3, { vy: 0.6, size: 0.17 * s, grow: 2, life: 0.6, color: SPIRIT.has(kind(c)) ? '#a8f5e6' : '#4a2c28', alpha: 0.5 });
     if (c.b.boss && low < 0.5) {
-      const e = this.edge(c), beat = 0.5 + 0.5 * Math.sin(T * 7);
-      if (!v.rage) { v.rage = 1; this.view.shake = 0.45; for (let i = 0; i < 2; i++) f.after(i * 0.16, () => f.mark('wave', c.x, c.z, 2.6 + i * 1.6, e, 0.7, { from: 0.15, y: 0.4 })); f.mark('crack', c.x, c.z, 1.3 * s, e, 3, { glow: 0, from: 0.5 }); this.flash(c.x, mid, c.z, e, 1.1 * s, 0.3); this.sparks(c.x, mid, c.z, e, 22, 7); }
-      if (g) f.mb.put(c.x, 0.126, c.z, (0.95 + beat * 0.08) * s, colour(e), 0.35 + beat * 0.35, 0, 0.1, 0.3, 1, T * 0.6); if (this.often(dt, 8)) f.puff('star', c.x + R(-0.4, 0.4) * s, y + R(0.2, 0.9) * s, c.z + R(-0.4, 0.4) * s, { vy: R(1.5, 3), size: 0.17, grow: 0.3, life: 0.8, color: e, glow: 1 });
+      const e = this.edge(c);
+      if (!v.rage) { v.rage = 1; this.view.shake = 0.45; this.dust(c.x, c.z, 0.9 * s); f.mark('crack', c.x, c.z, 1.3 * s, '#5a4028', 3, { glow: 0, from: 0.5 }); this.flash(c.x, mid, c.z, e, 1.1 * s, 0.3); this.sparks(c.x, mid, c.z, e, 22, 7); }
+      if (this.often(dt, 8)) f.puff('star', c.x + R(-0.4, 0.4) * s, y + R(0.2, 0.9) * s, c.z + R(-0.4, 0.4) * s, { vy: R(1.5, 3), size: 0.17, grow: 0.3, life: 0.8, color: e, glow: 1 });
     }
-    if (c.curseT > 0) { under(3, 0.95, '#d050ff', 0.55); f.mb.put(c.x, h + 0.12, c.z, 0.42 * s, colour('#d878ff'), 0.95, 3, 0.4, c.id % 7 / 7, 1, T * 1.4); if (this.often(dt, 2.5)) f.puff('soul', c.x + R(-0.3, 0.3) * s, mid, c.z, { vy: 1.3, size: 0.18, grow: 0.6, life: 0.7, color: '#c878ff', alpha: 0.8, glow: 0.7 }); }
+    if (c.curseT > 0) { under(8, 1, '#b050e0', 0.3); f.mb.put(c.x, h + 0.12, c.z, 0.34 * s, colour('#d878ff'), 0.6, 3, 0.4, c.id % 7 / 7, 1, T * 1.4); if (this.often(dt, 2.5)) f.puff('soul', c.x + R(-0.3, 0.3) * s, mid, c.z, { vy: 1.3, size: 0.18, grow: 0.6, life: 0.7, color: '#c878ff', alpha: 0.8, glow: 0.7 }); }
     if (c.fearT > 0 && this.often(dt, 9)) f.puff('soul', c.x, h, c.z, { vx: -c.dx, vz: -c.dz, vy: 1, size: 0.32, grow: 1.3, life: 0.6, color: '#a070ff', alpha: 0.7, glow: 0.5 });
     if (c.b.regen && c.hp < c.max && c.burnT <= 0 && this.often(dt, 3)) f.puff('star', c.x + R(-0.4, 0.4) * s, mid, c.z + R(-0.4, 0.4) * s, { vy: 1.1, size: 0.2, grow: 0.4, life: 0.8, color: '#8fff9a', glow: 1 });
     // footsteps
@@ -272,7 +287,7 @@ export class Battle {
     if (air.uRain.value > 0.5) { f.mark('ripple', x, z, 0.35 * s, '#b8ccd4', 0.45, { from: 0.4, glow: 0.4, alpha: 0.55 }); if (big) this.ringOf(5, x, z, 0.2, (a, b, q) => f.puff('drop', a, 0.1, b, { vx: Math.cos(q) * 1.4, vz: Math.sin(q) * 1.4, vy: 2, g: 10, size: 0.09, life: 0.4, color: '#c8dce4', glow: 0.2 })); }
     else for (let i = f.many(big ? 4 : 1); i-- > 0;) f.puff('smoke', x + R(-0.15, 0.15) * s, 0.12, z + R(-0.15, 0.15) * s, { vx: R(-0.5, 0.5) * s, vz: R(-0.5, 0.5) * s, vy: 0.35, drag: 2, size: 0.13 * s, grow: 2.4, life: R(0.4, 0.8), color: '#a89070', alpha: 0.4 });
     if (kind(c) === 'azhgar') { f.mark('scorch', x, z, 0.75, '#ff6a1a', 2.4, { glow: 0 }); this.flames(x, 0.1, z, 2, 0.35, '#ff7a22', 0.15); }
-    if (kind(c) === 'grull') f.mark('crack', x, z, 1.1, '#c98a50', 1.6, { glow: 0, from: 0.8 });
+    if (big && c.b.boss && kind(c) !== 'azhgar') f.mark('crack', x, z, 0.42 * s, '#4a3826', 2.6, { glow: 0, from: 0.8, alpha: 0.75 }); // the ground gives way where a boss has trodden, and stays that way for a while
   }
   aura(c, v, y, dt, s, h, mid) { // what follows each kind of monster around
     const f = this.fx, t = kind(c), at = (sp = 0.4) => [c.x + R(-sp, sp) * s, c.z + R(-sp, sp) * s], rise = (kind, rate, o, sp) => { if (this.often(dt, rate)) { const [x, z] = at(sp); f.puff(kind, x, y + R(0.2, 1) * s, z, { vy: R(0.5, 1.2), life: R(0.6, 1.1), ...o }); } };
@@ -291,8 +306,8 @@ export class Battle {
     else if (t === 'stag') rise('smoke', 3, { size: 0.2, grow: 2, color: '#7fae4a', alpha: 0.3 });
     else if (t === 'outcast') rise('star', 1.6, { size: 0.15, grow: 0.3, color: '#ff7ab0', glow: 1 });
     else if (t === 'scorpion' || t === 'skitter') rise('drop', t === 'skitter' ? 5 : 1.5, { vy: 0, g: 7, size: 0.09, color: '#b8ff4a', glow: 0.5 }, 0.3);
-    else if (t === 'vorrakh') { f.mb.put(c.x, 0.124, c.z, 2.3 * s * 0.6, colour('#7ff0d8'), 0.6, 3, 0.4, 0.3, 1, 0); rise('soul', 7, { size: 0.42, grow: 0.7, color: '#9cf5e0', alpha: 0.75, glow: 0.7 }, 0.6); rise('smoke', 6, { vy: 0.2, size: 0.6, grow: 2, color: '#1a1c2a', alpha: 0.5 }, 0.5); }
-    else if (t === 'ithrune' || t === 'wyrm') { rise('drop', 9, { vy: 1.5, g: 8, size: 0.13, color: '#a8e8f0', glow: 0.4 }, 0.4); if (this.often(dt, 2.5)) f.mark('ripple', c.x, c.z, 0.9 * s, '#8fdcec', 0.9, { from: 0.4, glow: 0.7, alpha: 0.7 }); }
+    else if (t === 'vorrakh') { rise('soul', 7, { size: 0.42, grow: 0.7, color: '#9cf5e0', alpha: 0.75, glow: 0.7 }, 0.6); rise('smoke', 6, { vy: 0.2, size: 0.6, grow: 2, color: '#1a1c2a', alpha: 0.5 }, 0.5); }
+    else if (t === 'ithrune' || t === 'wyrm') { rise('drop', 9, { vy: 1.5, g: 8, size: 0.13, color: '#a8e8f0', glow: 0.4 }, 0.4); }
     else if (t === 'azhgar') { f.now('glow', c.x, mid, c.z, 1.7 * s * 0.6, '#ff5a1a', 0.35); rise('flame', 14, { size: 0.4, grow: 0.5, color: '#ff7a22', glow: 0.9 }, 0.45); rise('star', 7, { vy: 2, size: 0.14, grow: 0.3, color: '#ffb04a', glow: 1 }, 0.6); }
     else if (t === 'aldous') { rise('smoke', 7, { vy: 0.3, size: 0.4, grow: 2, color: '#1c1218', alpha: 0.5 }, 0.35); rise('star', 3, { size: 0.16, grow: 0.3, color: '#ff4a4a', glow: 1 }); }
     else if (t === 'gorrund' || t === 'grull') { if (Math.sin(this.view.time * 1.7 + c.id) > 0.93) rise('smoke', 18, { vx: c.dx * 1.6, vz: c.dz * 1.6, size: 0.18, grow: 2.6, color: '#d8d4cc', alpha: 0.4 }, 0.1); }
@@ -313,15 +328,24 @@ export class Battle {
   }
   call(e) { // a boss roars and its helpers' caves light up
     const c = e.creep, f = this.fx, y = c.b.size * 0.8; this.view.shake = 0.35;
-    for (let i = 0; i < 3; i++) f.after(i * 0.13, () => f.mark('wave', c.x, c.z, 3 + i * 1.4, '#ff6a45', 0.7, { from: 0.15, y: 0.4 + i * 0.2 })); this.flash(c.x, y, c.z, '#ff7a4a', 2.6, 0.3); this.sparks(c.x, y, c.z, '#ff8a5a', 16, 7);
+    for (let i = 0; i < 3; i++) f.after(i * 0.13, () => f.mark('wave', c.x, c.z, 3 + i * 1.4, '#ff6a45', 0.7, { from: 0.15, y: 0.4 + i * 0.2, alpha: 0.4 })); this.flash(c.x, y, c.z, '#ff7a4a', 2.6, 0.3); this.sparks(c.x, y, c.z, '#ff8a5a', 16, 7);
     for (const { pts: [q] } of this.view.map.paths) { f.mark('sigil', q[0] + 0.8, q[1], 2.3, '#ff4a35', 5.5); f.shaft(q[0] + 0.8, q[1], '#ff5a3a', 1.2, 9, 1); this.smoke(q[0] + 0.6, 0.5, q[1], '#3a1a1c', 8, 0.9, 1.5); }
   }
+  turn(e) { // a boss changes the fight: it stops the eye for a moment, then the ground and the air around it answer
+    const c = e.creep, f = this.fx, s = c.b.size, { x, z } = c, mid = 0.6 * s; this.view.shake = 0.8; this.dust(x, z, 1.1 * s); f.mark('crack', x, z, 1.7 * s, '#5a4028', 5, { glow: 0, from: 0.4 });
+    if (e.kind === 'shield') { this.flash(x, mid, z, '#bcd8ff', 1.4 * s, 0.35); this.sparks(x, mid, z, '#d8e8ff', 24, 6); }
+    if (e.kind === 'numb') { const r = c.b.turn.reach; for (const q of [0.3, 0.55, 0.8, 1]) f.after(q * 0.4, () => this.ringOf(6 + q * 12, x, z, r * q, (a, b, o) => { f.puff('smoke', a, 0.4, b, { vx: Math.cos(o) * 2, vz: Math.sin(o) * 2, vy: 0.2, drag: 1.4, size: 0.9, grow: 2.2, life: 1.6, color: '#dcecf4', alpha: 0.35 }); if (R() < 0.5) f.spike(a, b, R(0.4, 0.9), '#a8c8d8', R(0.9, 1.6), 0.45); })); f.mark('rime', x, z, r * 1.15, '#c4dcea', 5.5, { glow: 0.1, from: 0.3 }); this.flash(x, mid, z, '#d8f4ff', 1.6 * s, 0.3); }
+    if (e.kind === 'mend') { f.mark('mire', x, z, 2 * s, '#2c5a5c', c.b.turn.time, { glow: 0, from: 0.4 }); this.ringOf(16, x, z, 0.8 * s, (a, b) => f.puff('drop', a, 0.2, b, { vy: R(3, 5), g: 7, size: 0.16, life: 1.1, color: '#a8f0e4', glow: 0.5 })); }
+    if (e.kind === 'charge') { this.debris(x, 0.3, z, '#7a6450', 16, 0.18, 4.5, 7); this.flash(x, mid, z, '#ff5a2a', 1.3 * s, 0.25); this.sparks(x, mid, z, '#ff7a3a', 20, 7); }
+    if (e.kind === 'horde') { this.call(e); this.flames(x, 0.2, z, 14, 0.6 * s, '#ff7a22', 0.8 * s); f.mark('scorch', x, z, 1.5 * s, '#ff6a1a', 5, { glow: 0 }); }
+  }
+  shatter(e) { const c = e.creep, s = c.b.size, y = 0.7 * s; this.view.shake = 0.6; this.debris(c.x, y, c.z, '#cfe2ff', 26, 0.13 * s, 5, 7, { flat: 0.2, long: 1.7 }); this.sparks(c.x, y, c.z, '#ffffff', 26, 8); this.flash(c.x, y, c.z, '#e4f0ff', 1.7 * s, 0.25); }
   die(e, v) {
     const c = e.creep, f = this.fx, s = c.b.size, y = y0(c), edge = this.edge(c), hot = c.burnT > 0;
     if (v) { this.view.creeps.delete(c.id); this.dead.push({ v, t: 0, life: c.b.boss ? 2.6 : v.pose && !c.b.air ? 1.25 : 0.7, c, edge, side: R() < 0.5 ? -1 : 1, air: c.b.air, y: v.root.position.y, ry: v.root.rotation.y, lean: v.root.rotation.x }); }
     if (c.b.boss) return this.fall(c, s, edge);
     if (SPIRIT.has(kind(c))) for (let i = f.many(3); i-- > 0;) f.puff('soul', c.x + R(-0.2, 0.2), y, c.z, { vy: R(1.4, 2.6), vx: R(-0.5, 0.5), size: 0.32 * s, grow: 0.6, life: 0.9, color: '#a8f5e6', alpha: 0.8, glow: 0.7 });
-    if (c.slowT > 0 && !hot) { this.debris(c.x, y, c.z, '#cdefff', 7, 0.11 * s, 2.6, 4); this.flash(c.x, y, c.z, '#c8efff', 0.7 * s); return; } // frozen foes shatter
+    if (c.slowT > 0 && !hot && (v?.held || 'ice') === 'ice') { this.debris(c.x, y, c.z, '#cdefff', 7, 0.11 * s, 2.6, 4); this.flash(c.x, y, c.z, '#c8efff', 0.7 * s); return; } // frozen foes shatter
     if (hot) { this.flames(c.x, y - 0.2, c.z, 5, 0.42 * s); f.mark('scorch', c.x, c.z, 0.7 * s, '#ff6a1a', 1.6, { glow: 0 }); }
     // what is left behind depends on what it was made of
     if (BUG.has(kind(c))) { if (!c.b.air) f.mark('splash', c.x, c.z, 0.75 * s, kind(c) === 'scorpion' ? '#7fa82a' : '#6a8f2a', 2.6, { glow: 0.1, from: 0.4 }); this.ringOf(5, c.x, c.z, 0.1, (a, b, q) => f.puff('drop', a, y, b, { vx: Math.cos(q) * 2.2, vz: Math.sin(q) * 2.2, vy: R(2, 3.6), g: 11, size: 0.11 * s, life: 0.6, color: '#a4d63a', glow: 0.3 })); }
@@ -380,7 +404,7 @@ export class Battle {
   event(e, v) {
     switch (e.t) {
       case 'fire': return this.fire(e); case 'pierce': return this.pierce(e); case 'beam': return this.chain(e); case 'burst': return this.blast(e); case 'hit': return this.hit(e);
-      case 'spawn': return this.spawn(e); case 'die': return this.die(e, this.view.creeps.get(e.creep.id)); case 'summon': return this.call(e); case 'power': return this.power(e); case 'loot': return this.loot(e); case 'leak': return this.leak(this.view.gateAt);
+      case 'spawn': return this.spawn(e); case 'die': return this.die(e, this.view.creeps.get(e.creep.id)); case 'summon': return this.call(e); case 'turn': return this.turn(e); case 'shatter': return this.shatter(e); case 'power': return this.power(e); case 'loot': return this.loot(e); case 'leak': return this.leak(this.view.gateAt);
       case 'build': case 'sell': return this.work(e, 0); case 'enhance': return this.work(e, 1); case 'level': return this.work(e, 2);
       case 'crit': return void (this.budget-- > 0 && this.glint(e.x, e.air ? 3.2 : 1.1, e.z, '#fff0b0', 1.1));
       case 'push': return this.smoke(e.creep.x, y0(e.creep), e.creep.z, '#bfeee4', 2, 0.35, 1.5, { glow: 0.4, alpha: 0.4 });

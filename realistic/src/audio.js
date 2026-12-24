@@ -110,6 +110,11 @@ const SOUND = {
     mage: () => [hit('thunder', 0.45, 1.2, 0, { echo: 1 }), hit('pour', 0.5, 0.8, 0.1), hit('fire', 0.4, 1.8, 0.35, { hp: 600 }), hit('spell', 0.3, 0.6, 0.05, { echo: 1 })],
     dwarf: () => [hit('horn', 0.4, 0.8, 0, { echo: 1 }), ...[0.05, 0.2, 0.38, 0.6].map(d => hit('boom', 0.6, R(0.5, 0.7), d, { lp: 2600 })), hit('blast', 0.6, 0.7, 0.3, { echo: 1 }), hit('blast', 0.5, 0.6, 0.65, { echo: 1 })],
   })[e.clan]?.(),
+  turn: e => [hit('roar2', 0.6, 0.95, 0, { echo: 1 }), ...({
+    shield: () => [hit('clang', 0.5, 0.7, 0.15, { echo: 1 }), hit('spell', 0.4, 0.7, 0.2, { echo: 1 })], numb: () => [hit('ice', 0.6, 0.6, 0.15, { echo: 1 }), hit('ghost', 0.35, 0.5, 0.1, { echo: 1 })],
+    mend: () => [hit('pour', 0.6, 0.7, 0.1, { echo: 0.6 }), hit('chime', 0.35, 0.7, 0.25, { echo: 1 })], charge: () => [hit('roar1', 0.6, 0.7, 0.2, { echo: 1 }), hit('slam1', 0.8, 0.6, 0.35)],
+    horde: () => [hit('horn', 0.55, 0.7, 0.2, { echo: 1 }), hit('blast', 0.6, 0.6, 0.1)] })[e.kind]()],
+  shatter: () => [hit('ice', 0.7, 0.8, 0, { echo: 0.8 }), hit('clang', 0.4, 1.1, 0.05), hit('deep', 0.6, 0.8, 0.1)],
   summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), hit('horn', 0.45, 0.9, 0.3, { echo: 1 })],
   leak: () => [hit('wood1', 0.8, 0.6), hit('slam1', 0.6, 0.7), hit('creak', 0.4, 0.7, 0.15), hit('bigbell', 0.4, 0.8, 0.1)],
   wave: e => e.boss ? [hit('soft', 1, 0.7), hit('soft', 1, 0.7, 0.45), hit('horn', 0.6, 0.75, 0.1, { echo: 1 }), hit('roar2', 0.6, 0.85, 1.1, { echo: 1 })] : [hit('soft', 0.8, 0.9), hit('horn', 0.4, 1, 0.08, { echo: 1 })],

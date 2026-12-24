@@ -225,12 +225,27 @@ export const CREEPS = {
   // Mini bosses: a round of their own after waves 10 and 20. They call helpers like the final bosses do.
   gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 40, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.3, tag: 'Calls helpers' },
   aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 45, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.2, tag: 'Calls helpers' },
-  // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, and helpers every few seconds.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 70, speed: 1.05, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 80, speed: 1.1, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 85, speed: 0.8, coin: 30, armor: 0.25, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 90, speed: 1, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
+  // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, helpers every few seconds, and a turn at 66% and 33% health.
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 105, speed: 0.72, coin: 30, armor: 0.25, ward: 0.25, size: 2.8, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 120, speed: 0.75, coin: 30, armor: 0.15, ward: 0.35, size: 2.9, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 127.5, speed: 0.55, coin: 30, armor: 0.25, ward: 0.15, size: 2.8, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 135, speed: 0.68, coin: 30, armor: 0.25, ward: 0.3, size: 2.8, tag: 'Calls helpers' },
 };
+
+// What a boss does when its health first falls to these shares. Each share triggers once, even if one blow skips past it.
+//   shield: takes this share of full health in damage before the boss is hurt again, for 'time' seconds; breaking it stuns the boss for 'daze' seconds
+//   numb:   towers within 'reach' stop for 'time' seconds
+//   mend:   heals this share of full health over 'time' seconds, but not while it burns
+//   charge: walks this much faster for 'time' seconds; slows, roots and stuns still hold it
+//   horde:  this many extra groups of helpers set out at once from the start of the road
+export const TURNS = {
+  aldous: { at: [0.5], kind: 'shield', name: 'Broken oath', shield: 0.12, time: 12, daze: 3, text: 'raises a shield. Break it to stun the boss', tag: 'Shield at 50% health' },
+  vorrakh: { at: [0.66, 0.33], kind: 'numb', name: 'Grave frost', reach: 6.5, time: 4, text: 'freezes the towers around it', tag: 'Freezes near towers at 66% and 33% health' },
+  ithrune: { at: [0.66, 0.33], kind: 'mend', name: 'Healing tide', mend: 0.08, time: 8, text: 'is healing. Burn her to stop it', tag: 'Heals at 66% and 33% health' },
+  grull: { at: [0.66, 0.33], kind: 'charge', name: 'Blood rage', charge: 0.8, time: 7, text: 'charges. Slow or stun him', tag: 'Charges at 66% and 33% health' },
+  azhgar: { at: [0.66, 0.33], kind: 'horde', name: 'Open the pit', horde: 2, text: 'calls two more packs at once', tag: 'Extra helpers at 66% and 33% health' },
+};
+for (const id in TURNS) Object.assign(CREEPS[id], { turn: TURNS[id], tag: `Calls helpers. ${TURNS[id].tag}` });
 
 // Each clan is attacked by the others. A foe fills the role of one of the creeps above ('as': same health, speed and
 // resistances, so every line-up is equally hard) but belongs to a clan and looks the part. 'look' picks its trail and how it dies.
