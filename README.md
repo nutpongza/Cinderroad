@@ -49,7 +49,7 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 - `realistic/src/motion.js`: how everything moves: walking, galloping, crawling, flying, fighting, being hit and falling. Steps follow the distance covered, so feet do not slide; capes, tails and heads hang on springs
 - `realistic/src/surface.js`: one shader for every material. It lays the photographs over the models from three sides, so only faces, shirts and leaves need texture coordinates
 - `realistic/src/body.js`: real anatomy and scanned rocks, read from `realistic/photos/bodies.bin`. `realistic/tools/bodies.mjs` makes that file
-- `realistic/photos`: 24 pictures of surfaces, skin, cloth, leaves, animal coats and masonry packed into two strips (`CREDITS.md`: CC0, animals MIT). Run `photos.py`, `layers.py`, `animals.py` and `masonry.py` from `realistic/tools` in that order to pack them again
+- `realistic/photos`: 28 pictures of surfaces, skin, cloth, leaves, animal coats, feathers, petals and masonry packed into two strips (`CREDITS.md`: CC0, animals MIT). Run `photos.py`, `layers.py`, `animals.py`, `masonry.py`, `plumes.py`, `bodies.mjs` and `coats.py` (it paints on the bodies) from `realistic/tools` in that order to pack them again
 - `realistic/src/magic.js`: magic circles, orbs, domes, storms and pillars for each tower, boss and clan power, on top of `battle.js`. `fx.js` draws them all in about seven draw calls
 
 It is made for the iPhone 13 and newer. Phones start on Medium, which has glow and relief but no contact shadows; `watch()` in `main.js` still lowers resolution, then level, if a device cannot keep up.

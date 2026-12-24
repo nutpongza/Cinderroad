@@ -120,15 +120,15 @@ const NO = { twist: 0, lean: 0, crouch: 0, busy: 0, act: null };
 function habits(rig, speed, size) {
   const v = speed / size, h = { ...NO, speed: v, size, run: 0, a: 0, stride: 1, heavy: clamp((size - 1.2) / 1.2) };
   if (rig.kind === 'walker') { const leg = rig.J.hip[1] - rig.J.ankle; h.run = ease((v / sqrt(leg / 0.8) - 0.9) / 2.9); h.a = mix(0.29, 0.47, h.run) * leg / 0.8; h.stride = 2 * h.a / mix(0.62, 0.34, h.run); }
-  if (rig.kind === 'beast') { const l = rig.reach, f = v * v / (9.8 * l); h.gait = f < 0.45 ? 'walk' : f < 1.3 ? 'trot' : 'gallop'; h.a = l * { walk: 0.42, trot: 0.5, gallop: 0.66 }[h.gait]; h.stride = 2 * h.a / GAIT[h.gait].duty; }
-  if (rig.kind === 'crawler') { h.a = 0.2; h.stride = 0.4 / 0.56; h.sting = rig.sting; }
+  if (rig.kind === 'beast') { const l = rig.reach, f = v * v / (9.8 * l); h.gait = f < 0.45 ? 'walk' : f < 1.3 ? 'trot' : 'gallop'; h.a = l * { walk: 0.42, trot: 0.5, gallop: 0.66 }[h.gait]; h.stride = 2 * h.a / GAIT[h.gait].duty; h.quick = 6.5; } // small animals patter
+  if (rig.kind === 'crawler') { h.a = mix(0.2, 0.3, clamp((v - 3) / 4)); h.stride = 2 * h.a / 0.56; h.quick = 8.5; h.sting = rig.sting; }
   return h;
 }
 // Moves creature v (its root has already been placed) on by dt seconds.
 export function move(v, c, dt) {
   const P = v.pose, m = v.mover, o = v.habit ??= habits(P.rig, c.b.speed, c.b.size); m.t += dt; if (m.fall !== null) { m.go = max(0, m.go - dt * 11); MOVES[P.rig.kind](P, m, o, dt, c, v.root); return; }
   const gone = m.d === null ? 0 : min(abs(c.d - m.d), 1.5) / c.b.size; m.d = c.d; const still = c.stunT > 0 || dt > 0 && gone / dt < o.speed * 0.08;
-  if (dt > 0) { m.go += ((still ? 0 : clamp(0.55 + gone / dt / o.speed * 0.5)) - m.go) * (1 - Math.exp(-dt * 8)); m.phase += min(gone / o.stride, 4.2 * dt); m.phase -= m.phase > 1000 ? 1000 : 0; }
+  if (dt > 0) { m.go += ((still ? 0 : clamp(0.55 + gone / dt / o.speed * 0.5)) - m.go) * (1 - Math.exp(-dt * 8)); m.phase += min(gone / o.stride, (o.quick || 4.2) * dt); m.phase -= m.phase > 1000 ? 1000 : 0; }
   o.crouch = m.spring('crouch', c.stunT > 0 ? 0.7 : 0, 2.2, 0.5, dt); o.lean = c.stunT > 0 ? 0.25 + sin(m.t * 3) * 0.1 : c.fearT > 0 ? 0.22 : 0; o.twist = c.stunT > 0 ? sin(m.t * 2.1) * 0.25 : 0;
   MOVES[P.rig.kind](P, m, o, dt, c, v.root);
 }

@@ -21,3 +21,9 @@ Horse, roe deer, German shepherd, goat and pig (shapes, skeletons, coat pictures
 ## Masonry and props
 
 Poly Haven, CC0: stone_brick_wall_001 and grey_roof_tiles_02 (packed by `realistic/tools/masonry.py`); antique_estoc, kite_shield and wine_barrel_01 (thinned by `realistic/tools/bodies.mjs`).
+
+## Small animals, weapons
+
+Poly Haven, CC0: street_rat (shape only; also the body of the badger), wooden_axe, ornate_war_hammer, ornate_medieval_dagger and antique_katana_01 (thinned by `realistic/tools/bodies.mjs`).
+
+Our own work: feathers, petals and leaves (`realistic/tools/plumes.py`) and the coats of the lynx, hyena, rat and badger (`realistic/tools/coats.py`). Lynx and hyena stand on the body of the Rocketbox dog.
