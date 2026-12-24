@@ -353,7 +353,7 @@ export class Game {
     if (s.slow) { if (c.slowT <= 0 || s.slow * h >= c.slow) { c.slow = s.slow * h; c.slowT = 1.6; } }
     if (s.burn) { const dps = s.dmg * mult * s.burn / 3; if (c.burnT <= 0 || dps >= c.burn) { c.burn = dps; c.burnT = 3; c.burnBy = t; } }
     if (s.stun && c.stunCd <= 0 && this.rng() < s.stun) { c.stunT = 0.7 * h * (1 + (CLANS[this.clan].mod.stun || 0)); c.stunCd = 3; }
-    if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c, tower: t }); }
+    if (b.push && c.pushCd <= 0) { c.d = Math.max(0, c.d - b.push * k * (c.b.minion ? b.haul ?? 1 : 1)); c.pushCd = c.b.boss ? 10 : 4; this.place(c); this.emit('push', { creep: c, tower: t }); }
     if (crit) this.emit('crit', { x: c.x, z: c.z, air: c.b.air, dmg });
     this.emit('hit', { creep: c, tower: t });
     this.wound(c, dmg, t);

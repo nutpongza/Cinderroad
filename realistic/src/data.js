@@ -20,7 +20,7 @@ export const MAPS = {
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.75, crowd: 0.1, early: 0.69, ease: { dwarf: 0.92 }, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.75, crowd: 0.1, early: 0.69, ease: { dwarf: 0.97 }, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
@@ -50,7 +50,7 @@ export const REST = 20; // seconds between rounds before the next one starts by 
 // attack: shot = homing projectile, splash = projectile that bursts, chain = jumping beam,
 //         volley = arrows at several foes at once, pierce = line shot, pulse = hits everything around the tower, melee = single close hit
 // Specials: airDmg = bonus against flyers, income = coins after each wave, limit = most you can own,
-//           push = knocks foes back along the road, execute = finishes foes below this share of health
+//           push = knocks foes back along the road, haul = share of that push which bosses with helpers feel (all of it if not set), execute = finishes foes below this share of health
 export const TOWERS = {
   moonbow: { clan: 'elf', family: 'wild', name: 'Soul-Eater Blossom', cost: 70, dmg: 9, rate: 1.5, range: 8, type: 'magic', attack: 'shot', air: true, burn: 1.2, note: 'Poison spores that keep eating life' },
   thorn: { clan: 'elf', family: 'wild', name: 'Cursed Root Snare', cost: 90, dmg: 11, rate: 0.9, range: 5.5, type: 'physical', attack: 'pulse', air: false, slow: 0.35, stun: 0.06, burn: 0.6, note: 'Cursed roots slow, wound and hold legs' },
@@ -70,7 +70,7 @@ export const TOWERS = {
   brute: { clan: 'ogre', family: 'blade', name: 'Frenzied Brute Cage', cost: 110, dmg: 55, rate: 0.7, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.12, note: 'Slams the ground in rage, can stun' },
   drum: { clan: 'ogre', family: 'wild', name: 'War-Drum Totem', cost: 120, dmg: 20, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { spd: 0.2 }, note: 'Nearby towers attack 20% faster' },
   furnace: { clan: 'ogre', family: 'siege', name: 'Slag-Iron Cauldron', cost: 160, dmg: 43, rate: 0.9, range: 6.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.6, note: 'Molten slag that keeps burning' },
-  tar: { clan: 'ogre', family: 'bow', name: 'Meat-Hook Ballista', cost: 130, dmg: 54, rate: 0.5, range: 9, type: 'physical', attack: 'shot', air: false, push: 2, stun: 0.25, note: 'Hooks a foe, drags it back, can stun' },
+  tar: { clan: 'ogre', family: 'bow', name: 'Meat-Hook Ballista', cost: 130, dmg: 54, rate: 0.5, range: 9, type: 'physical', attack: 'shot', air: false, push: 2, haul: 0.12, stun: 0.25, note: 'Drags a foe back, bosses less. Can stun' },
   shaman: { clan: 'ogre', family: 'magic', name: 'Bone-Storm Shaman', cost: 170, dmg: 38, rate: 0.7, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, stun: 0.1, note: 'Lightning jumps 4 times, can stun' },
 
   wisp: { clan: 'veil', family: 'magic', name: 'Soul-Siphon Obelisk', cost: 75, dmg: 14.5, rate: 1.2, range: 7, type: 'magic', attack: 'melee', air: true, drain: 0.12, note: 'Drains one foe, harder with each sip' },
@@ -82,16 +82,16 @@ export const TOWERS = {
 
   vial: { clan: 'mage', family: 'siege', name: 'Acid Flask Sling', cost: 75, dmg: 22, rate: 0.8, range: 7.5, type: 'magic', attack: 'splash', splash: 1.7, air: true, burn: 0.7, note: 'Glass flasks burst into burning acid' },
   censer: { clan: 'mage', family: 'wild', name: 'Plague Censer', cost: 100, dmg: 18, rate: 0.8, range: 5.6, type: 'magic', attack: 'pulse', air: true, slow: 0.2, burn: 1.1, note: 'Poison fumes choke and slow all around' },
-  needler: { clan: 'mage', family: 'bow', name: 'Mercury Needler', cost: 110, dmg: 20, rate: 2, range: 8.5, type: 'physical', attack: 'shot', air: true, pen: 0.3, note: 'Fast needles, ignore 30% of armour' },
+  needler: { clan: 'mage', family: 'bow', name: 'Mercury Needler', cost: 110, dmg: 23, rate: 2, range: 8.5, type: 'physical', attack: 'shot', air: true, pen: 0.3, note: 'Fast needles, ignore 30% of armour' },
   vat: { clan: 'mage', family: 'blade', name: 'Creature Vat', cost: 130, dmg: 78, rate: 1, range: 4.2, type: 'physical', attack: 'melee', air: false, burn: 0.3, curse: 0.15, note: 'Corroding claws, foes take +15% damage' },
-  still: { clan: 'mage', family: 'magic', name: 'Galvanic Still', cost: 145, dmg: 37, rate: 0.75, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, note: 'Copper lightning jumps through 4 foes' },
-  crucible: { clan: 'mage', family: 'siege', name: 'Great Crucible', cost: 180, dmg: 102, rate: 0.42, range: 10, type: 'magic', attack: 'splash', splash: 2.5, air: true, burn: 0.4, note: 'Volatile brew, huge explosions' },
+  still: { clan: 'mage', family: 'magic', name: 'Galvanic Still', cost: 145, dmg: 42, rate: 0.75, range: 7, type: 'magic', attack: 'chain', chain: 4, air: true, note: 'Copper lightning jumps through 4 foes' },
+  crucible: { clan: 'mage', family: 'siege', name: 'Great Crucible', cost: 180, dmg: 112, rate: 0.42, range: 10, type: 'magic', attack: 'splash', splash: 2.5, air: true, burn: 0.4, note: 'Volatile brew, huge explosions' },
 
-  rivet: { clan: 'dwarf', family: 'bow', name: 'Rivet Gun', cost: 70, dmg: 14, rate: 1.7, range: 7.5, type: 'physical', attack: 'shot', air: true, pen: 0.2, note: 'Red-hot rivets, ignore 20% of armour' },
+  rivet: { clan: 'dwarf', family: 'bow', name: 'Rivet Gun', cost: 70, dmg: 15, rate: 1.7, range: 7.5, type: 'physical', attack: 'shot', air: true, pen: 0.2, note: 'Red-hot rivets, ignore 20% of armour' },
   hammer: { clan: 'dwarf', family: 'blade', name: 'Steam Hammer', cost: 115, dmg: 59, rate: 0.65, range: 4, type: 'physical', attack: 'pulse', air: false, stun: 0.15, note: 'Pounds the ground, often stuns' },
   smith: { clan: 'dwarf', family: 'wild', name: 'Rune Smith', cost: 125, dmg: 23, rate: 0.8, range: 5.5, type: 'magic', attack: 'pulse', air: true, aura: { dmg: 0.15 }, note: 'Nearby towers deal 15% more damage' },
   pipe: { clan: 'dwarf', family: 'magic', name: 'Dragon Pipe', cost: 140, dmg: 37, rate: 0.85, range: 6, type: 'magic', attack: 'pierce', pierce: 5, air: true, burn: 0.6, note: 'A jet of molten fire through 5 foes' },
-  bombard: { clan: 'dwarf', family: 'siege', name: 'Grand Bombard', cost: 155, dmg: 68, rate: 0.42, range: 10.5, type: 'physical', attack: 'splash', splash: 2.4, air: false, stun: 0.1, note: 'Great iron shells, can stun' },
+  bombard: { clan: 'dwarf', family: 'siege', name: 'Grand Bombard', cost: 155, dmg: 72, rate: 0.42, range: 10.5, type: 'physical', attack: 'splash', splash: 2.4, air: false, stun: 0.1, note: 'Great iron shells, can stun' },
   breaker: { clan: 'dwarf', family: 'blade', name: 'Ironbreaker', cost: 175, dmg: 128, rate: 0.7, range: 4.2, type: 'physical', attack: 'melee', air: false, pen: 0.35, stun: 0.12, note: 'Giant hammer, ignores 35% of armour' },
 };
 
@@ -159,7 +159,7 @@ export const CLANS = {
   ogre: { name: 'Ogre', house: 'Clan Mudtooth', perk: '+20% damage', style: 'Rust, bone and burning slag', color: '#e5733f', mod: { dmg: 0.2 } },
   veil: { name: 'Devil & Ghost', house: 'The Hollow Choir', perk: 'Ignores 30% of armour and ward', style: 'Soul fire and curses', color: '#b58cf0', mod: { pen: 0.3 } },
   mage: { name: 'Alchemist', house: 'The Verdigris College', perk: 'Acid, poison and fire burn 50% stronger', style: 'Acid, fumes and volatile brews', color: '#4fc9a4', mod: { burn: 0.5 } },
-  dwarf: { name: 'Dwarf', house: 'Hearths of Kharn Dural', perk: 'Stuns last 50% longer, ignores 15% of armour', style: 'Big guns, hammers and molten iron', color: '#e0a44c', mod: { pen: 0.15, stun: 0.5 } },
+  dwarf: { name: 'Dwarf', house: 'Hearths of Kharn Dural', perk: 'Stuns last 50% longer, ignores 20% of armour', style: 'Big guns, hammers and molten iron', color: '#e0a44c', mod: { pen: 0.2, stun: 0.5 } },
 };
 for (const id in CLANS) CLANS[id].towers = Object.keys(TOWERS).filter(t => TOWERS[t].clan === id);
 
