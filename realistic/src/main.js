@@ -3,7 +3,7 @@ import { loadPhotos } from './surface.js';
 import { Game, MODES, getMap } from './sim.js';
 import { View, QUALITY } from './view.js';
 import { air } from './surface.js';
-import { itemIcon, towerIcon } from './icons.js';
+import { itemIcon, towerIcon, attrIcon, coinIcon } from './icons.js';
 import { KEEPER, say, tile, idOf, detail, shopHtml, dragging } from './shop.js';
 import { play, unlock, setMuted, setEar, ambience, music, setMusic, silence } from './audio.js';
 import { SURGE, MAPS, CLANS, TOWERS, GEAR, FAMILIES, ATTRS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, TURNS, WEATHER, WEATHER_WAVES, weatherAt, MAX_RANK, LEVELS, MAX_TOWERS, EXTRA_SLOT, REST, COLS, ROWS, CELL, START_LIVES } from './data.js';
@@ -16,7 +16,7 @@ const ICON = {
 };
 ICON.bag = 'M8 7V6a4 4 0 018 0v1h4l1 14H3L4 7zm2 0h4V6a2 2 0 00-4 0z';
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
-const price = (n, act = '') => `<span class="price" ${act}>${icon('coin')}${n}</span>`;
+const price = (n, act = '') => `<span class="price" ${act}>${coinIcon}${n}</span>`;
 
 let gfx = store.get(GFX), chosen = !!QUALITY[gfx]; if (!chosen) gfx = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600 ? 'medium' : 'high'; // until the player picks a level, slow devices step down by themselves
 const VOLUME = { off: ['Off', 0], soft: ['Soft', 0.26], full: ['Full', 0.5] }; let tunes = store.get(TUNES); if (!VOLUME[tunes]) tunes = 'full'; setMusic(VOLUME[tunes][1]);
@@ -113,7 +113,7 @@ function tip(d) {
 function panel(t) {
   const d = t.form, paths = PATHS[t.type], s = t.stats, cost = game.levelCost(t), up = LEVELS[t.level], now = LEVELS[t.level - 1];
   const extra = [s.slow && `slows ${Math.round(s.slow * 100)}%`, s.burn && `burns ${Math.round(s.burn * 100)}%`, s.pen && `ignores ${Math.round(s.pen * 100)}% armour`, s.greed && `+${Math.round(s.greed * 100)}% coins`, s.curse && `foes take +${Math.round(s.curse * 100)}% damage`, s.stun && `${Math.round(s.stun * 100)}% stun chance`, d.bossDmg && `+${Math.round(d.bossDmg * 100)}% to bosses`, d.volley && `${d.volley} targets`, d.pierce && `pierces ${d.pierce}`, d.chain && `jumps to ${d.chain}`, d.attack === 'splash' && 'area damage', d.airDmg && `+${Math.round(d.airDmg * 100)}% damage to flyers`, d.drain && d.attack === 'melee' && `+${Math.round(d.drain * 100)}% per hit on the same foe, up to +${Math.round(d.drain * 500)}%`, d.push && 'pushes foes back', d.execute && `finishes foes below ${Math.round(d.execute * 100)}% health`, d.echo && `${Math.round(d.echo * 100)}% chance to attack twice`, d.income && `pays ${d.income} coins each wave`, !d.air && 'cannot hit flyers'].filter(Boolean).join(', ');
-  const attrs = Object.entries(ATTRS).map(([k, a]) => { const r = t.ranks[k], max = r >= MAX_RANK, c = game.rankCost(t, k); return `<button class="attr" data-act="enhance" data-id="${k}" data-key="a-${k}" ${max ? 'disabled' : ''}>${icon(a.icon)}<b>${a.name} <em>${r}</em></b><span>${a.gives}</span>${max ? '<span class="price">Max</span>' : price(c, `data-cost="${c}"`)}<u style="--r:${r / MAX_RANK}"></u></button>`; }).join('');
+  const attrs = Object.entries(ATTRS).map(([k, a]) => { const r = t.ranks[k], max = r >= MAX_RANK, c = game.rankCost(t, k); return `<button class="attr" data-act="enhance" data-id="${k}" data-key="a-${k}" ${max ? 'disabled' : ''}>${attrIcon(k)}<b>${a.name} <em>${r}</em></b><span>${a.gives}</span>${max ? '<span class="price">Max</span>' : price(c, `data-cost="${c}"`)}<u style="--r:${r / MAX_RANK}"></u></button>`; }).join('');
   const slots = t.gear.map((g, i) => `<button data-act="slot" data-id="${i}" data-key="s-${i}" data-slot="${i}" ${g ? `data-item="slot:${i}"` : ''} class="${g ? 'full' : ''}" aria-expanded="${slotOpen === i}">${g ? `${itemIcon(g)}<b>${GEAR[g].name}</b><span>${GEAR[g].text}</span><i>Remove</i>` : `${icon('plus')}<span>Empty slot</span>`}</button>`).join('');
   const wait = game.slotWait(t), more = wait === null ? '' : `<button data-act="openSlot" data-key="open-slot" class="more" ${wait ? 'disabled' : ''}>${icon('plus')}<b>Fourth slot</b>${wait ? `<span>${wait}</span>` : price(EXTRA_SLOT.cost, `data-cost="${EXTRA_SLOT.cost}"`)}</button>`;
   let shop = '';
@@ -303,6 +303,6 @@ function frame(now) { watch(now - then); const dt = Math.min(0.1, even(now - the
 document.addEventListener('visibilitychange', () => { if (document.hidden && game && (game.phase === 'wave' || rest !== null)) { paused = true; buttons(); } });
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
-$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', icon('coin'));
+$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
 buttons(); title(); requestAnimationFrame(frame);
 window.cinderroad = { get game() { return game; }, photos, view, advance, play }; // for testing in the console

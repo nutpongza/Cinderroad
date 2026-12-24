@@ -43,7 +43,9 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 `realistic/` is a second game with the same rules (apart from the bosses, see below), waves, sounds and music, but lifelike models, photographed surfaces and much richer magic. It has its own page, `realistic/index.html`, and its own saves, so the two never touch each other.
 
 - `realistic/build.mjs`: run `node realistic/build.mjs` from the project folder after editing `realistic/src`
-- `realistic/src/shop.js`, `icons.js`: exact copies of the main game's files. `sim.js`, `data.js` and `audio.js` are copies too, except for the bosses: here the final bosses have 50% more health and walk about 30% slower, and they and the second mini boss change the fight when their health falls to set marks (`TURNS` in `data.js`)
+- `realistic/src/icons.js`: menu pictures, cut from one sheet, `realistic/photos/icons.webp`. `realistic/tools/icons.mjs` makes the sheet and `pictures.js` (who is where): it photographs the towers in the built game and the items modelled in `icons.scene.js`. Run it again, then build, after a tower's looks change (needs Playwright with Chromium, about 2 minutes)
+- `ease` in a map of `realistic/src/data.js`: a clan's share of the usual creep health there (Dwarf on Twin Caves: 92%)
+- `realistic/src/shop.js`: an exact copy of the main game's file. `sim.js`, `data.js` and `audio.js` are copies too, except for the bosses: here the final bosses have 50% more health and walk about 30% slower, and they and the second mini boss change the fight when their health falls to set marks (`TURNS` in `data.js`)
 - `realistic/src/models.js`, `sculpt.js`: the lifelike characters, towers and scenery
 - `realistic/src/rig.js`: skeletons. Joins each creature into one skin held by bones; the graphics chip bends it (`surface.js`), many copies at once (`crowd.js`)
 - `realistic/src/motion.js`: how everything moves: walking, galloping, crawling, flying, fighting, being hit and falling. Steps follow the distance covered, so feet do not slide; capes, tails and heads hang on springs

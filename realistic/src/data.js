@@ -20,7 +20,7 @@ export const MAPS = {
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.75, crowd: 0.1, early: 0.69, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.75, crowd: 0.1, early: 0.69, ease: { dwarf: 0.92 }, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
@@ -332,6 +332,8 @@ export const WAVES = [
 export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.055 ** (n - 1);
 // A map can start gently: 'early' is the health of everything up to wave 10, bosses too. It climbs back to normal by wave 20.
 export const earlyHp = (n, map) => { const e = MAPS[map].early ?? 1; return e + (1 - e) * Math.min(1, Math.max(0, (n - 10) / 10)); };
+// A clan that struggles on a map meets slightly weaker foes there: 'ease' is their share of the usual health.
+export const easeHp = (map, clan) => MAPS[map].ease?.[clan] ?? 1;
 // Late waves: ordinary creeps gain extra health step by step from wave 11 to 18, up to the map's 'crowd' share. Bosses and their helpers do not.
 export const crowdHp = (n, map) => 1 + MAPS[map].crowd * Math.min(1, Math.max(0, (n - 10) / 8));
 // Surge: after the second mini boss every wave brings a random 5-20% more ordinary creeps. They share the wave's usual coins, so the total stays the same.
