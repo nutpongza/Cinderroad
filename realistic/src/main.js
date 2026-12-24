@@ -1,14 +1,14 @@
 // Ties rules, graphics and interface together.
 import { loadPhotos } from './surface.js';
 import { Game, MODES, getMap } from './sim.js';
-import { View, QUALITY } from './view.js';
+import { View, QUALITY, EFFECTS } from './view.js';
 import { air } from './surface.js';
 import { itemIcon, towerIcon, attrIcon, coinIcon } from './icons.js';
 import { KEEPER, say, tile, idOf, detail, shopHtml, dragging } from './shop.js';
 import { play, unlock, setMuted, setEar, ambience, music, setMusic, silence } from './audio.js';
 import { SURGE, MAPS, CLANS, TOWERS, GEAR, FAMILIES, ATTRS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, TURNS, WEATHER, WEATHER_WAVES, weatherAt, MAX_RANK, LEVELS, MAX_TOWERS, EXTRA_SLOT, REST, COLS, ROWS, CELL, START_LIVES } from './data.js';
 
-const $ = s => document.querySelector(s), SAVE = 'cinderroad-real-save-1', BEST = 'cinderroad-real-best-1', GFX = 'cinderroad-real-gfx-1', TUNES = 'cinderroad-real-music-1';
+const $ = s => document.querySelector(s), SAVE = 'cinderroad-real-save-1', BEST = 'cinderroad-real-best-1', GFX = 'cinderroad-real-gfx-1', FXL = 'cinderroad-real-fx-1', TUNES = 'cinderroad-real-music-1';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const ICON = {
   tower: 'M6 3h3v2h2V3h2v2h2V3h3v6l-2 2v7h2v3H6v-3h2v-7L6 9z', sword: 'M19 3l2 2-10 11-3-3zM6 13l5 5-2 1-1-1-3 3-2-2 3-3-1-1z', bolt: 'M13 2L5 14h5l-1 8 9-13h-6z', eye: 'M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z', star: 'M12 2l3 7 7 .6-5.400 4.700L18.300 22 12 18l-6.300 4 1.700-7.700L2 9.600 9 9z',
@@ -19,8 +19,9 @@ const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n
 const price = (n, act = '') => `<span class="price" ${act}>${coinIcon}${n}</span>`;
 
 let gfx = store.get(GFX), chosen = !!QUALITY[gfx]; if (!chosen) gfx = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600 ? 'medium' : 'high'; // until the player picks a level, slow devices step down by themselves
+let fxl = store.get(FXL), fxChosen = !!EFFECTS[fxl]; if (!fxChosen) fxl = gfx; // effects start at the same level as the graphics, and can be set apart from them
 const VOLUME = { off: ['Off', 0], soft: ['Soft', 0.26], full: ['Full', 0.5] }; let tunes = store.get(TUNES); if (!VOLUME[tunes]) tunes = 'full'; setMusic(VOLUME[tunes][1]);
-const view = new View($('#scene'), gfx);
+const view = new View($('#scene'), gfx, fxl);
 const photos = new Promise(done => addEventListener('load', () => loadPhotos().catch(() => {}).then(done))); // plain surfaces are fine if a browser cannot read them
 let game = null, clan = 'elf', map = 'vale', placing = null, picked = null, slotOpen = null, speed = 1, paused = false, rest = null, muted = false, acc = 0, rev = -1, hover = null;
 let danger = 0; // 1 while a boss is on the road, 2 for the final boss
@@ -166,6 +167,7 @@ const ACT = {
   sellItem: i => { if (game.sellItem(+i)) { talk = say('sell'); arm(null); } },
   level: i => { if (!game.levelUp(picked, +i)) toast('Not enough coins', true); },
   quality: id => { gfx = id; chosen = true; store.set(GFX, id); view.sharp = 1; stuck = false; was = 0; view.setQuality(id); gfxButtons(); },
+  effects: id => { fxl = id; fxChosen = true; store.set(FXL, id); stuck = false; was = 0; view.setEffects(id); gfxButtons(); },
   tunes: id => { tunes = id; store.set(TUNES, id); setMusic(VOLUME[id][1]); for (const b of document.querySelectorAll('[data-act=tunes]')) b.setAttribute('aria-pressed', b.dataset.id === id); },
   power: () => { game.usePower(); }, endless: () => { game.goEndless(); store.set(SAVE, game.serialize()); rest = REST; $('#dialog').hidden = true; toast('Endless mode: hold on as long as you can'); },
   mode: i => game.setMode(picked, +i), sell: () => { const t = picked; pick(null); game.sell(t); },
@@ -173,7 +175,7 @@ const ACT = {
   speed: () => { speed = speed % 3 + 1; buttons(); }, mute: () => { muted = !muted; setMuted(muted); buttons(); },
   view: () => view.home(), help: () => help(), resumeGame: () => { $('#dialog').hidden = true; paused = false; buttons(); }, again: () => start(null), menu: () => title(),
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || b.dataset.act === 'help' || b.dataset.act === 'quality' || b.dataset.act === 'tunes' || b.dataset.act === 'resumeGame')) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || ['help', 'quality', 'effects', 'tunes', 'resumeGame'].includes(b.dataset.act))) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
 function buttons() {
   document.body.classList.toggle('paused', paused); $('#paused span').textContent = coarse.matches ? 'Tap to resume' : 'Click or press Space to resume';
   $('[data-act=pause]').innerHTML = icon(paused ? 'play' : 'pause'); $('[data-act=pause]').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
@@ -181,12 +183,13 @@ function buttons() {
   $('[data-act=mute]').innerHTML = icon(muted ? 'mute' : 'sound'); $('[data-act=mute]').setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
 }
 const gfxRow = () => `<div class="modes gfx" role="group" aria-label="Graphics quality">${Object.entries(QUALITY).map(([k, q]) => `<button data-act="quality" data-id="${k}" aria-pressed="${k === gfx}">${q.name}</button>`).join('')}</div>`;
+const fxRow = () => `<div class="modes gfx" role="group" aria-label="Effects: smoke, sparks, mist and rain">${Object.entries(EFFECTS).map(([k, q]) => `<button data-act="effects" data-id="${k}" aria-pressed="${k === fxl}">${q.name}</button>`).join('')}</div>`;
 const tuneRow = () => `<div class="modes gfx" role="group" aria-label="Music">${Object.entries(VOLUME).map(([k, v]) => `<button data-act="tunes" data-id="${k}" aria-pressed="${k === tunes}">${v[0]}</button>`).join('')}</div>`;
-function gfxButtons() { for (const b of document.querySelectorAll('[data-act=quality]')) b.setAttribute('aria-pressed', b.dataset.id === gfx); }
+function gfxButtons() { for (const b of document.querySelectorAll('[data-act=quality]')) b.setAttribute('aria-pressed', b.dataset.id === gfx); for (const b of document.querySelectorAll('[data-act=effects]')) b.setAttribute('aria-pressed', b.dataset.id === fxl); }
 function dialog(html) { const d = $('#dialog'); d.innerHTML = `<div>${html}</div>`; d.hidden = false; d.querySelector('.main').focus({ preventScroll: true }); d.scrollTop = 0; }
 function help() {
   paused = true; buttons();
-  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>You can own ${MAX_TOWERS} towers, so raise them instead of spreading out. At level 2 a tower takes one of two paths; level 3 is its final form. Attributes and gear add to that.</li><li>${KEEPER.name}, the peddler by the gate, sells gear at any time. Drag an item onto a tower, or tap the item and then the tower. Special items fit one kind of weapon; beaten bosses drop them too. After wave ${EXTRA_SLOT.wave}, a level 3 tower can buy a fourth gear slot for ${EXTRA_SLOT.cost} coins.</li><li>After each round you have ${REST} seconds before the next one starts. Pausing stops the clock.</li><li>The weather turns every ${WEATHER_WAVES} waves and changes the fight a little. The panel on the left shows how.</li><li>Your clan power is free and recharges in ${POWER_WAIT} seconds of battle.</li><li>Armour weakens physical damage and wards weaken magic, so build both. Ash Runners and Ironhoof Rams are fast and shake off slows and roots: meet them with damage and reach.</li><li>Each creep that gets through costs 1 gate strength, a boss 5 and a mini boss 10.</li><li>From wave ${SURGE.from}, each wave brings a random ${SURGE.min * 100} to ${SURGE.max * 100}% more creeps. They share the usual coins of that wave.</li><li>Mini bosses come after waves 10 and 20, the final boss in wave ${WAVES.length}. They are slow but vast, and call helpers from the start of the road every ${SUMMON.every} seconds. If the final boss reaches the gate you lose. Slows, stuns and curses all work on them.</li><li>The second mini boss and the final bosses change the fight when their health falls to the marks on their health bar: ${Object.values(TURNS).map((t, i) => `${CREEPS[Object.keys(TURNS)[i]].name.split(',')[0]} ${t.text.toLowerCase().replace('. ', ' (')}${t.text.includes('. ') ? ')' : ''}`).join('; ')}.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Q</kbd> clan power <kbd>S</kbd> shop <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><h3>Graphics</h3>${gfxRow()}<h3>Music</h3>${tuneRow()}<button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to title</button>' : ''}`);
+  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>You can own ${MAX_TOWERS} towers, so raise them instead of spreading out. At level 2 a tower takes one of two paths; level 3 is its final form. Attributes and gear add to that.</li><li>${KEEPER.name}, the peddler by the gate, sells gear at any time. Drag an item onto a tower, or tap the item and then the tower. Special items fit one kind of weapon; beaten bosses drop them too. After wave ${EXTRA_SLOT.wave}, a level 3 tower can buy a fourth gear slot for ${EXTRA_SLOT.cost} coins.</li><li>After each round you have ${REST} seconds before the next one starts. Pausing stops the clock.</li><li>The weather turns every ${WEATHER_WAVES} waves and changes the fight a little. The panel on the left shows how.</li><li>Your clan power is free and recharges in ${POWER_WAIT} seconds of battle.</li><li>Armour weakens physical damage and wards weaken magic, so build both. Ash Runners and Ironhoof Rams are fast and shake off slows and roots: meet them with damage and reach.</li><li>Each creep that gets through costs 1 gate strength, a boss 5 and a mini boss 10.</li><li>From wave ${SURGE.from}, each wave brings a random ${SURGE.min * 100} to ${SURGE.max * 100}% more creeps. They share the usual coins of that wave.</li><li>Mini bosses come after waves 10 and 20, the final boss in wave ${WAVES.length}. They are slow but vast, and call helpers from the start of the road every ${SUMMON.every} seconds. If the final boss reaches the gate you lose. Slows, stuns and curses all work on them.</li><li>The second mini boss and the final bosses change the fight when their health falls to the marks on their health bar: ${Object.values(TURNS).map((t, i) => `${CREEPS[Object.keys(TURNS)[i]].name.split(',')[0]} ${t.text.toLowerCase().replace('. ', ' (')}${t.text.includes('. ') ? ')' : ''}`).join('; ')}.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Q</kbd> clan power <kbd>S</kbd> shop <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><h3>Graphics</h3>${gfxRow()}<h3>Effects</h3>${fxRow()}<h3>Music</h3>${tuneRow()}<button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to title</button>' : ''}`);
 }
 function finish(won) {
   store.set(SAVE, null); const best = store.get(BEST) || {}, reached = game.wave; best[bestKey()] = Math.max(best[bestKey()] || 0, reached); store.set(BEST, best);
@@ -275,22 +278,33 @@ function events() {
   game.events.length = 0;
 }
 const STEP = 1 / 60;
-function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP - 1e-6) { game.update(STEP); acc -= STEP; } } events();
+function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP - 1e-6) { if (acc < STEP * 2 - 1e-6) remember(); game.update(STEP); acc -= STEP; } } events();
   if (rest !== null && !paused && game.phase === 'build' && $('#dialog').hidden && (rest -= dt) <= 0) { rest = null; game.startWave(); events(); }
   if (game.rev !== rev && !drag.active) { render(); tick(); } else if ((ticked += dt) > 0.09) tick(); }
 let then = performance.now();
-// Keeps the game smooth. First it lowers the resolution a little, and checks that this helped; then, unless the player picked a level, it steps the level down.
+// The rules move in steps of 1/60 s, screens show 60, 90 or 120 pictures a second. Walkers and shots are drawn between the last two steps, so they glide instead of hopping.
+function remember() { for (const c of game.creeps) { c.px = c.x; c.pz = c.z; c.pd = c.d; } for (const s of game.shots) { s.px = s.x; s.pz = s.z; s.pp = s.p; } }
+const real = []; let kept = 0; const mid = (a, b, k) => a + (b - a) * k;
+function between(k) { kept = 0; for (const c of game.creeps) if (c.px !== undefined && Math.abs(c.px - c.x) + Math.abs(c.pz - c.z) < 1.5) { const r = real[kept++] ??= {}; r.o = c; r.x = c.x; r.z = c.z; r.d = c.d; c.x = mid(c.px, c.x, k); c.z = mid(c.pz, c.z, k); c.d = mid(c.pd, c.d, k); }
+  for (const s of game.shots) if (s.px !== undefined) { const r = real[kept++] ??= {}; r.o = s; r.x = s.x; r.z = s.z; r.d = undefined; r.p = s.p; s.x = mid(s.px, s.x, k); s.z = mid(s.pz, s.z, k); s.p = mid(s.pp, s.p, k); } }
+function restore() { for (let i = 0; i < kept; i++) { const r = real[i], o = r.o; o.x = r.x; o.z = r.z; if (r.d === undefined) o.p = r.p; else o.d = r.d; r.o = null; } kept = 0; }
+// Keeps the game smooth. First it lowers the resolution a little, and checks that this helped; then it steps the effects and the graphics down in turn, but never one that the player has set.
 let slow = 0, seen = 0, sum = 0, was = 0, stuck = false;
 function watch(ms) {
   if (stuck || document.hidden || ms > 400) return;
   seen++; sum += ms; if (ms > 21) slow++; if (seen < 90) return;
   const mean = sum / seen, late = slow > 40; slow = seen = sum = 0;
-  if (was) { if (mean > was * 0.94) { view.sharpness(was0); if (chosen || gfx === 'low') stuck = true; else lower(); was = 0; return; } was = 0; } // no gain: the picture was not the problem (or the phone is saving power)
+  if (was) { if (mean > was * 0.94) { view.sharpness(was0); stuck = !lower(); was = 0; return; } was = 0; } // no gain: the picture was not the problem (or the phone is saving power)
   if (!late) return;
-  if (view.sharp > 0.75) { was = mean; was0 = view.sharp; view.sharpness(view.sharp * 0.87); } else if (!chosen && gfx !== 'low') lower(); else stuck = true;
+  if (view.sharp > 0.75) { was = mean; was0 = view.sharp; view.sharpness(view.sharp * 0.87); } else stuck = !lower();
 }
 let was0 = 1;
-function lower() { gfx = gfx === 'high' ? 'medium' : 'low'; view.sharp = 1; view.setQuality(gfx); gfxButtons(); }
+const DOWN = ['low', 'low', 'medium'], rank = id => ['low', 'medium', 'high'].indexOf(id);
+function lower() { // false when nothing is left to lower
+  const fx = fxChosen ? 0 : rank(fxl), g = chosen ? 0 : rank(gfx); if (!fx && !g) return false;
+  if (fx >= g) { fxl = DOWN[fx]; view.setEffects(fxl); } else { gfx = DOWN[g]; view.sharp = 1; view.setQuality(gfx); }
+  gfxButtons(); return true;
+}
 // Screens tick at an even pace even when the clock says 16 then 17 ms; following the jitter would make walkers stutter.
 const even = ms => { const n = Math.round(ms / (1000 / 60)); return n && Math.abs(ms - n * 1000 / 60) < 3.5 ? n * 1000 / 60 : ms; };
 for (const t of ['pointerdown', 'click', 'keydown']) addEventListener(t, unlock, true); document.addEventListener('visibilitychange', () => silence(document.hidden)); // phones stop sound after a call or a lock
@@ -299,10 +313,10 @@ function score() { // which music fits: the dance on the title screen and every 
   if (!game) return music('meadow', 0.8); if (game.phase === 'won' || game.phase === 'lost') return music(null);
   const calm = paused ? 0.45 : 1; danger ? music('boss', 1.4 * calm, danger > 1 ? 1.06 : 1) : music(game.wave % 9 > 5 ? 'meadow' : 'road', calm);
 }
-function frame(now) { watch(now - then); const dt = Math.min(0.1, even(now - then) / 1000); then = now; advance(dt); view.draw(game, paused && game ? 0 : dt, !paused); if (view.thunder && !paused) play({ t: 'thunder' }); ambience(game && !paused ? game.weather : null, air.uRain.value); score(); requestAnimationFrame(frame); }
+function frame(now) { watch(now - then); const dt = Math.min(0.1, even(now - then) / 1000); then = now; advance(dt); if (game) between(Math.min(1, acc / STEP)); try { view.draw(game, paused && game ? 0 : dt, !paused); } finally { restore(); } if (view.thunder && !paused) play({ t: 'thunder' }); ambience(game && !paused ? game.weather : null, air.uRain.value); score(); requestAnimationFrame(frame); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && game && (game.phase === 'wave' || rest !== null)) { paused = true; buttons(); } });
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
-$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
+$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#fxl').innerHTML = `<span>Effects</span>${fxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
 buttons(); title(); requestAnimationFrame(frame);
 window.cinderroad = { get game() { return game; }, photos, view, advance, play }; // for testing in the console

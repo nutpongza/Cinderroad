@@ -300,7 +300,7 @@ export class Game {
     const score = [c => c.d - c.path.total, c => c.hp, c => -near(c)][t.mode];
     const target = list.reduce((a, c) => score(c) > score(a) ? c : a);
     t.cd = 1 / s.rate;
-    this.emit('fire', { tower: t, x: target.x, z: target.z, air: target.b.air });
+    this.emit('fire', { tower: t, foe: target, x: target.x, z: target.z, air: target.b.air });
     if (b.attack === 'pulse') for (const c of list) this.hit(c, t, 1);
     else if (b.attack === 'volley') for (const c of [target, ...list.filter(c => c !== target).sort((a, c) => score(c) - score(a))].slice(0, b.volley)) this.shoot(t, c, 22);
     else if (b.attack === 'melee') this.hit(target, t, 1);

@@ -11,9 +11,10 @@ import { Crowd } from './crowd.js';
 import { air, setFine, crowdMats, solidMat, plantMat, leafMat, leafShadow, groundMat, roadMat, waterMat, lavaMat } from './surface.js';
 import { Sky } from './sky.js';
 import { Fx } from './fx.js';
-import { Arcane } from './magic.js';
+import { Arms } from './weapons.js';
+import { operate } from './machines.js';
 import { Mover, move, fight, topple } from './motion.js';
-import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makeStump, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeFlask, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
+import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makeStump, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeFlask, makeCoinShot, makeShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
@@ -31,6 +32,13 @@ export const QUALITY = {
   medium: { name: 'Medium', dpr: 1.7, shadow: 2048, plants: 0.55, fine: 1, glow: true, samples: 2, detail: 0.75 },
   high: { name: 'High', dpr: 2, shadow: 3072, plants: 1, fine: 1, glow: true, samples: 4, contact: true, lights: true, detail: 1 },
 };
+// Effects levels: how much smoke, sparks, mist, rain and loose light is drawn. They are separate from the graphics level, cost nothing to change in a fight, and never change the rules.
+// puffs: most clouds and sparks at once. linger: how long smoke hangs. rich: 0 = only what the fight needs, 2 = everything. air: share of the weather's mist, dust and rain.
+export const EFFECTS = {
+  low: { name: 'Low', density: 0.4, puffs: 220, marks: 50, linger: 0.7, rich: 0, air: 0.25 },
+  medium: { name: 'Medium', density: 0.7, puffs: 460, marks: 95, linger: 0.9, rich: 1, air: 0.6 },
+  high: { name: 'High', density: 1, puffs: 860, marks: 150, linger: 1, rich: 2, air: 1, lights: true },
+};
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), E = new THREE.Euler();
 const noise = (x, z) => Math.sin(x * 0.21 + 1.7) * Math.cos(z * 0.17) + Math.sin(x * 0.09 - z * 0.13) * 1.4;
 function rand(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
@@ -38,7 +46,7 @@ function rand(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 const drop = o => { if (!o) return; o.removeFromParent(); o.traverse(m => m.geometry?.dispose()); }; // takes a model away and frees its shapes
 
 export class View {
-  constructor(canvas, quality) {
+  constructor(canvas, quality, effects) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true; this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.scene = new THREE.Scene(); this.sky = new Sky(this.renderer, this.scene);
@@ -50,14 +58,14 @@ export class View {
     this.world = new THREE.Group(); this.crowd = new Crowd(); this.units = this.crowd.units; this.fx = new THREE.Group(); // units are drawn by the crowd, in batches
     this.scene.add(this.world, this.crowd.root, this.fx); this.tick = 0; this.sharp = 1;
     this.towers = new Map(); this.creeps = new Map(); this.shots = new Map();
-    this.parts = []; this.time = 0; this.shake = 0;
+    this.time = 0; this.shake = 0;
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.battle = new Arcane(this, new Fx(this.scene)); this.battle.fx.calm = this.calm; this.makePools(); this.setQuality(quality);
+    this.battle = new Arms(this, new Fx(this.scene)); this.battle.fx.calm = this.calm; this.effects = EFFECTS[effects]; this.makePools(); this.setQuality(quality); this.setEffects(effects);
     this.controls.addEventListener('start', () => { this.untouched = false; }); addEventListener('resize', () => this.resize()); this.resize(); this.home();
   }
   // Changing the level rebuilds the world, because scenery and models have fewer parts on the lower ones.
   setQuality(id) {
-    const q = this.quality = QUALITY[id]; this.level = id; this.crowd.clear(); setDetail(q.detail); setFine(!!q.fine); this.prime(); this.battle.fx.setLevel(q);
+    const q = this.quality = QUALITY[id]; this.level = id; this.crowd.clear(); setDetail(q.detail); setFine(!!q.fine); this.prime(); this.battle.fx.setLevel(q, this.effects);
     const sh = this.sky.sun.shadow; sh.mapSize.set(q.shadow, q.shadow); sh.map?.dispose(); sh.map = null; this.tick = 0;
     this.composer?.passes.forEach(p => p.dispose?.()); this.composer?.dispose(); this.composer = null;
     if (q.glow) {
@@ -68,10 +76,11 @@ export class View {
     for (const m of [this.towers, this.creeps]) { for (const v of m.values()) v.root.removeFromParent(); m.clear(); } this.battle.clear(); // drawn again from the rules next frame
     if (this.clan) { const { clan, map, shown } = this; this.clan = null; this.setWorld(clan, map.id); if (shown) this.reset(shown); }
   }
+  setEffects(id) { this.effects = EFFECTS[id]; this.battle.fx.setLevel(this.quality, this.effects); this.sky.amount(this.effects.air); }
   prime() { // draws one empty copy with every batch material, so their shaders are ready before the first fight
     this.primer?.removeFromParent(); const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['color', 3], ['kind', 1]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(n * 3), n));
     this.primer = new THREE.Group(); this.primed = 0; for (const mat of crowdMats()) { const m = new THREE.InstancedMesh(g, mat, 1); m.setMatrixAt(0, M.identity()); m.setColorAt(0, C.setRGB(0, 0, 0)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.primer.add(m); }
-    for (const mat of [solidMat, this.rockMat, this.tarMat]) { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.primer.add(m); } this.scene.add(this.primer);
+    for (const mat of [solidMat]) { const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.primer.add(m); } this.scene.add(this.primer);
   }
   sharpness(k) { this.sharp = k; this.resize(); } // share of the level's resolution; lowered by main.js when a device cannot keep up
   slid = new THREE.Vector3(); slideTo = new THREE.Vector3();
@@ -105,18 +114,15 @@ export class View {
   makePools() {
     const pool = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.setColorAt(0, C.set('#fff')); this.fx.add(m); return m; };
     const flat = (color, o = {}) => new THREE.MeshBasicMaterial({ color, toneMapped: false, ...o });
-    this.sparks = pool(new THREE.TetrahedronGeometry(0.13), flat('#fff'), 700);
     this.coins = pool(makeCoin(), new THREE.MeshStandardMaterial({ color: '#ffc23a', metalness: 0.8, roughness: 0.3, emissive: '#8a4a00', emissiveIntensity: 0.55 }), 300);
-    this.barBack = pool(new THREE.PlaneGeometry(1, 1), flat('#1b1512', { depthTest: false }), 200); this.barFill = pool(new THREE.PlaneGeometry(1, 1), flat('#fff', { depthTest: false }), 200);
-    this.barBack.renderOrder = 8; this.barFill.renderOrder = 9;
+    this.barBack = pool(new THREE.PlaneGeometry(1, 1), flat('#1b1512', { depthTest: false, transparent: true, opacity: 0.8 }), 200); this.barFill = pool(new THREE.PlaneGeometry(1, 1), flat('#fff', { depthTest: false, transparent: true }), 200); // see-through ones are drawn last, so no limb covers a bar
+    this.barBack.renderOrder = 12; this.barFill.renderOrder = 13;
     this.tiles = pool(new THREE.PlaneGeometry(CELL * 0.88, CELL * 0.88).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.2, depthWrite: false }), COLS * ROWS);
     this.tiles.visible = false; for (let i = 0; i < COLS * ROWS; i++) this.tiles.setColorAt(i, C.set('#fff'));
     this.range = new THREE.Group(); this.range.visible = false;
     this.range.add(new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.1, depthWrite: false })), new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 80).rotateX(-Math.PI / 2), flat('#fff', { transparent: true, opacity: 0.85, depthWrite: false })));
     this.range.position.y = 0.12; this.fx.add(this.range);
-    this.shotGeo = { arrow: makeArrow(), bolt: makeArrow(true), rock: new THREE.IcosahedronGeometry(0.3, 1), tar: new THREE.IcosahedronGeometry(0.24, 2), hawk: makeHawkShot(), flask: makeFlask() };
-    this.rockMat = new THREE.MeshStandardMaterial({ color: '#8d8a83', flatShading: true });
-    this.tarMat = new THREE.MeshStandardMaterial({ color: '#2b1a14', roughness: 0.25 });
+    this.shotGeo = { arrow: makeArrow(), bolt: makeArrow(true), rock: makeShot(), ball: makeShot(true), hawk: makeHawkShot(), flask: makeFlask(), coin: makeCoinShot() };
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const g = cv.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.3, 'rgba(255,255,255,0.5)'); q.addColorStop(0.65, 'rgba(255,255,255,0.12)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64);
     this.lamps = pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }), 60); // pools of lamplight after dark
     this.shades = pool(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0a0806', map: this.lamps.material.map, transparent: true, depthWrite: false, opacity: 0.62 }), 260); this.shades.renderOrder = -1; // soft dark patch where a unit stands
@@ -196,7 +202,7 @@ export class View {
   // Clears all units; on the title screen the clan's towers are put on show.
   reset(show) {
     for (const m of [this.towers, this.creeps, this.shots]) { for (const o of m.values()) (o.root || o).removeFromParent(); m.clear(); }
-    this.battle.clear(); this.parts = []; this.select(null); this.setGhost(null);
+    this.battle.clear(); this.select(null); this.setGhost(null);
     this.stage?.removeFromParent(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
     if (show) {
       this.stage = new THREE.Group();
@@ -257,14 +263,10 @@ export class View {
   }
 
   /* ---------- events from the rules ---------- */
-  burst(x, y, z, color, n, speed = 3, size = 1) {
-    if (this.calm) n = Math.ceil(n / 3);
-    for (let i = 0; i < n && this.parts.length < 690; i++) { const a = Math.random() * 6.283, u = Math.random(); this.parts.push({ x, y, z, vx: Math.cos(a) * speed * u, vy: speed * (0.4 + Math.random() * 0.8), vz: Math.sin(a) * speed * u, life: 0.35 + Math.random() * 0.4, age: 0, size: size * (0.6 + Math.random() * 0.8), color }); }
-  }
   handle(e) {
     const v = e.tower && this.towers.get(e.tower.id), c = e.t === 'hit' && this.creeps.get(e.creep.id);
-    if (e.t === 'fire' && v) { v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.kick = 1; v.fired = 0; }
-    if (c) { if (c.mover && e.tower) c.mover.knock(Math.atan2(e.creep.x - e.tower.x, e.creep.z - e.tower.z) + Math.PI - c.root.rotation.y, 0.8 / e.creep.b.size); c.flinch = 1; if (!(c.flash > 0)) c.flash = 0.6; } // a short flash, then a rest, so a crowd under fire never turns white
+    if (e.t === 'fire' && v) { v.aim = Math.atan2(e.x - e.tower.x, e.z - e.tower.z); v.fired = 0; v.shotAt = e.foe; }
+    if (c) { if (c.mover && e.tower) c.mover.knock(Math.atan2(e.creep.x - e.tower.x, e.creep.z - e.tower.z) + Math.PI - c.root.rotation.y, 1.1 / e.creep.b.size); c.flinch = 1; if (!(c.flash > 0)) c.flash = 0.6; } // a short glint, then a rest
     this.battle.event(e);
   }
 
@@ -272,17 +274,13 @@ export class View {
   draw(game, dt, live) {
     this.time += dt; const T = this.time;
     if (game) this.sky.set(game.weather); this.thunder = this.sky.update(dt, this.calm, innerHeight * this.renderer.getPixelRatio()); this.lightLamps();
-    if (game) { this.syncTowers(game, dt); this.syncCreeps(game, live, dt); this.syncShots(game, live); this.syncCoins(game); }
+    if (game) { this.syncTowers(game, dt); this.syncCreeps(game, live, dt); this.syncShots(game, dt); this.syncCoins(game); }
     else { this.coins.count = this.barBack.count = this.barFill.count = 0; }
     if (this.stage) for (const o of this.stage.children) this.idle(o, T, dt);
     if (this.ghost?.visible) this.idle(this.ghost, T, dt);
-    let n = 0;
-    this.parts = this.parts.filter(p => (p.age += dt) < p.life);
-    for (const p of this.parts) { p.vy -= 9 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt; const s = p.size * (1 - p.age / p.life); this.sparks.setMatrixAt(n, M.compose(V.set(p.x, p.y, p.z), Q.setFromEuler(E.set(p.age * 9, p.age * 7, 0)), S.set(s, s, s))); this.sparks.setColorAt(n++, C.set(p.color)); }
-    this.flush(this.sparks, n);
     if (this.peddler) { const p = this.peddler; p.rotation.y = p.base + Math.sin(T * 0.4) * 0.14; fight(p.children[0].pose, p.mover ??= new Mover(4), 0, 9, 1, dt); }
     if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
-    this.prepare(game); if (this.gateAt) this.battle.core(dt); this.battle.update(dt, this.camera); this.contacts();
+    this.prepare(game); if (this.gateAt) this.battle.core(dt); { const L = this.sky.now, d = this.battle.fx.day.value; d.copy(L.fill).multiplyScalar(L.fillI * 0.3).add(C.copy(L.sun).multiplyScalar(L.power * 0.2)).addScalar(0.08); } this.battle.fx.height = this.renderer.domElement.height; this.battle.update(dt, this.camera); this.contacts();
     const sel = this.selected; if (sel && !this.ghost) this.showRange(sel.x, sel.z, sel.stats.range, CLANS[this.clan].color);
     if (this.slid.distanceToSquared(this.slideTo) > 1e-6) { V.copy(this.slideTo).sub(this.slid).multiplyScalar(1 - Math.exp(-Math.max(dt, 0.016) * 9)); this.slid.add(V); this.camera.position.add(V); this.controls.target.add(V); }
     if (this.controls.enabled) { this.controls.update(); this.hold(); }
@@ -306,25 +304,20 @@ export class View {
     this.shades.count = i; this.shades.instanceMatrix.needsUpdate = true;
   }
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-  idle(o, T, dt) { const u = o.userData; if (u.still) return; if (u.spin) u.head.rotation.y += dt * 0.9; else u.head.rotation.y += Math.sin(T * 0.8 + o.position.x) * 0.002; if (u.bob) u.head.position.y = u.y + Math.sin(T * 2) * 0.07; if (u.arm) u.arm.rotation.x = -0.9 + Math.sin(T * 1.6 + o.position.x) * 0.06; if (u.pose && !u.tower) fight(u.pose, u.mover ??= new Mover(o.position.x * 3 + o.position.z), 0, 9, 1, dt); }
+  idle(o, T, dt) { const u = o.userData; if (u.pose) fight(u.pose, u.mover ??= new Mover(o.position.x * 3 + o.position.z), 0, 9, 1, dt); else if (u.head) operate(u, u.rest ??= { fired: 9 }, null, null, T, dt); } // a tower that is only on show
   syncTowers(game, dt) {
     const eye = this.camera.position, close = this.quality.fine ? 1 : 0.6;
     const seen = new Set();
     for (const t of game.towers) {
       seen.add(t.id);
       let v = this.towers.get(t.id);
-      if (!v) { v = { root: makeTower(t.type, game.clan, false), near: false, aim: 0, kick: 0, pop: 0, tier: 0 }; v.root.position.set(t.x, 0, t.z); v.root.userData.tower = t; this.units.add(v.root); this.towers.set(t.id, v); }
+      if (!v) { v = { root: makeTower(t.type, game.clan, false), near: false, aim: 0, pop: 0, tier: 0 }; v.root.position.set(t.x, 0, t.z); v.root.userData.tower = t; this.units.add(v.root); this.towers.set(t.id, v); }
       const tier = t.level - 1; if (tier !== v.tier || t.path !== v.path) { v.crest?.removeFromParent(); v.crest = makeCrest(tier, CLANS[game.clan].color, t.path, game.clan); v.root.add(v.crest); v.tier = tier; v.path = t.path; }
       const far = eye.distanceTo(v.root.position) / close; if (v.near ? far > 23 : far < 19 && warmTower(t.type, game.clan, true)) refine(v, t.type, !v.near, game.clan);
-      v.pop = Math.min(1, v.pop + dt * 4); v.kick = Math.max(0, v.kick - dt * 5);
-      const u = v.root.userData, s = (1 + tier * 0.09) * (this.calm ? 1 : 1 - (1 - v.pop) ** 2 + Math.sin(v.pop * Math.PI) * 0.15);
-      v.root.scale.setScalar(Math.max(0.01, s));
-      this.idle(v.root, this.time, dt);
-      if (!u.spin && !u.still) { let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.turn = ((v.turn || 0) + d * 260 * dt) / (1 + 26 * dt + 260 * dt * dt); u.head.rotation.y += v.turn * dt; } // swings round with some weight
-      if (!u.pose && !u.spin) { const m = u.mover ??= new Mover(t.id), h = u.head; if (v.fired === 0) { (m.s.back ??= m.fresh()).v = -9; v.fired = 9; } h.rotation.order = 'YXZ'; const b = m.spring('back', 0, 3.4, 0.3, dt), green = u.still ? 0 : game.clan === 'elf' ? 1 : 0.15; // guns kick back and settle, plants sway
-        h.position.x = Math.sin(h.rotation.y) * b * (u.still ? 0 : 0.32); h.position.z = Math.cos(h.rotation.y) * b * (u.still ? 0 : 0.32); h.rotation.x = (u.still ? 0 : b * 0.2) + Math.sin(this.time * 1.1 + t.id) * 0.03 * green; h.rotation.z = Math.sin(this.time * 0.9 + t.id * 2) * 0.045 * green; }
-      if (u.pose) { v.fired = (v.fired ?? 9) + dt; const foe = game.creeps.find(c => !c.dead && Math.hypot(c.x - t.x, c.z - t.z) < t.stats.range), m = u.mover ??= new Mover(t.id); if (foe && t.cd > 0) v.aim = Math.atan2(foe.x - t.x, foe.z - t.z); fight(u.pose, m, foe ? 1 - Math.min(1, t.cd / 0.32) : 0, v.fired, t.stats.rate, dt, !!foe); }
-      if (u.arm) u.arm.rotation.x = -0.9 - Math.sin(v.kick * Math.PI) * 1.1; else if (!u.pose) u.head.position.y = u.y - v.kick * (u.still ? 0.28 : 0.1) + (u.bob ? Math.sin(this.time * 2) * 0.07 : 0);
+      v.pop = Math.min(1, v.pop + dt * 2.4); const u = v.root.userData, up = 1 - (1 - v.pop) ** 3; v.root.scale.setScalar(1 + tier * 0.09); v.root.position.y = this.calm ? 0 : (up - 1) * 2.4; // walls go up out of the dust
+      let foe = null, best = t.stats.range; for (const c of game.creeps) if (!c.dead) { const d = Math.hypot(c.x - t.x, c.z - t.z); if (d < best) { best = d; foe = c; if (t.cd <= 0) break; } }
+      if (v.shotAt && !v.shotAt.dead && Math.hypot(v.shotAt.x - t.x, v.shotAt.z - t.z) < t.stats.range) foe = v.shotAt; // stays on the one it is fighting
+      if (u.pose) { v.fired = (v.fired ?? 9) + dt; const m = u.mover ??= new Mover(t.id); if (foe) v.aim = Math.atan2(foe.x - t.x, foe.z - t.z); let d = v.aim - u.head.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); v.turn = ((v.turn || 0) + d * 130 * dt) / (1 + 20 * dt + 130 * dt * dt); u.head.rotation.y += v.turn * dt; fight(u.pose, m, foe ? 1 - Math.min(1, t.cd / 0.32) : 0, v.fired, t.stats.rate, dt, !!foe); } else operate(u, v, t, foe, this.time, dt);
       this.battle.towerIdle(t, v, dt);
     }
     for (const [id, v] of this.towers) if (!seen.has(id)) { v.root.removeFromParent(); this.towers.delete(id); }
@@ -368,23 +361,24 @@ export class View {
   }
   // A body falling over: limbs give way first, then the weight goes down and settles.
   drop(d, dt, k) {
-    const v = d.v, r = v.root, m = v.mover, c = d.c, s = c.b.size, kind = v.pose?.rig.kind, side = d.side;
+    const v = d.v, r = v.root, m = v.mover, c = d.c, s = c.b.size, kind = v.pose?.rig.kind, side = d.side; m.dir ||= side;
+    { const f = Math.exp(-dt * (d.air ? 0.6 : 3.4)); d.pace = (d.pace ?? c.b.speed * (c.stunT > 0 ? 0 : c.slowT > 0 ? 1 - c.slow : 1) * (kind === 'walker' && m.dir < 0 ? -0.35 : 0.8)) * f; r.position.x += c.dx * d.pace * dt; r.position.z += c.dz * d.pace * dt; } // it was on its way somewhere
     if (d.air) { d.vy = (d.vy ?? 1) - 14 * dt; d.y += d.vy * dt; if (d.y < 0.2 * s) { d.y = 0.2 * s; d.vy *= -0.25; } else { r.rotation.z += dt * 3.4 * side; r.rotation.x += dt * 1.6; } r.position.y = d.y; m.fall = k; if (v.pose) move(v, c, dt); return; }
     if (!v.pose) { r.rotation.z = side * Math.min(1, k * 1.6) * (v.wheels ? 0.75 : 0); if (!v.wheels) { r.scale.set(s * (1 + k * 0.7), s * Math.max(0.12, 1 - k), s * (1 + k * 0.7)); } r.position.y = d.y - k * k * 0.2; return; }
     const time = kind === 'walker' ? 0.5 * Math.sqrt(s) : 0.34 * Math.sqrt(s), t = topple(d.t, time); m.fall = Math.min(1, d.t / time); move(v, c, dt); // taller ones take longer
-    if (kind === 'walker') { r.rotation.x = d.lean + t * 1.5 * (m.dir || side); r.rotation.z = t * 0.22 * side; r.position.y = d.y + t * 0.1 * s; }
-    else if (kind === 'beast') { r.rotation.z = side * t * 1.38; r.position.y = d.y + t * 0.1 * s; }
+    if (kind === 'walker') { r.rotation.x = d.lean + t * 1.5 * m.dir; r.rotation.z = t * 0.22 * side; r.position.y = d.y + (t * 0.1 - Math.max(0, k - 0.6) * 0.3) * s; }
+    else if (kind === 'beast') { r.rotation.z = side * t * 1.38; r.rotation.y += side * dt * 0.5 * (1 - Math.min(1, d.t * 2)); r.position.y = d.y + (t * 0.1 - Math.max(0, k - 0.6) * 0.25) * s; }
     else if (kind === 'crawler') { r.position.y = d.y - t * 0.24 * s; r.rotation.z = side * t * 0.3; }
     else if (kind === 'shade') { r.position.y = d.y - k * 0.5 * s; r.scale.set(s * (1 - k * 0.35), s * (1 + k * 0.25), s * (1 - k * 0.35)); }
   }
-  syncShots(game, live) {
+  syncShots(game, dt) {
     const seen = new Set();
     for (const s of game.shots) {
       seen.add(s.id); let o = this.shots.get(s.id); const splash = s.tower.form.attack === 'splash', style = o?.style || this.battle.styleOf(s.tower), kind = style.shot;
-      if (!o) { o = kind ? new THREE.Mesh(this.shotGeo[kind], kind === 'tar' ? this.tarMat : kind === 'rock' ? this.rockMat : solidMat) : new THREE.Object3D(); o.style = style; o.scale.setScalar(1 + (s.tower.level - 1) * 0.18); this.fx.add(o); this.shots.set(s.id, o); }
+      if (!o) { o = kind ? new THREE.Mesh(this.shotGeo[kind], solidMat) : new THREE.Object3D(); o.style = style; o.scale.setScalar(1 + (s.tower.level - 1) * 0.18); this.fx.add(o); this.shots.set(s.id, o); }
       const p = Math.min(1, s.p), y0 = this.towers.get(s.tower.id)?.root.userData.muzzle || 1.5, y1 = s.air ? 3 : 0.6;
       o.position.set(s.x, y0 + (y1 - y0) * p + Math.sin(p * Math.PI) * (splash ? 2.6 : 0.25), s.z);
-      if (kind === 'arrow' || kind === 'bolt' || kind === 'hawk') o.lookAt(s.tx, y1 - (splash ? 1.5 : 0), s.tz); else o.rotation.x += 0.2;
+      if (kind === 'arrow' || kind === 'bolt' || kind === 'hawk') o.lookAt(s.tx, y1 - (splash ? 1.5 : 0), s.tz); else if (kind) { o.rotation.y = Math.atan2(s.tx - s.x, s.tz - s.z); o.rotation.x += dt * (kind === 'flask' ? 11 : 7); }
       this.battle.flight(s, o);
     }
     for (const [id, o] of this.shots) if (!seen.has(id)) { this.battle.land(o); o.removeFromParent(); this.shots.delete(id); }
@@ -392,8 +386,10 @@ export class View {
   syncCoins(game) {
     let n = 0;
     for (const d of game.drops) for (let i = 0; i < (d.big ? 12 : 1 + (d.val > 18) + (d.val > 35)) && n < 299; i++) {
-      const t = Math.min(1, d.age * 2.4), a = i * 2.4 + d.id, r = (d.big ? 1.5 : 0.35) * t, y = 0.3 + Math.sin(t * Math.PI) * 1.7 + (t === 1 ? Math.sin(d.age * 5 + i) * 0.07 : 0);
-      this.coins.setMatrixAt(n++, M.compose(V.set(d.x + Math.cos(a) * r, y, d.z + Math.sin(a) * r), Q.setFromEuler(E.set(1.57, 0, d.age * 4 + i, 'YXZ')), S.setScalar(1)));
+      // Thrown up, bounces twice, rattles down flat and lies there.
+      const h = q => { const v = Math.sin((d.id * 7 + i) * 12.9898 + q * 78.233) * 43758.5453; return v - Math.floor(v); }, a = (i + h(1) * 0.8) * 2.4 + d.id, far = (d.big ? 0.5 + h(2) * 1.3 : 0.2 + h(2) * 0.3), T0 = 0.5 + h(3) * 0.14, T1 = T0 + 0.24, T2 = T1 + 0.13, t = d.age;
+      const arc = t < T0 ? Math.sin(t / T0 * Math.PI) * (1.3 + h(4) * 0.6) + 0.5 * (1 - t / T0) : t < T1 ? Math.sin((t - T0) / 0.24 * Math.PI) * 0.26 : t < T2 ? Math.sin((t - T1) / 0.13 * Math.PI) * 0.07 : 0, go = Math.min(1, t / T2), r = far * (1 - (1 - go) ** 1.6), rest = Math.max(0, 1 - Math.max(0, t - T0) / 0.55), wob = rest * rest;
+      this.coins.setMatrixAt(n++, M.compose(V.set(d.x + Math.cos(a) * r, 0.13 + arc + (i % 3) * 0.012, d.z + Math.sin(a) * r), Q.setFromEuler(E.set(t < T0 ? t * (9 + h(5) * 6) : 0.16 * (h(6) - 0.2) + Math.sin(t * 34) * 0.42 * wob, a + t * 2.5 * wob, t < T0 ? t * 5 : 0.16 * (h(7) - 0.5) + Math.cos(t * 34) * 0.42 * wob, 'YXZ')), S.setScalar(1)));
     }
     this.flush(this.coins, n);
   }

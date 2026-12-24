@@ -68,7 +68,7 @@ export class Sky {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('seed', new THREE.BufferAttribute(s, 1));
     this.moteU = { t: air.uTime, dust: air.uDust, bugs: { value: 0 }, px: { value: 800 } };
     this.motes = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: this.moteU,
-      vertexShader: 'attribute float seed; uniform float t, dust, bugs, px; varying float vA; varying float vB; void main(){ vec3 q = position; float b = step(.62, seed) * bugs; float wind = dust * t * (3. + seed * 4.); q.x = mod(q.x + 30. + wind, 60.) - 30.; q += vec3(sin(t * .5 + seed * 40.), sin(t * .9 + seed * 90.) * .5, cos(t * .4 + seed * 70.)) * (.6 + b); q.y = mix(q.y, .5 + q.y * .22, b); vec4 m = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * m; float pulse = smoothstep(.1, 1., sin(t * 1.6 + seed * 60.)); vB = b; vA = b * pulse + (1. - b) * dust * .3 * (.4 + seed); gl_PointSize = px * mix(.1 + seed * .1, .2, b) / -m.z; }',
+      vertexShader: 'attribute float seed; uniform float t, dust, bugs, px; varying float vA; varying float vB; void main(){ vec3 q = position; float b = step(.62, seed) * bugs; float wind = dust * t * (3. + seed * 4.); q.x = mod(q.x + 30. + wind, 60.) - 30.; q += vec3(sin(t * .5 + seed * 40.), sin(t * .9 + seed * 90.) * .5, cos(t * .4 + seed * 70.)) * (.6 + b); q.y = mix(q.y, .5 + q.y * .22, b); vec4 m = viewMatrix * vec4(q, 1.); gl_Position = projectionMatrix * m; float pulse = smoothstep(.1, 1., sin(t * 1.6 + seed * 60.)); vB = b; vA = b * pulse + (1. - b) * dust * .3 * (.4 + seed); gl_PointSize = px * mix(.1 + seed * .1, .1, b) / -m.z; }',
       fragmentShader: 'varying float vA, vB; void main(){ float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., vB > .5 ? .0 : .3, d) * vA; if (a < .01) discard; gl_FragColor = vec4(mix(vec3(.8, .6, .36), vec3(1.7, 2.1, .6), vB), a); }' }));
     this.motes.frustumCulled = false; this.motes.renderOrder = 6; this.scene.add(this.motes);
   }
@@ -83,10 +83,15 @@ export class Sky {
     for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.PlaneGeometry(34, 19).rotateX(-1.571), this.mistMat); m.position.set((i * 17 % 60) - 30, 0.7 + i % 4 * 0.75, (i * 11 % 40) - 23); m.userData.v = 0.25 + i % 4 * 0.12; m.renderOrder = 5; this.mist.add(m); }
     this.scene.add(this.mist);
   }
+  // How much of the weather is drawn (0 to 1). Banks of mist cover much of the screen, so they are the first to go.
+  amount(k) {
+    this.air = k; this.rain.geometry.setDrawRange(0, Math.round(2600 * Math.max(0.35, k)) * 2); this.motes.geometry.setDrawRange(0, Math.round(420 * Math.max(0.35, k)));
+    this.mist.children.forEach((m, i) => { m.visible = k > 0.3 && i < 12 * k; });
+  }
   update(dt, calm, height) {
     air.uTime.value += dt; if (this.k < 1) { this.k = Math.min(1, this.k + dt / 4); if (!this.swapped && this.k > 0.5) { this.scene.environment = this.envFor(this.id); this.swapped = true; } this.blend(this.k * this.k * (3 - 2 * this.k)); this.apply(); }
     const n = this.now; this.rain.visible = n.rain > 0.02; this.motes.visible = n.dust > 0.05 || n.bugs > 0.02; this.moteU.bugs.value = n.bugs; this.moteU.px.value = height * 1.4;
-    this.mist.visible = n.mist > 0.02 || n.dust > 0.05; this.mistMat.opacity = Math.max(n.mist * 0.4, n.dust * 0.34); this.mistMat.color.copy(this.scene.fog.color).multiplyScalar(1.12);
+    this.mist.visible = this.air > 0.3 && (n.mist > 0.02 || n.dust > 0.05); this.mistMat.opacity = Math.max(n.mist * 0.4, n.dust * 0.34); this.mistMat.color.copy(this.scene.fog.color).multiplyScalar(1.12);
     for (const m of this.mist.children) { m.position.x += dt * m.userData.v * (1 + n.dust * 7); if (m.position.x > 38) m.position.x = -38; }
     let thunder = false; this.flash = Math.max(0, this.flash - dt * 2.4);
     if (n.rain > 0.8 && (this.nextFlash -= dt) < 0) { this.nextFlash = 7 + Math.random() * 11; thunder = true; if (!calm) this.flash = 1; }

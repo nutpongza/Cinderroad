@@ -40,7 +40,7 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 
 ## Realistic edition
 
-`realistic/` is a second game with the same rules (apart from the bosses, see below), waves, sounds and music, but lifelike models, photographed surfaces and much richer magic. It has its own page, `realistic/index.html`, and its own saves, so the two never touch each other.
+`realistic/` is a second game with the same rules (apart from the bosses, see below), waves, sounds and music, but lifelike models, photographed surfaces, machines that really work, and natural smoke, fire, dust and mist. It has its own page, `realistic/index.html`, and its own saves, so the two never touch each other.
 
 - `realistic/build.mjs`: run `node realistic/build.mjs` from the project folder after editing `realistic/src`
 - `realistic/src/icons.js`: menu pictures, cut from one sheet, `realistic/photos/icons.webp`. `realistic/tools/icons.mjs` makes the sheet and `pictures.js` (who is where): it photographs the towers in the built game and the items modelled in `icons.scene.js`. Run it again, then build, after a tower's looks change (needs Playwright with Chromium, about 2 minutes)
@@ -48,11 +48,13 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
 - `realistic/src/shop.js`: an exact copy of the main game's file. `sim.js`, `data.js` and `audio.js` are copies too, except for the bosses: here the final bosses have 50% more health and walk about 30% slower, and they and the second mini boss change the fight when their health falls to set marks (`TURNS` in `data.js`)
 - `realistic/src/models.js`, `sculpt.js`: the lifelike characters, towers and scenery
 - `realistic/src/rig.js`: skeletons. Joins each creature into one skin held by bones; the graphics chip bends it (`surface.js`), many copies at once (`crowd.js`)
-- `realistic/src/motion.js`: how everything moves: walking, galloping, crawling, flying, fighting, being hit and falling. Steps follow the distance covered, so feet do not slide; capes, tails and heads hang on springs
+- `realistic/src/motion.js`: how everything moves: walking, galloping, crawling, flying, fighting, being hit, staggering, roaring and falling. Steps follow the distance covered, so feet do not slide; capes, tails and heads hang on springs
 - `realistic/src/surface.js`: one shader for every material. It lays the photographs over the models from three sides, so only faces, shirts and leaves need texture coordinates
 - `realistic/src/body.js`: real anatomy and scanned rocks, read from `realistic/photos/bodies.bin`. `realistic/tools/bodies.mjs` makes that file
 - `realistic/photos`: 28 pictures of surfaces, skin, cloth, leaves, animal coats, feathers, petals and masonry packed into two strips (`CREDITS.md`: CC0, animals MIT). Run `photos.py`, `layers.py`, `animals.py`, `masonry.py`, `plumes.py`, `bodies.mjs` and `coats.py` (it paints on the bodies) from `realistic/tools` in that order to pack them again
-- `realistic/src/magic.js`: magic circles, orbs, domes, storms and pillars for each tower, boss and clan power, on top of `battle.js`. `fx.js` draws them all in about seven draw calls
+- `realistic/src/fx.js`: draws every effect (smoke, flames, sparks, marks on the ground, ribbons, debris) in a few batches. `battle.js` decides what creatures, bosses and coins do with them; `weapons.js` what each tower and clan power does (`SHOTS`: how a shot looks in the air and where it lands)
+- `realistic/src/machines.js`: the moving parts of the towers: hammers, bells, barrels, winches, drums and arms, timed by the tower's own shots
+- Effects option (Low, Medium, High): `EFFECTS` in `realistic/src/view.js` sets how many particles and ground marks there may be, how long they stay, and how much rain, dust and mist is in the air. It is separate from Graphics. If the game runs slowly it lowers both in turn, but never one the player has set
 
 It is made for the iPhone 13 and newer. Phones start on Medium, which has glow and relief but no contact shadows; `watch()` in `main.js` still lowers resolution, then level, if a device cannot keep up.
 

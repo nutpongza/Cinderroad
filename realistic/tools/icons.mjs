@@ -8,7 +8,7 @@ import { CLANS } from '../src/data.js';
 const { chromium } = createRequire(import.meta.url)('playwright'), COLS = 9, SIZE = 144, part = process.argv[2]; // part: 'items' leaves the towers out, for trying things
 const code = (await build({ entryPoints: ['realistic/tools/icons.scene.js'], bundle: true, write: false, format: 'iife', target: 'es2022' })).outputFiles[0].text;
 // Tall towers are cropped to the part that fights: how much of the height to leave out from below.
-const CROP = { longwatch: 0.42, moonwell: 0.5, hawk: 0.6, lancer: 0.36, chapel: 0.48, toll: 0.34, brute: 0.36, drum: 0.42, shaman: 0.4, wisp: 0.34, bone: 0.46, hex: 0.42, reaper: 0.3, banshee: 0.3, headsman: 0.4, vial: 0.36, censer: 0.3, needler: 0.34, vat: 0.3, rivet: 0.3, hammer: 0.25, smith: 0.4, pipe: 0.36, bombard: 0.34, breaker: 0.36, star: 0.3, volley: 0.3 };
+const CROP = { longwatch: 0.42, moonwell: 0.5, hawk: 0.6, lancer: 0.36, chapel: 0.3, toll: 0.34, brute: 0.36, drum: 0.42, shaman: 0.4, wisp: 0.34, bone: 0.46, hex: 0.42, reaper: 0.3, banshee: 0.3, headsman: 0.4, vial: 0.36, censer: 0.3, needler: 0.34, vat: 0.3, rivet: 0.3, hammer: 0.25, smith: 0.4, pipe: 0.36, bombard: 0.34, breaker: 0.36, star: 0.3, volley: 0.3 };
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), pics = {};
 const items = async () => {
   const p = await browser.newPage(); p.setDefaultTimeout(300000); p.on('pageerror', e => console.log(e.stack.slice(0, 600))); await p.addScriptTag({ content: code });

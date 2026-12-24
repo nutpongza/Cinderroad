@@ -8,6 +8,8 @@ const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, mix = (a, b, t) =>
 class Spring { constructor(x = 0) { this.x = x; this.v = 0; } to(goal, hz, d, dt) { const w = hz * TAU, k = 1 + 2 * d * w * dt + w * w * dt * dt; this.v = (this.v + w * w * dt * (goal - this.x)) / k; this.x += this.v * dt; return this.x; } }
 const drift = (t, seed) => sin(t * 0.71 + seed * 1.7) * 0.6 + sin(t * 1.33 + seed * 4.1) * 0.4; // slow wandering between -1 and 1
 
+const own = (seed, n) => { const v = sin(seed * 12.9898 + n * 78.233) * 43758.5453; return (v - floor(v)) * 2 - 1; }; // -1..1: what sets one creature apart from the next of its kind
+
 // Where a foot is, p of the way through its step. On the ground for the first part (duty), then swinging forward. Leaves the result in F.
 const F = { z: 0, y: 0, pitch: 0 };
 function step(p, duty, a, lift, roll = 0.75, high = 0.1) {
@@ -18,7 +20,7 @@ function step(p, duty, a, lift, roll = 0.75, high = 0.1) {
 }
 
 export class Mover {
-  constructor(seed = 0) { this.seed = seed * 1.618; this.phase = (seed * 0.37) % 1; this.t = seed % 9; this.d = null; this.go = 1; this.turn = 0; this.yaw = null; this.fall = null; this.s = {}; this.dir = 0; this.swing = 9; this.wind = 0; this.aimed = 0; }
+  constructor(seed = 0) { this.seed = seed * 1.618; this.phase = (seed * 0.37) % 1; this.t = seed % 9; this.d = null; this.go = 1; this.turn = 0; this.yaw = null; this.fall = null; this.s = {}; this.dir = 0; this.swing = 9; this.wind = 0; this.aimed = 0; this.own = [0, 1, 2, 3].map(n => own(this.seed + 1, n)); this.roar = 0; }
   spring(name, goal, hz, d, dt) { return (this.s[name] ??= new Spring(goal)).to(goal, hz, d, dt); }
   fresh() { return new Spring(); }
   // A blow from direction a (relative to where the creature looks), in the creature's own strength.
@@ -30,34 +32,40 @@ export class Mover {
 const CARRY = { ready: [-0.12, -0.95, 0.1, 0.5, 0.14], heavy: [-0.42, -1.95, -0.1, 0.22, 0.2], pole: [-0.5, -0.95, 0, 0.18, 0.2], lamp: [-0.75, -0.75, 1.5, 0.3, 0.12], orb: [-0.35, -1.25, 1.2, 0.3, 0.1], bow: [-0.6, -0.7, 1.1, 0.2, 0.12], bare: [0.05, -0.4, 0, 1, 0.1] };
 const B = { sh: [0, 0], out: [0, 0], el: [0, 0], ha: [0, 0] };
 function walker(P, m, o, dt) {
-  const R = P.rig, I = R.id, J = R.J, leg = J.hip[1] - J.ankle, run = o.run, go = m.go, w = m.phase * TAU, T = m.t, sd = m.seed, heavy = o.heavy, big = J.thick > 0.13 ? 1.25 : 1;
+  const R = P.rig, I = R.id, J = R.J, leg = J.hip[1] - J.ankle, run = o.run, go = m.go, w = m.phase * TAU, T = m.t, sd = m.seed, heavy = o.heavy, big = (J.thick > 0.13 ? 1.25 : 1) * (1 + m.own[1] * 0.3);
+  const daze = m.spring('daze', o.daze || 0, 1.7, 0.7, dt), sick = T * 1.9 + sd, burn = m.spring('burn', o.burn || 0, 3, 0.8, dt) * (1 - heavy * 0.7), cry = o.cry || 0, writhe = burn * sin(T * 10.5 + sd) * (0.6 + 0.4 * sin(T * 3.1));
   const duty = mix(0.62, 0.34, run), a = o.a * go, mid = duty / 2 * TAU, side = cos(w - mid);
   const breath = sin(T * mix(1.7, 1.1, heavy) + sd), idle = 1 - go, fallen = m.fall === null ? 0 : m.fall, jolt = m.spring('jolt', 0, 2.6, 0.42, dt), twist = m.spring('twist', 0, 2.4, 0.4, dt), lean = m.spring('lean', clamp(-m.turn * 0.12, -0.3, 0.3), 1.8, 0.6, dt);
   // hips: carried over the standing leg, dropping on the other side, turning with the stride
-  const bounce = -cos(2 * (w - run * mid)) * mix(0.022, 0.05, run) * go * big, low = (leg - sqrt(leg * leg - a * a)) * 0.72 + 0.012 + idle * 0.012 + o.crouch * 0.1, buckle = fallen ? sin(clamp(fallen * 1.5) * PI) * 0.26 : 0;
-  const hx = -side * mix(0.035, 0.016, run) * go * big + idle * drift(T * 0.6, sd) * 0.03, hy = bounce - low * (J.hip[1] / 0.865) - buckle - max(0, jolt) * 0.02, hyaw = cos(w) * mix(0.13, 0.2, run) * go + twist * 0.15 + o.twist * 0.35;
-  P.set(I.hips, hyaw, mix(0.03, 0.12, run) * go + jolt * 0.2 + o.lean * 0.4, -side * mix(0.055, 0.035, run) * go * big + lean * 0.5 + idle * drift(T * 0.6, sd) * 0.03, hx, hy, jolt * 0.05 + o.lean * 0.12);
-  P.set(I.spine, -hyaw * 0.8 + twist * 0.3 + o.twist * 0.3, mix(0.03, 0.1, run) * go + jolt * 0.35 + o.lean * 0.35 + breath * 0.008 + fallen * 0.25, side * mix(0.05, 0.03, run) * go * big + lean * 0.3);
+  const bounce = -cos(2 * (w - run * mid)) * mix(0.022, 0.05, run) * go * big, low = (leg - sqrt(leg * leg - a * a)) * 0.72 + 0.012 + idle * 0.012 + o.crouch * 0.1, face = m.dir > 0, buckle = fallen ? ease(fallen * 1.8) * (1 - ease((fallen - 0.62) * 2.6) * (face ? 0.8 : 0.45)) * 0.36 * leg / 0.8 : 0, crumple = fallen ? sin(PI * clamp(fallen * 1.05)) : 0; // the knees go first, then the weight comes down
+  const hx = -side * mix(0.035, 0.016, run) * go * big + idle * drift(T * 0.6, sd) * 0.03 + daze * sin(sick) * 0.06, hy = bounce - low * (J.hip[1] / 0.865) - buckle - max(0, jolt) * 0.02, hyaw = cos(w) * mix(0.13, 0.2, run) * go + twist * 0.15 + o.twist * 0.35 + writhe * 0.05;
+  P.set(I.hips, hyaw, mix(0.03, 0.12, run) * go + jolt * 0.2 + o.lean * 0.4 + daze * sin(T * 1.4 + sd) * 0.05 - cry * 0.06, -side * mix(0.055, 0.035, run) * go * big + lean * 0.5 + idle * drift(T * 0.6, sd) * 0.03 + daze * sin(sick + 0.5) * 0.07, hx, hy, jolt * 0.05 + o.lean * 0.12);
+  P.set(I.spine, -hyaw * 0.8 + twist * 0.3 + o.twist * 0.3, mix(0.03, 0.1, run) * go + jolt * 0.35 + o.lean * 0.35 + breath * 0.008 + crumple * (face ? 0.45 : 0.2) + m.own[2] * 0.035 + daze * 0.08 - cry * 0.1, side * mix(0.05, 0.03, run) * go * big + lean * 0.3);
   const lag = m.spring('chest', cos(w) * mix(0.1, 0.18, run) * go, 3.2, 0.5, dt);
-  P.set(I.chest, -lag - hyaw * 0.35 + twist * 0.5 + o.twist * 0.45, mix(0.02, 0.05, run) * go + jolt * 0.4 + o.lean * 0.35 - breath * 0.022, side * 0.02 * go + lean * 0.2);
+  P.set(I.chest, -lag - hyaw * 0.35 + twist * 0.5 + o.twist * 0.45, mix(0.02, 0.05, run) * go + jolt * 0.4 + o.lean * 0.35 - breath * 0.022 + crumple * (face ? 0.35 : 0.1) + m.own[2] * 0.03 + daze * 0.14 - cry * 0.2 + abs(writhe) * 0.08, side * 0.02 * go + lean * 0.2);
   P.size[I.chest] = 1 + (breath + 1) * 0.007;
   // the head stays level and looks where it is going; it nods a moment after the body
   const nod = m.spring('nod', bounce * 1.6 + jolt * 0.6, 2.8, 0.38, dt), look = drift(T * 0.55, sd + 3) * mix(0.32, 0.1, go) * (1 - o.busy) + clamp(m.turn * 0.18, -0.5, 0.5), up = -(mix(0.05, 0.2, run) * go + o.lean * 0.7) * 0.75;
-  P.set(I.neck, (lag + hyaw * 0.1) * 0.6 + look * 0.4 - o.twist * 0.45, up * 0.5 + nod * 0.7 + fallen * 0.3, -lean * 0.4); P.set(I.head, lag * 0.4 + look * 0.6 - o.twist * 0.4, up * 0.5 + nod + drift(T * 0.8, sd + 7) * 0.05 + fallen * 0.3, -lean * 0.4 + drift(T * 0.4, sd + 5) * 0.05);
+  P.set(I.neck, (lag + hyaw * 0.1) * 0.6 + look * 0.4 - o.twist * 0.45, up * 0.5 + nod * 0.7 + crumple * 0.3 + daze * 0.2 - cry * 0.22, -lean * 0.4 + daze * cos(sick) * 0.1); P.set(I.head, lag * 0.4 + look * 0.6 - o.twist * 0.4, up * 0.5 + nod + drift(T * 0.8, sd + 7) * 0.05 + crumple * (face ? -0.1 : 0.35) + daze * (0.18 + 0.08 * sin(sick)) - cry * (0.24 + 0.03 * sin(T * 23)) + writhe * 0.08, -lean * 0.4 + drift(T * 0.4, sd + 5) * 0.05 + m.own[3] * 0.04 + daze * cos(sick) * 0.12);
   if (I.head2) P.set(I.head2, drift(T * 0.6, sd + 11) * 0.35, up * 0.5 + nod * 0.8 + drift(T * 0.9, sd + 13) * 0.07, drift(T * 0.5, sd + 9) * 0.08);
   // arms swing against the legs, the forearm and the hand trailing behind
-  const load = CARRY[J.carry] || CARRY.bare, S = mix(0.42, 0.75, run) * go;
+  const load = CARRY[J.carry] || CARRY.bare, S = mix(0.42, 0.75, run) * go * (1 + m.own[0] * 0.25);
   for (let i = 0; i < 2; i++) {
     const c = i ? load : J.shield ? [-0.5, -1.15, 0, 0.12, 0.1] : [0.05, mix(-0.32, -1.25, run), 0, 1, J.thick > 0.13 ? 0.24 : 0.13], q = cos(w + i * PI), late = cos(w + i * PI - 0.7), sag = m.spring('hand' + i, late * S * 0.35 * c[3] + bounce * 3, 2.4, 0.4, dt);
     B.sh[i] = c[0] + q * S * c[3] - jolt * 0.5 - up * 0.3 + breath * 0.02; B.el[i] = c[1] + min(0, late) * S * 0.8 * c[3] - abs(jolt) * 0.5; B.ha[i] = c[2] + sag; B.out[i] = c[4] + abs(twist) * 0.3 + breath * 0.012 + abs(bounce) * 0.6;
   }
   if (o.act) o.act(B, o);
-  if (fallen) for (let i = 0; i < 2; i++) { const k = ease(fallen * 2.2); B.sh[i] = mix(B.sh[i], -1.5 - i * 0.5 - sin(sd + i) * 0.5, k); B.el[i] = mix(B.el[i], -0.5, k); B.out[i] = mix(B.out[i], 0.75, k); }
+  const arm = (i, k, sh, el, out) => { B.sh[i] = mix(B.sh[i], sh, k); B.el[i] = mix(B.el[i], el, k); B.out[i] = mix(B.out[i], out, k); };
+  if (daze > 0.01) for (let i = 0; i < 2; i++) arm(i, daze * (i && J.carry ? 0.45 : 0.85), 0.06 + sin(sick + i) * 0.1, -0.24, 0.13 + 0.05 * sin(sick + i * 2)); // slack
+  if (burn > 0.01) arm(0, burn * 0.6, -0.95 + writhe * 0.25, -1.75 + writhe * 0.35, 0.25); // an arm up against the heat
+  if (cry > 0.01) for (let i = 0; i < 2; i++) arm(i, cry * (i && J.carry ? 0.7 : 0.9), -0.45 + 0.05 * sin(T * 21 + i), i && J.carry ? -1.35 : -0.75, 0.95);
+  if (fallen) { const k = ease((fallen - 0.4) * 2), mid = crumple * (1 - k * 0.5); for (let i = 0; i < 2; i++) { const far = i === (sin(sd) > 0 ? 1 : 0); // reaches for the ground, or trails behind; then lies where it fell
+    if (face) { arm(i, mid, -0.85 - i * 0.2, -0.75, 0.3); arm(i, k, far ? -2.95 : -0.08, far ? -0.35 : -0.3, far ? 0.55 : 0.6); } else { arm(i, mid, -0.75 - i * 0.25, -0.5, 0.35); arm(i, k, 0.02, far ? -0.75 : -0.2, far ? 0.95 : 0.6); } if (i && J.carry && J.carry !== 'orb' && J.carry !== 'bow') B.ha[1] = mix(B.ha[1], -1.35, k); } }
   for (let i = 0; i < 2; i++) { const s = i * 2 - 1; P.set(I['arm' + i], 0, B.sh[i], s * B.out[i]); P.set(I['fore' + i], -s * 0.22, B.el[i], 0); P.set(I['hand' + i], 0, B.ha[i], 0); }
   // legs: the knee bends as much as it has to
   let back = 0;
   for (let i = 0; i < 2; i++) { const s = i * 2 - 1; step(m.phase + i * 0.5, duty, a, mix(0.11, 0.24, run) * go * leg / 0.8, mix(0.6, 0.95, run) * go); back = min(back, F.z);
-    const rest = idle * s * -0.07 * (i ? 1 : 1) + o.crouch * s * -0.16, wide = 1 + idle * 0.25 + o.crouch * 0.6, limp = fallen ? ease((fallen - 0.6) * 2.5) : 0; P.reach(i, s * J.hip[0] * mix(wide, 0.85, run * go), J.ankle + F.y + limp * 0.1 * (i + 1), F.z + rest + run * go * 0.05 - (fallen ? buckle * 0.5 * (i ? 1 : -0.4) : 0), s * (0.14 + J.thick - 0.1), 0, 1, s * (0.12 + idle * 0.16), F.pitch + limp * 0.5); }
+    const rest = idle * s * -0.07 * (i ? 1 : 1) + o.crouch * s * -0.16, wide = 1 + idle * 0.25 + o.crouch * 0.6, limp = fallen ? ease((fallen - 0.6) * 2.5) : 0; F.y += daze * max(0, sin(sick + (i ? 0 : PI)) - 0.7) * 0.2; P.reach(i, s * J.hip[0] * mix(wide, 0.85, run * go), J.ankle + F.y + limp * 0.1 * (i + 1), F.z + rest + run * go * 0.05 - (fallen ? buckle * 0.5 * (i ? 1 : -0.4) : 0), s * (0.14 + J.thick - 0.1), 0, 1, s * (0.12 + idle * 0.16), F.pitch + limp * 0.5); }
   // cape: hangs, is blown back by speed, and is pushed out by the leg behind
   if (I.cape1) { const air = o.speed * go * 0.13, push = max(0, -back - 0.12) * 0.5; let base = 0; for (let k = 1; k <= 3; k++) { const flap = sin(T * (3.4 + run * 4) - k * 1.1 + sd) * (0.025 + air * 0.1) * k, q = m.spring('cape' + k, clamp(air * (0.34 + k * 0.1) + (k === 1 ? push : -push * 0.2) + flap + bounce * 1.8 * k - o.lean * 0.4 * (k === 1), -0.12, 0.6), 2.1 - k * 0.35, 0.34, dt); base += q; P.set(I['cape' + k], sin(T * 1.7 + k + sd) * 0.03 - twist * 0.3 + (k > 1 ? lag * 0.4 : 0), k === 1 ? q - 0.03 : q * 0.55, clamp(m.turn * 0.08, -0.2, 0.2)); } }
   if (I.shield !== undefined) { const h = P.p[I.hand0]; P.put(I.shield, h[0] - 0.01, h[1] + 0.04, h[2] + 0.075, -0.25 - lag * 0.6 + twist + o.twist * 0.6, -0.08 + jolt * 0.7 + bounce, -0.05 + sin(w) * 0.03 * go); }
@@ -68,16 +76,16 @@ function walker(P, m, o, dt) {
 const GAIT = { walk: { off: [0.25, 0.5, 0.75, 0], duty: 0.64 }, trot: { off: [0, 0, 0.5, 0.5], duty: 0.44 }, gallop: { off: [0.42, 0.1, 0.54, 0], duty: 0.3 } };
 function beast(P, m, o, dt) {
   const R = P.rig, I = R.id, G = GAIT[o.gait], go = m.go, w = m.phase * TAU, T = m.t, sd = m.seed, h = R.h, a = o.a * go, idle = 1 - go, run = o.gait === 'gallop' ? 1 : 0, trot = o.gait === 'trot' ? 1 : 0, fallen = m.fall === null ? 0 : m.fall, limp = ease(fallen * 2);
-  const jolt = m.spring('jolt', 0, 2.8, 0.42, dt), twist = m.spring('twist', 0, 2.6, 0.4, dt), lean = m.spring('lean', clamp(-m.turn * 0.1, -0.28, 0.28), 1.9, 0.6, dt), breath = sin(T * 2.4 + sd), leg = R.reach;
+  const jolt = m.spring('jolt', 0, 2.8, 0.42, dt), twist = m.spring('twist', 0, 2.6, 0.4, dt), lean = m.spring('lean', clamp(-m.turn * 0.1, -0.28, 0.28), 1.9, 0.6, dt), breath = sin(T * 2.4 + sd), leg = R.reach, daze = m.spring('daze', o.daze || 0, 1.7, 0.7, dt), sick = T * 2 + sd, cry = o.cry || 0, writhe = m.spring('burn', o.burn || 0, 3, 0.8, dt) * sin(T * 13 + sd) * (0.6 + 0.4 * sin(T * 3.3));
   const gather = cos(w) * run * go, rock = (-cos(w - 1.2) * 0.13 * run + sin(w * 2) * 0.02 * (1 - run)) * go, heave = (sin(w + 0.9) * 0.1 * run - cos(w * 2 - G.duty * TAU) * (0.035 * trot + 0.012)) * go * h * 1.6, low = (leg - sqrt(max(0.01, leg * leg - a * a))) * mix(0.75, 0.5, run) + 0.02 * h + fallen * 0;
   const sway = sin(w) * (1 - run) * go, bend = clamp(m.turn * 0.12, -0.35, 0.35);
-  P.set(I.hips, sway * 0.03 + twist * 0.2, rock + jolt * 0.25, lean + sway * 0.035 + twist * 0.15, -sway * 0.014, heave - low + breath * 0.004, 0);
+  P.set(I.hips, sway * 0.03 + twist * 0.2, rock + jolt * 0.25, lean + sway * 0.035 + twist * 0.15 + daze * sin(sick) * 0.09 + writhe * 0.05, -sway * 0.014 + daze * sin(sick) * 0.03 * h, heave - low + breath * 0.004, 0);
   P.set(I.rump, -sway * 0.07 - bend * 0.6 - twist * 0.2, -0.3 * gather - jolt * 0.2 + trot * sin(w * 2) * 0.02, sin(w + 0.6) * 0.05 * (1 - run) * go); P.set(I.chest, sway * 0.07 + bend * 0.5 + twist * 0.35, 0.2 * gather + jolt * 0.25, -sin(w + 0.6) * 0.04 * (1 - run) * go); P.size[I.chest] = 1 + breath * 0.008;
   const nod = m.spring('nod', -rock * 1.1 - gather * 0.24 + (1 - run) * go * sin(w * 2 + 0.5) * 0.05 + jolt * 0.5, 3.4, 0.5, dt), look = drift(T * 0.6, sd) * mix(0.5, 0.12, go);
-  P.set(I.neck, look * 0.45 + bend * 0.7 - sway * 0.03, nod * 0.7 + run * 0.12 * go + limp * 0.4, -lean * 0.4); P.set(I.head, look * 0.55 + bend * 0.5, nod * 0.4 - run * 0.1 * go + drift(T * 0.9, sd + 4) * 0.07, -lean * 0.4 + drift(T * 0.5, sd + 6) * 0.06);
+  P.set(I.neck, look * 0.45 + bend * 0.7 - sway * 0.03, nod * 0.7 + run * 0.12 * go + limp * 0.4 + daze * 0.3 + (o.drag || 0) * 0.35 - cry * 0.45, -lean * 0.4 + daze * cos(sick) * 0.12); P.set(I.head, look * 0.55 + bend * 0.5, nod * 0.4 - run * 0.1 * go + drift(T * 0.9, sd + 4) * 0.07 + daze * (0.16 + 0.07 * sin(sick)) - cry * (0.3 + 0.03 * sin(T * 24)) + writhe * 0.1, -lean * 0.4 + drift(T * 0.5, sd + 6) * 0.06 + daze * cos(sick) * 0.14);
   for (let k = 1; k <= 3; k++) { const y = m.spring('ty' + k, sin(T * (1.8 + trot * 2) - k * 0.8 + sd) * (0.1 + 0.05 * k) * mix(1, 0.6, run) - bend * 0.6 - sway * 0.1, 2.6 - k * 0.4, 0.35, dt), p = m.spring('tp' + k, (0.16 * run + 0.06) * go + gather * 0.22 - heave * 1.5 - limp * 0.3, 2.8 - k * 0.45, 0.32, dt); P.set(I['tail' + k], y, p, 0); }
   for (let i = 0; i < 4; i++) { const [s, e] = R.feet[i], B0 = R.at[I['paw' + i]]; step(m.phase - G.off[i] + 1, G.duty, a * (e > 0 ? 1 : 0.95), h * mix(0.2, 0.34, run) * go, 0.85 * go, h * 0.1); const u = m.phase - G.off[i] + 2, air = u - floor(u) > G.duty ? sin((u - floor(u) - G.duty) / (1 - G.duty) * PI) : 0;
-    P.reach(i, B0[0] * mix(1, 0.8, run * go), B0[1] + F.y + limp * h * 0.22, B0[2] + F.z + run * go * e * 0.04 + limp * e * h * 0.35, s * 0.06, 0, e, 0, F.pitch * 0.8 + air * 0.9 * go + limp * 0.8); }
+    P.reach(i, B0[0] * mix(1, 0.8, run * go) * (1 + daze * 0.3), B0[1] + F.y + limp * h * 0.22, B0[2] + F.z + run * go * e * 0.04 + limp * e * h * 0.35, s * 0.06, 0, e, 0, F.pitch * 0.8 + air * 0.9 * go + limp * 0.8); }
 }
 
 /* ---------- on eight legs ---------- */
@@ -99,9 +107,9 @@ function flyer(P, m, o, dt) {
 
 /* ---------- floating ---------- */
 function shade(P, m, o, dt) {
-  const I = P.rig.id, T = m.t, sd = m.seed, go = m.go, jolt = m.spring('jolt', 0, 1.8, 0.35, dt), twist = m.spring('twist', 0, 1.6, 0.35, dt), slow = o.heavy ? 0.7 : 1, tilt = m.spring('tilt', 0.05 + clamp(o.speed * 0.055, 0, 0.26) * go, 1, 0.5, dt), side = m.spring('lean', clamp(-m.turn * 0.18, -0.4, 0.4), 1.1, 0.45, dt);
+  const I = P.rig.id, T = m.t, sd = m.seed, go = m.go, jolt = m.spring('jolt', 0, 1.8, 0.35, dt), twist = m.spring('twist', 0, 1.6, 0.35, dt), slow = o.heavy ? 0.7 : 1, daze = m.spring('daze', o.daze || 0, 1.2, 0.6, dt), cry = o.cry || 0, tilt = m.spring('tilt', 0.05 + clamp(o.speed * 0.055, 0, 0.26) * go, 1, 0.5, dt), side = m.spring('lean', clamp(-m.turn * 0.18, -0.4, 0.4), 1.1, 0.45, dt);
   P.set(I.hips, drift(T * 0.7, sd) * 0.1 + twist * 0.4, tilt + jolt * 0.4, side + drift(T * 0.5, sd + 2) * 0.05, drift(T * 0.8, sd + 1) * 0.04, 0, 0); P.set(I.chest, sin(T * 1.1 * slow + sd) * 0.08 + twist * 0.5, tilt * 0.3 + sin(T * 1.6 * slow + sd) * 0.05 + jolt * 0.5, side * 0.3); P.set(I.head, drift(T * 0.6, sd + 5) * 0.35, -tilt * 0.9 + sin(T * 1.6 * slow + sd - 0.8) * 0.06 + jolt * 0.4, drift(T * 0.45, sd + 8) * 0.14 - side * 0.6);
-  for (let i = 0; i < 2; i++) { const s = i * 2 - 1; P.set(I['arm' + i], s * sin(T * 0.9 * slow + i * 2 + sd) * 0.16, -0.12 + sin(T * 1.35 * slow + i * 1.9 + sd) * 0.26 - jolt * 0.6 - tilt * 0.5, s * (0.06 + sin(T * 1.1 * slow + i) * 0.1)); }
+  for (let i = 0; i < 2; i++) { const s = i * 2 - 1; P.set(I['arm' + i], s * (sin(T * 0.9 * slow + i * 2 + sd) * 0.16 + cry * 0.7), (-0.12 + sin(T * 1.35 * slow + i * 1.9 + sd) * 0.26 - tilt * 0.5) * (1 - daze) + daze * (0.75 + 0.08 * sin(T * 1.8 + i)) - jolt * 0.6 - cry * 0.5, s * (0.06 + sin(T * 1.1 * slow + i) * 0.1)); }
   for (let k = 1; k <= 3; k++) P.set(I['robe' + k], m.spring('ry' + k, sin(T * 1.9 * slow - k * 0.9 + sd) * 0.1 - clamp(m.turn * 0.1, -0.3, 0.3), 1.5, 0.35, dt), m.spring('rp' + k, clamp(o.speed * 0.075, 0, 0.3) * go + sin(T * 2.6 * slow - k * 1.2 + sd) * 0.1 - (k === 1 ? tilt * 0.6 : 0), 1.7 - k * 0.3, 0.3, dt), sin(T * 1.5 * slow - k + sd) * 0.07);
 }
 
@@ -117,19 +125,21 @@ function snake(P, m, o, dt, c, root) { // every part of the body passes over the
 const MOVES = { walker, beast, crawler, flyer, shade, snake };
 const NO = { twist: 0, lean: 0, crouch: 0, busy: 0, act: null };
 // What stays the same for a kind of creature: its gait, the length of its step.
-function habits(rig, speed, size) {
+function habits(rig, speed, size, one = [0, 0, 0, 0]) {
   const v = speed / size, h = { ...NO, speed: v, size, run: 0, a: 0, stride: 1, heavy: clamp((size - 1.2) / 1.2) };
   if (rig.kind === 'walker') { const leg = rig.J.hip[1] - rig.J.ankle; h.run = ease((v / sqrt(leg / 0.8) - 0.9) / 2.9); h.a = mix(0.29, 0.47, h.run) * leg / 0.8; h.stride = 2 * h.a / mix(0.62, 0.34, h.run); }
   if (rig.kind === 'beast') { const l = rig.reach, f = v * v / (9.8 * l); h.gait = f < 0.45 ? 'walk' : f < 1.3 ? 'trot' : 'gallop'; h.a = l * { walk: 0.42, trot: 0.5, gallop: 0.66 }[h.gait]; h.stride = 2 * h.a / GAIT[h.gait].duty; h.quick = 6.5; } // small animals patter
   if (rig.kind === 'crawler') { h.a = mix(0.2, 0.3, clamp((v - 3) / 4)); h.stride = 2 * h.a / 0.56; h.quick = 8.5; h.sting = rig.sting; }
+  h.a *= 1 + one[3] * 0.07; h.stride *= 1 + one[3] * 0.07; // no two keep step
   return h;
 }
 // Moves creature v (its root has already been placed) on by dt seconds.
 export function move(v, c, dt) {
-  const P = v.pose, m = v.mover, o = v.habit ??= habits(P.rig, c.b.speed, c.b.size); m.t += dt; if (m.fall !== null) { m.go = max(0, m.go - dt * 11); MOVES[P.rig.kind](P, m, o, dt, c, v.root); return; }
+  const P = v.pose, m = v.mover, o = v.habit ??= habits(P.rig, c.b.speed, c.b.size, m.own); m.t += dt; if (m.roar > 0) m.roar = max(0, m.roar - dt); o.cry = m.roar > 0 ? ease((1.5 - m.roar) * 4) * ease(m.roar * 2.6) : 0; if (m.fall !== null) { o.cry = o.daze = o.burn = 0; m.go = max(0, m.go - dt * 11); MOVES[P.rig.kind](P, m, o, dt, c, v.root); return; }
   const gone = m.d === null ? 0 : min(abs(c.d - m.d), 1.5) / c.b.size; m.d = c.d; const still = c.stunT > 0 || dt > 0 && gone / dt < o.speed * 0.08;
   if (dt > 0) { m.go += ((still ? 0 : clamp(0.55 + gone / dt / o.speed * 0.5)) - m.go) * (1 - Math.exp(-dt * 8)); m.phase += min(gone / o.stride, (o.quick || 4.2) * dt); m.phase -= m.phase > 1000 ? 1000 : 0; }
-  o.crouch = m.spring('crouch', c.stunT > 0 ? 0.7 : 0, 2.2, 0.5, dt); o.lean = c.stunT > 0 ? 0.25 + sin(m.t * 3) * 0.1 : c.fearT > 0 ? 0.22 : 0; o.twist = c.stunT > 0 ? sin(m.t * 2.1) * 0.25 : 0;
+  const drag = o.drag = m.spring('drag', c.slowT > 0 && !(c.stunT > 0) ? clamp(c.slow) : 0, 1.6, 0.8, dt); o.daze = c.stunT > 0 ? 1 : 0; o.burn = c.burnT > 0 ? 1 : 0; // slowed: leans into it and drags itself on
+  o.crouch = m.spring('crouch', c.stunT > 0 ? 0.45 : drag * 0.5, 2.2, 0.5, dt); o.lean = m.spring('lurch', c.stunT > 0 ? 0.18 : c.fearT > 0 ? 0.22 : drag * 0.55, 2, 0.6, dt); o.twist = 0;
   MOVES[P.rig.kind](P, m, o, dt, c, v.root);
 }
 /* ---------- the player's own fighters ---------- */
