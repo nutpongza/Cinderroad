@@ -113,7 +113,13 @@ body.picked #build{display:none}
 @media(max-width:400px){#clans b{font-size:17px}}
 @media(max-height:480px) and (orientation:landscape){
 #top{height:48px}.tools button,#shopbtn{min-height:44px;height:44px}#left{left:6px;right:auto;top:54px;bottom:auto;width:200px;grid-template-columns:1fr}#next,#tip{grid-row:auto}.placing #go,.placing #power{display:none}#next:not(.open){max-height:calc(100vh - 256px);overflow:hidden auto}#next.open{position:absolute;z-index:4;top:0;left:0;width:380px;max-height:calc(100vh - 154px);overflow:auto;display:block;columns:2}#next.open p{break-inside:avoid;margin:0 0 4px}#next.open p span{display:block}#build{display:grid;left:6px;right:6px}#build button>.art{width:30px;height:30px}
-#panel,#shop{left:212px;right:0;bottom:0;max-height:60%;border-radius:0;padding:10px;gap:10px 14px}#panel{grid-template-columns:repeat(2,minmax(0,1fr))}#panel .side{display:grid}#panel .ops{grid-template-columns:minmax(0,1fr)}#panel header .art{width:40px;height:40px}#panel h2{font-size:22px}#panel dd{font-size:18px}#boss{top:50px;width:min(300px,calc(100% - 424px));left:calc(50% + 100px);white-space:nowrap}#boss b{font-size:16px;overflow:hidden;text-overflow:ellipsis}#boss span{font-size:13px}#toast{top:104px}.bossy #toast{top:126px}#title{inset:0 auto 0 0;width:min(400px,60%);max-height:none}
+#panel,#shop{left:212px;right:0;bottom:0;max-height:60%;border-radius:0;padding:10px;gap:10px 14px}#panel{grid-template-columns:repeat(2,minmax(0,1fr))}#panel .side{display:grid}#panel .ops{grid-template-columns:minmax(0,1fr)}#panel header .art{width:40px;height:40px}#panel h2{font-size:22px}#panel dd{font-size:18px}#boss{top:50px;width:min(300px,calc(100% - 424px));left:calc(50% + 100px);white-space:nowrap}#boss b{font-size:16px;overflow:hidden;text-overflow:ellipsis}#boss span{font-size:13px}#toast{top:104px}.bossy #toast{top:126px}#title{inset:0 auto 0 0;width:min(430px,62%);max-height:none;padding:8px 16px 0;gap:7px}#title::before,#title .lead{display:none}#title h1{font-size:28px;line-height:1}
+#maps button{padding:5px 6px;gap:2px}#maps svg{height:32px}#maps b{font-size:14px;line-height:1}#maps span{line-height:1.1}#title .row{padding:6px 0 8px}#resume{font-size:14px;padding:3px 10px}
+}
+/* sideways the wave panel has little height: wave and weather share the first line, the creeps get the rest */
+@media(max-height:480px) and (orientation:landscape){
+#next{position:relative}#next:not(.open){padding:3px 10px 2px;max-height:calc(100vh - 248px);line-height:16px}#next:not(.open) p{font-size:14px;line-height:16px}#next:not(.open) h2{font-size:0;line-height:16px;justify-content:flex-start;gap:0;padding:0;height:16px}#next:not(.open) h2 small{line-height:16px}#next:not(.open) .sky{position:absolute;top:3px;right:10px;margin:0;padding:0}#next:not(.open) .sky b{font-size:14px}#next:not(.open) em{display:none}
+#left{top:51px;gap:5px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#floats span{animation-duration:.6s}}
 .sell .price{vertical-align:middle}
@@ -124,4 +130,9 @@ body.picked #build{display:none}
 #cast.on{animation:cast 1.5s ease-out}@keyframes cast{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
 /* upright phones: gate and tower numbers stand on two lines, so that every button keeps a full finger's width */
 @media(max-width:560px) and (min-height:481px){#top{display:grid;grid-template-columns:auto auto 44px 1fr;grid-template-rows:1fr 1fr;gap:0 7px;padding:0 6px;align-items:center}#gate{grid-area:1/1;align-self:end}#count{grid-area:2/1;align-self:start}#purse{grid-area:1/2/3/3}#shopbtn{grid-area:1/3/3/4;width:44px;height:44px;padding:0;justify-content:center;gap:2px;position:relative}#shopbtn i{position:absolute;top:-4px;right:-4px;padding:2px 5px;font-size:12px}#top .tools{grid-area:1/4/3/5;justify-self:end;margin:0;gap:3px}#top .tools button{width:44px;flex:none}#gate,#count{font-size:16px;line-height:1.1}}
-@media(max-width:374px){#top{gap:0 4px;padding:0 4px}#top .tools{gap:2px}#top .tools button{width:42px}}
+@media(max-width:389px) and (min-height:481px){#top{gap:0 5px;padding:0 4px}#top .tools{gap:2px}#purse{font-size:17px}}
+@media(max-width:374px) and (min-height:481px){#top{gap:0 4px}#top .tools button{width:42px}}
+#next em{font-style:normal}
+/* the narrowest phones: the sound button moves to the help menu */
+.sound{display:none}@media(max-width:400px){#title .row{padding:8px 0 12px}#resume{font-size:14px;padding:4px 10px}}
+@media(max-width:350px){#build b{font-size:12px;letter-spacing:-.2px}#top [data-act=mute]{display:none}#dialog .sound{display:block}}
