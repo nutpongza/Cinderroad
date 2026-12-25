@@ -25,6 +25,7 @@ button[aria-pressed=true] .price{color:inherit}
 #clans [aria-checked=true]{background:var(--c);border-color:var(--c)}#clans [aria-checked=true] *{color:#1b1416}
 #about h2{font-size:24px}#about p{color:var(--clan);font-weight:700;margin:2px 0 8px}#about li{color:var(--dim);padding:2px 0}#about li b{color:var(--bone)}#about .best{margin:8px 0 0;color:var(--gold)}
 .row{display:flex;gap:8px;flex-wrap:wrap}
+#privacy{font-size:14px;color:var(--dim)}#privacy button{min-height:0;padding:2px 8px;margin-left:4px}
 
 #hud{position:fixed;inset:0;pointer-events:none}#hud>*{pointer-events:auto}
 #top{position:absolute;inset:0 0 auto;height:56px;display:flex;align-items:center;gap:22px;padding:0 14px;background:var(--soot)}

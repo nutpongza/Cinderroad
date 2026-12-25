@@ -1,4 +1,5 @@
 // Ties rules, graphics and interface together.
+import * as stats from './analytics.js'; // first, so it also catches start-up errors
 import { Game, MODES, totalRanks, tierOf } from './sim.js';
 import { View } from './view.js';
 import { play, unlock, setMuted } from './audio.js';
@@ -14,6 +15,7 @@ const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n
 const price = (n, act = '') => `<span class="price" ${act}>${icon('coin')}${n}</span>`;
 
 const view = new View($('#scene'));
+let run = null; // statistics for the game in progress
 let game = null, clan = 'elf', placing = null, picked = null, slotOpen = null, speed = 1, paused = false, auto = false, muted = false, acc = 0, rev = -1, hover = null;
 
 /* ---------- title screen ---------- */
@@ -37,9 +39,24 @@ function start(save) {
   unlock(); if (save) showClan(save.clan);
   view.reset(null); view.home(); game = new Game(clan, { save }); rev = -1; paused = false; acc = 0; picked = placing = slotOpen = null;
   document.body.dataset.screen = 'game'; buttons(); $('#dialog').hidden = true;
+  run = { id: save?.runId || stats.newId(), built: game.towers.length > 0, upgraded: game.towers.some(t => totalRanks(t) || t.gear.some(Boolean)) };
+  stats.track('run_start', { ...runProps(), resumed: !!save });
   $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}"><kbd>${i + 1}</kbd><b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
   if (!save) toast('Pick a tower below, then click a square beside the road');
 }
+
+/* ---------- statistics ---------- */
+function runProps() {
+  const towers = {}; let ranks = 0, gear = 0;
+  for (const t of game.towers) { towers[t.type] = (towers[t.type] || 0) + 1; ranks += totalRanks(t); gear += t.gear.filter(Boolean).length; }
+  return { run: run.id, clan: game.clan, wave: game.wave, lives: game.lives, coins: game.coins, kills: game.kills, towers, tower_count: game.towers.length, ranks, gear, speed, auto };
+}
+function endRun(result) { stats.track('run_end', { ...runProps(), result }); stats.flush(); }
+function privacy() {
+  const p = $('#privacy'); p.hidden = !stats.available;
+  p.innerHTML = `Anonymous play statistics are ${stats.enabled() ? 'on' : 'off'}. <button data-stats>${stats.enabled() ? 'Turn off' : 'Turn on'}</button>`;
+}
+$('#privacy').onclick = e => { if (e.target.closest('[data-stats]')) { stats.setEnabled(!stats.enabled()); privacy(); } };
 
 /* ---------- interface ---------- */
 let toastT; function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3200); }
@@ -95,7 +112,8 @@ const ACT = {
   mode: i => game.setMode(picked, +i), sell: () => { const t = picked; pick(null); game.sell(t); },
   go: () => { if (game.startWave()) paused = false; }, pause: () => { paused = !paused; buttons(); },
   speed: () => { speed = speed % 3 + 1; buttons(); }, auto: () => { auto = !auto; buttons(); }, mute: () => { muted = !muted; setMuted(muted); buttons(); },
-  view: () => view.home(), help: () => help(), resumeGame: () => { $('#dialog').hidden = true; paused = false; buttons(); }, again: () => start(null), menu: () => title(),
+  view: () => view.home(), help: () => help(), resumeGame: () => { $('#dialog').hidden = true; paused = false; buttons(); }, again: () => start(null),
+  menu: () => { if (game.phase === 'build' || game.phase === 'wave') endRun('left'); title(); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || b.dataset.act === 'help' || b.dataset.act === 'resumeGame')) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
 function buttons() {
@@ -143,11 +161,15 @@ addEventListener('keydown', e => {
 function events() {
   for (const e of game.events) {
     view.handle(e); play(e);
+    if (e.t === 'build' && !run.built) { run.built = true; stats.track('first_tower', { ...runProps(), tower: e.tower.type }); }
+    if ((e.t === 'enhance' || e.t === 'ascend') && !run.upgraded) { run.upgraded = true; stats.track('first_upgrade', runProps()); }
+    if (e.t === 'cleared') stats.track('wave_end', { ...runProps(), seconds: Math.round(game.time) });
+    if (e.t === 'won' || e.t === 'lost') endRun(e.t);
     if (e.t === 'coin') floatText(e.x, 1, e.z, '+' + e.val, e.byHand ? 'gold bonus' : 'gold');
     if (e.t === 'crit' && e.dmg > 60) floatText(e.x, e.air ? 4 : 1.8, e.z, Math.round(e.dmg) + '!', 'crit');
     if (e.t === 'ascend') toast(`${TOWERS[e.tower.type].name} ascended: +25% damage`);
     if (e.t === 'wave' && e.boss) toast(`${CREEPS[WAVES[e.n - 1].at(-1)[0]].name} approaches`, true);
-    if (e.t === 'cleared') { toast(`Wave ${e.n} cleared, +${e.bonus} coins`); store.set(SAVE, game.serialize()); const fresh = Object.values(GEAR).some(g => g.wave === e.n); if (fresh) setTimeout(() => toast('New gear is in the shop'), 1800); if (auto) { const g = game; setTimeout(() => { if (auto && game === g) g.startWave(); }, 2500); } }
+    if (e.t === 'cleared') { toast(`Wave ${e.n} cleared, +${e.bonus} coins`); store.set(SAVE, { ...game.serialize(), runId: run.id }); const fresh = Object.values(GEAR).some(g => g.wave === e.n); if (fresh) setTimeout(() => toast('New gear is in the shop'), 1800); if (auto) { const g = game; setTimeout(() => { if (auto && game === g) g.startWave(); }, 2500); } }
     if (e.t === 'won' || e.t === 'lost') { const g = game; setTimeout(() => { if (game === g) finish(e.t === 'won'); }, 900); }
   }
   game.events.length = 0;
@@ -160,5 +182,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && gam
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
 $('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#purse').insertAdjacentHTML('afterbegin', icon('coin'));
-buttons(); title(); requestAnimationFrame(frame);
+buttons(); title(); privacy(); requestAnimationFrame(frame);
 window.cinderroad = { get game() { return game; }, view, advance }; // for testing in the console
