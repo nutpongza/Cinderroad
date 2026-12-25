@@ -89,20 +89,20 @@ export class View {
   resize() {
     const w = innerWidth, h = innerHeight, r = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, this.quality?.dpr || 1) * this.sharp);
     this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(r); this.composer?.setSize(w, h);
-    const tall = w < h * 0.75, turned = this.tall !== undefined && this.tall !== tall; this.tall = tall;
+    const tall = w < h * 0.85, turned = this.tall !== undefined && this.tall !== tall; this.tall = tall;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h;
   }
   // The one size of the board: as near as possible while the whole road, the cave and the core fit between the menus. It is also the farthest anyone can zoom out.
-  // Phones have menus close on all sides, so there the full size of the caves and the core counts (CAVE, CORE); a large screen has room to spare around the ends of the road.
+  // Phones and upright tablets have menus close on all sides, so there the full size of the caves and the core counts (CAVE, CORE); a large screen has room to spare around the ends of the road. The wave panel is at the top on an upright phone, at the bottom on an upright tablet.
   home() { this.frame(); this.untouched = true; }
   frame(keep = false) { // keep = only work out the farthest distance, leave the camera where the player put it
     const c = this.camera, o = this.controls, tall = this.tall, was = keep && [c.position.clone(), o.target.clone()]; if (!keep) { this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0); }
     const box = q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; }, W = innerWidth, H = innerHeight, phone = matchMedia('(max-width:760px),(max-height:480px)').matches, left = box('#left'), top = box('#top')?.bottom || 56, low = box('#build')?.top || H - 100;
-    const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall ? Math.max(top, left?.bottom || 0, phone ? 164 : 158) + 2 : top + 4, y1 = low - 4; // the free part of the screen
+    const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall && phone ? Math.max(top, left?.bottom || 0, 164) + 2 : top + 4, y1 = (tall && !phone ? Math.min(low, box('#next')?.top || low) : low) - 4; // the free part of the screen
     const from = tall ? [0.66, 0.75, 0] : [0, 0.79, 0.613], P = []; // upright phones look along the road, from the core towards the cave
     if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]);
-      if (phone) { const add = (list, [x, z]) => { for (const [a, h, b] of list) P.push([x + a, h, z - b], [x + a, h, z + b]); }; for (const p of this.map.paths) add(CAVE, p.pts[0]); add(CORE, this.gateAt || [x, z]); }
+      if (phone || tall) { const add = (list, [x, z]) => { for (const [a, h, b] of list) P.push([x + a, h, z - b], [x + a, h, z + b]); }; for (const p of this.map.paths) add(CAVE, p.pts[0]); add(CORE, this.gateAt || [x, z]); }
     } else P.push([-20, 0, -12], [20, 0, 12], [-20, 0, 12], [20, 0, -12]);
     let d = 60, x = 0, z = 0; const put = () => { o.target.set(x, 0, z); c.position.set(x + d * from[0], d * from[1], z + d * from[2]); c.lookAt(o.target); c.updateMatrixWorld(); };
     for (let i = 0; i < 40; i++) {
