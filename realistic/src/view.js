@@ -94,23 +94,28 @@ export class View {
     if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h;
   }
   // The one size of the board: as near as possible while the whole road, the cave and the core fit between the menus. It is also the farthest anyone can zoom out.
-  // Phones and upright tablets have menus close on all sides, so there the full size of the caves and the core counts (CAVE, CORE); a large screen has room to spare around the ends of the road. The wave panel is at the top on an upright phone, at the bottom on an upright tablet.
+  // The full size of the caves and the core counts (CAVE, CORE), and so do the places for towers beside the road. The wave panel is at the top on an upright phone, at the lower left on tablets and computers. There the board may use the corner above it; below `hole` it stays to the right.
   home() { this.frame(); this.untouched = true; }
   frame(keep = false) { // keep = only work out the farthest distance, leave the camera where the player put it
     const c = this.camera, o = this.controls, tall = this.tall, was = keep && [c.position.clone(), o.target.clone()]; if (!keep) { this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0); }
     const box = q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; }, W = innerWidth, H = innerHeight, phone = matchMedia('(max-width:760px),(max-height:480px)').matches, left = box('#left'), top = box('#top')?.bottom || 56, low = box('#build')?.top || H - 100;
     const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall && phone ? Math.max(top, left?.bottom || 0, 164) + 2 : top + 4, y1 = (tall && !phone ? Math.min(low, box('#next')?.top || low) : low) - 4; // the free part of the screen
+    const hole = tall ? 1e9 : phone ? -1e9 : Math.min(box('#next')?.top || H, H - 550) - 4; // the panel grows with the waves, up to 550 pixels
     const from = tall ? [0.66, 0.75, 0] : [0, 0.79, 0.613], P = []; // upright phones look along the road, from the core towards the cave
     if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]);
-      if (phone || tall) { const add = (list, [x, z]) => { for (const [a, h, b] of list) P.push([x + a, h, z - b], [x + a, h, z + b]); }; for (const p of this.map.paths) add(CAVE, p.pts[0]); add(CORE, this.gateAt || [x, z]); }
+      { const add = (list, [x, z]) => { for (const [a, h, b] of list) P.push([x + a, h, z - b], [x + a, h, z + b]); }; for (const p of this.map.paths) add(CAVE, p.pts[0]); add(CORE, this.gateAt || [x, z]);
+        const spots = []; for (let q = 0; q < COLS; q++) for (let r = 0; r < ROWS; r++) if (this.map.buildable(q, r) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => this.map.isRoad(q + a, r + b))) spots.push([q, r]);
+        for (const i of [0, 1]) for (let n = 0; n < COLS; n++) { const line = spots.filter(p => p[i] === n).sort((p, q) => p[1 - i] - q[1 - i]); if (line.length) for (const [q, r] of [line[0], line.at(-1)]) for (const s of [-0.7, 0.7]) P.push([cellX(q) + s, 0, cellZ(r) + s]); } } // and the places for towers beside the road: the outermost of every row and column
     } else P.push([-20, 0, -12], [20, 0, 12], [-20, 0, 12], [20, 0, -12]);
-    let d = 60, x = 0, z = 0; const put = () => { o.target.set(x, 0, z); c.position.set(x + d * from[0], d * from[1], z + d * from[2]); c.lookAt(o.target); c.updateMatrixWorld(); };
-    for (let i = 0; i < 40; i++) {
-      put(); let a = 1e9, b = -1e9, e = 1e9, g = -1e9; for (const p of P) { const [u, v] = this.project(...p); a = Math.min(a, u); b = Math.max(b, u); e = Math.min(e, v); g = Math.max(g, v); }
-      const unit = H / (2 * d * Math.tan(c.fov * Math.PI / 360)), sx = ((a + b) - (x0 + x1)) / 2 / unit, sy = ((e + g) - (y0 + y1)) / 2 / unit / from[1]; // move to the middle of the free part
-      if (tall) { z -= sx * 0.9; x += sy * 0.9; } else { x += sx * 0.9; z += sy * 0.9; }
-      d = Math.max(30, Math.min(phone ? 150 : 130, d * (1 + (Math.max((b - a) / (x1 - x0), (g - e) / (y1 - y0)) - 1) * 0.8)));
-    }
+    let d = 60, x = 0, z = 0; const put = () => { o.target.set(x, 0, z); c.position.set(x + d * from[0], d * from[1], z + d * from[2]); c.lookAt(o.target); c.updateMatrixWorld(); }, Q = P.map(() => [0, 0]);
+    const centre = t => { // moves the board to its place in the free part (t = 0.5 the middle, 0 the top); returns how much too large it is (1 = just fits)
+      put(); let a = 1e9, b = -1e9, e = 1e9, g = -1e9, low = 1e9; M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); for (let i = 0; i < P.length; i++) { V.set(...P[i]).applyMatrix4(M); const u = Q[i][0] = (V.x + 1) * W / 2, v = Q[i][1] = (1 - V.y) * H / 2; a = Math.min(a, u); b = Math.max(b, u); e = Math.min(e, v); g = Math.max(g, v); }
+      const dy = y0 - e + t * (y1 - y0 - g + e); for (const [u, v] of Q) if (v + dy > hole) low = Math.min(low, u); // the leftmost point beside the panel
+      const unit = H / (2 * d * Math.tan(c.fov * Math.PI / 360)), sx = -(Math.max(8 - a, x0 - low) + x1 - b) / 2 / unit, sy = -dy / unit / from[1]; if (tall) { z -= sx * 0.9; x += sy * 0.9; } else { x += sx * 0.9; z += sy * 0.9; }
+      return Math.max((b - a) / (x1 - 8), (b - low) / (x1 - x0), (g - e) / (y1 - y0));
+    };
+    const settle = t => { for (let n = 0; n < 6; n++) if (centre(t) > 1.002 && n > 4) return false; return true; }, nearest = t => { let near = 30, away = phone ? 150 : 130; for (let i = 0; i < 10; i++) { d = (near + away) / 2; settle(t) ? away = d : near = d; } return away; };
+    const [at, dist] = (tall || phone ? [0.5] : [0.5, 0.25, 0]).map(t => [t, nearest(t)]).reduce((m, q) => q[1] < m[1] * 0.99 ? q : m); d = dist; settle(at); settle(at); // near the top more of the board clears the panel
     put(); this.far = d; this.grow = Math.min(1.35, Math.max(1, 13 * 2 * d * Math.tan(c.fov * Math.PI / 360) / H)); // on a small screen the creatures are drawn a little larger, or nobody could tell them apart
     this.rest = o.target.clone(); o.maxDistance = d; this.sky.reach = P.reduce((m, p) => Math.max(m, V.set(...p).applyMatrix4(c.matrixWorldInverse).z * -1), 0); this.sky.apply();
     if (keep) { c.position.copy(was[0]); o.target.copy(was[1]); } if (o.enabled) o.update();
