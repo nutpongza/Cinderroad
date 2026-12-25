@@ -8,3 +8,6 @@ Written for Cinderroad in `realistic/tools/fanfare.py`, which also plays and mix
 | omen | a boss sets out |
 | clear1, clear2 | a wave is beaten, in turn |
 | triumph | a mini boss is beaten, or the whole map |
+| rally, deeps | the Human and Dwarf powers |
+| muster | a boss calls helpers |
+| fall | defeat |

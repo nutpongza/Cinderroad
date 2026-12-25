@@ -1,4 +1,4 @@
-"""Plays the war drums and horn calls heard when a wave starts and when it is beaten. Only needed to change them.
+"""Plays the war drums and horn calls heard when a wave starts or is beaten, with two clan powers, when a boss calls helpers and when all is lost. Only needed to change them.
 Uses the players of tools/music.py and the same orchestra samples (VSCO 2 Community Edition, CC0).
 Usage, from the project folder: python3 realistic/tools/fanfare.py path/to/VSCO-2-CE      (needs numpy and ffmpeg; writes realistic/sounds/*.mp3)
 Everything is in D with few thirds, so it fits all three pieces of music."""
@@ -61,5 +61,23 @@ def omen():  # a boss sets out: slow, heavy strokes and a dark half step at the 
     for at, v in ((0, 1.3), (0.9, 1.1), (1.8, 1.3), (2.1, 0.8), (2.4, 1.0), (2.55, 0.8), (2.7, 1.4)): T.war(at, v)
     T.horns(0, 0.85, [('tbn', 'D2', 1), ('tuba', 'D2', 0.6), ('horn', 'D3', 0.6)]); T.horns(0.9, 0.85, [('tbn', 'Eb2', 1), ('tuba', 'Eb2', 0.6), ('horn', 'Eb3', 0.7)])
     T.horns(1.8, 2.1, [('tbn', 'D2', 1.1), ('tbn', 'A2', 0.7), ('tuba', 'D2', 0.7), ('horn', 'D3', 0.8), ('horn', 'Ab3', 0.55)]); T.hit('gong', 0, 0.9); T.save('omen', 4.6, 2.0, 0.4, 0.15)
+def rally():  # the Human power: knights are told to charge
+    T = Call(2.1, 31)
+    for at, v in ((0, 0.8), (0.15, 0.7), (0.3, 1.15), (0.6, 0.7), (0.75, 0.6), (0.9, 1.0)): T.war(at, v)
+    for at in (0, 0.15): T.horns(at, 0.11, [('tpt', 'A4', 0.9), ('horn', 'A3', 0.9), ('tbn', 'D3', 0.6)])
+    T.horns(0.3, 1.0, [('tpt', 'D5', 0.9), ('tpt', 'A4', 0.6), ('horn', 'D4', 1), ('horn', 'F#4', 0.5), ('tbn', 'D3', 0.7), ('tuba', 'D2', 0.35)]); T.save('rally', 2.1)
+def deeps():  # the Dwarf power: one long blast out of the mountain
+    T = Call(2.4, 33); T.war(0, 1.2); T.war(0.6, 0.8)
+    T.horns(0, 1.45, [('tbn', 'D2', 1.1), ('tbn', 'A2', 0.8), ('tuba', 'D2', 0.8), ('horn', 'D3', 0.9)]); T.save('deeps', 2.4, 2.0, 0.42, 0.16)
+def muster():  # a boss calls helpers: hoarse, a half step off
+    T = Call(2.2, 35)
+    for at, v in ((0, 0.9), (0.2, 0.8), (0.4, 1.2), (0.8, 0.7), (0.95, 0.7), (1.1, 1.0)): T.war(at, v)
+    for at in (0, 0.2): T.horns(at, 0.15, [('tbn', 'Eb3', 1), ('horn', 'Eb3', 0.9), ('tuba', 'Eb2', 0.5)])
+    T.horns(0.4, 1.0, [('tbn', 'D3', 1.1), ('horn', 'D3', 0.9), ('horn', 'Ab3', 0.6), ('tbn', 'D2', 0.8), ('tuba', 'D2', 0.5)]); T.save('muster', 2.2, 1.5, 0.3, 0.15)
+def fall():  # all is lost: the horns sink from A to D in minor and the drums die away
+    T = Call(5.4, 37)
+    for at, v in ((0, 1.2), (1.1, 0.95), (2.2, 1.0), (3.0, 0.5), (3.3, 0.6)): T.war(at, v)
+    T.horns(0, 1.05, [('horn', 'A3', 1), ('tbn', 'F2', 0.7), ('tuba', 'D2', 0.5)]); T.horns(1.1, 0.5, [('horn', 'G3', 0.95), ('tbn', 'D2', 0.7), ('tuba', 'D2', 0.4)]); T.horns(1.65, 0.5, [('horn', 'F3', 0.95), ('tbn', 'D2', 0.6), ('tuba', 'D2', 0.4)])
+    T.horns(2.2, 2.0, [('horn', 'D3', 1), ('horn', 'F3', 0.5), ('tbn', 'A2', 0.6), ('tbn', 'D2', 0.8), ('tuba', 'D2', 0.6)]); T.save('fall', 5.4, 2.2, 0.42)
 os.makedirs(OUT, exist_ok=True)
-for make in (march1, march2, omen, clear1, clear2, triumph): make()
+for make in (march1, march2, omen, clear1, clear2, triumph, rally, deeps, muster, fall): make()

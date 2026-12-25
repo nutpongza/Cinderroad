@@ -24,16 +24,16 @@ async function load() { // one after another, the common ones first; decoding ha
 }
 
 const R = (a, b) => a + Math.random() * (b - a), one = v => Array.isArray(v) ? v[Math.random() * v.length | 0] : v;
-// One layer: a sound (or several to choose from), loudness, speed, delay, and optionally lp/hp (cut the highs/lows), echo, and exact (a piece of music: always in tune, never left out).
+// One layer: a sound (or several to choose from), loudness, speed, delay, and optionally lp/hp (cut the highs/lows), echo, exact (always in tune) and solo (a horn call: never left out, and only one at a time).
 function hit(name, vol = 1, rate = 1, delay = 0, o = {}) { return { name, vol, rate, delay, ...o }; }
 function voice(l, pan, loud) {
-  const b = bank[one(l.name)]; if (!b || (live > 26 && !l.exact)) return;
+  const b = bank[one(l.name)]; if (!b || (live > 26 && !l.solo)) return;
   const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + l.delay; let end = s; s.buffer = b; s.playbackRate.value = l.rate * (l.exact ? 1 : R(0.94, 1.06));
   for (const k of ['lp', 'hp']) if (l[k]) { const f = ctx.createBiquadFilter(); f.type = k === 'lp' ? 'lowpass' : 'highpass'; f.frequency.value = l[k]; end = end.connect(f); }
   g.gain.value = l.vol * loud * (l.exact ? 1 : R(0.85, 1)); end = end.connect(g);
   if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
   end.connect(dry); const e = ctx.createGain(); e.gain.value = l.echo ?? 0.5; end.connect(e).connect(wet);
-  if (l.exact) { calling?.gain.setTargetAtTime(0, ctx.currentTime, 0.08); calling = g; } // a new call cuts the last one short
+  if (l.solo) { calling?.gain.setTargetAtTime(0, ctx.currentTime, 0.08); calling = g; } // a new call cuts the last one short
   live++; s.onended = () => { live--; end.disconnect(); e.disconnect(); }; s.start(t, b.from);
 }
 
@@ -94,7 +94,7 @@ const DIE = { // by what it was made of
   oathless: plated, levy: [hit('wood1', 0.35, 1.1), hit('metal', 0.15, 1), ...thud], boneguard: [...bones, hit('metal', 0.2, 0.9, 0.1)], boulder: [hit(ROCK, 0.5, 0.8)], slag: [hit(ROCK, 0.5, 0.7), hit('fire', 0.22, 0.9)], imp: [hit('fire', 0.22, 1.7), hit('grunt2', 0.12, 1.9)],
   slime: [hit(SQUISH, 0.4, 0.75), hit('pour', 0.16, 1.4)], moth: [hit('swoop', 0.2, 1.2), hit('hawk', 0.07, 1.6)], homunculus: [hit(SQUISH, 0.25, 1.1), hit('grunt2', 0.14, 1.2)], adept: [hit('ice', 0.2, 1.3), ...thud], golem: [hit('clang', 0.3, 0.6), hit('metal', 0.3, 0.7, 0.1), hit('bell', 0.08, 0.6)], delver: [hit(GRUNT, 0.24, 1.15), ...plated],
 };
-const call = (name, vol, delay, long) => { aside = ctx.currentTime + delay + long; return [hit(name, vol, 1, delay, { exact: true, echo: 0 })]; }; // the music steps back while it plays
+const call = (name, vol, delay, long) => { aside = ctx.currentTime + delay + long; return [hit(name, vol, 1, delay, { exact: true, solo: true, echo: 0 })]; }; // the music steps back while it plays
 const SOUND = {
   thunder: () => [hit('thunder', 1, R(0.75, 1), 0.35, { echo: 0.8 })],
   fire: e => FIRE[e.tower.type]?.(), burst: e => BURST[e.tower.type]?.(),
@@ -106,23 +106,24 @@ const SOUND = {
   enhance: () => [hit('leather', 0.35, 0.9), hit('anvil', 0.22, 1.25, 0.08)], level: () => [hit('anvil', 0.4, 1), hit('anvil', 0.4, 1.02, 0.24), hit('anvil', 0.45, 1.2, 0.48), hit('bell', 0.18, 1.2, 0.6, { echo: 1 })],
   power: e => ({
     elf: () => [hit('chime', 0.5, 0.8, 0, { echo: 1 }), hit('sparkle', 0.3, 0.8), ...Array.from({ length: 7 }, (_, i) => hit(BOW, 0.4, R(0.8, 1.2), 0.15 + i * 0.09)), hit('swish', 0.4, 0.8, 0.3)],
-    human: () => [hit('horn', 0.6, 1.33, 0, { echo: 1 }), hit('horn', 0.45, 2, 0.35, { echo: 1 }), hit('bell', 0.35, 0.7, 0.5), hit('blade1', 0.4, 0.9, 0.6)],
+    human: () => [...call('rally', 0.9, 0, 1.3), hit('bell', 0.3, 0.562, 0.3, { exact: true }), hit('blade1', 0.4, 0.9, 0.6)],
     ogre: () => [hit('blast', 0.7, 0.6), hit('deep', 0.9, 0.6), hit('rock1', 0.6, 0.6, 0.15), hit('rock2', 0.6, 0.55, 0.4), hit('slam1', 0.8, 0.5, 0.7), hit('roar1', 0.35, 0.8, 0.1)],
     veil: () => [hit('scream', 0.35, 0.62, 0, { echo: 1, lp: 3500 }), hit('moan', 0.4, 0.6, 0.1, { echo: 1 }), hit('ghost', 0.4, 0.5, 0.2, { echo: 1 }), hit('laugh', 0.25, 0.7, 0.7, { echo: 1 })],
     mage: () => [hit('thunder', 0.45, 1.2, 0, { echo: 1 }), hit('pour', 0.5, 0.8, 0.1), hit('fire', 0.4, 1.8, 0.35, { hp: 600 }), hit('spell', 0.3, 0.6, 0.05, { echo: 1 })],
-    dwarf: () => [hit('horn', 0.4, 0.8, 0, { echo: 1 }), ...[0.05, 0.2, 0.38, 0.6].map(d => hit('boom', 0.6, R(0.5, 0.7), d, { lp: 2600 })), hit('blast', 0.6, 0.7, 0.3, { echo: 1 }), hit('blast', 0.5, 0.6, 0.65, { echo: 1 })],
+    dwarf: () => [...call('deeps', 0.9, 0, 1.5), ...[0.05, 0.2, 0.38, 0.6].map(d => hit('boom', 0.6, R(0.5, 0.7), d, { lp: 2600 })), hit('blast', 0.6, 0.7, 0.3, { echo: 1 }), hit('blast', 0.5, 0.6, 0.65, { echo: 1 })],
   })[e.clan]?.(),
   turn: e => [hit('roar2', 0.6, 0.95, 0, { echo: 1 }), ...({
     shield: () => [hit('clang', 0.5, 0.7, 0.15, { echo: 1 }), hit('spell', 0.4, 0.7, 0.2, { echo: 1 })], numb: () => [hit('ice', 0.6, 0.6, 0.15, { echo: 1 }), hit('ghost', 0.35, 0.5, 0.1, { echo: 1 })],
     mend: () => [hit('pour', 0.6, 0.7, 0.1, { echo: 0.6 }), hit('chime', 0.35, 0.7, 0.25, { echo: 1 })], charge: () => [hit('roar1', 0.6, 0.7, 0.2, { echo: 1 }), hit('slam1', 0.8, 0.6, 0.35)],
-    horde: () => [hit('horn', 0.55, 0.7, 0.2, { echo: 1 }), hit('blast', 0.6, 0.6, 0.1)] })[e.kind]()],
+    horde: () => [...call('muster', 0.9, 0.3, 1.4), hit('blast', 0.6, 0.6, 0.1)] })[e.kind]()],
   shatter: () => [hit('ice', 0.7, 0.8, 0, { echo: 0.8 }), hit('clang', 0.4, 1.1, 0.05), hit('deep', 0.6, 0.8, 0.1)],
-  summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), hit('horn', 0.45, 0.9, 0.3, { echo: 1 })],
+  summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), ...call('muster', 0.75, 0.3, 1.4)],
   leak: () => [hit('wood1', 0.8, 0.6), hit('slam1', 0.6, 0.7), hit('creak', 0.4, 0.7, 0.15), hit('bigbell', 0.4, 0.8, 0.1)],
   wave: e => e.boss ? [...call('omen', 0.95, 0, 3.4), hit('roar2', 0.6, 0.85, 1.9, { echo: 1 })] : call(e.n % 2 ? 'march1' : 'march2', 0.75, 0, 1.7),
   cleared: e => e.mini ? call('triumph', 0.9, 0.8, 4.4) : call(e.n % 2 ? 'clear1' : 'clear2', 0.8, 0.12, 2.3), // war drums and horns; after a boss they wait for its last roar
   won: () => [...call('triumph', 1, 0.8, 4.4), hit('applause', 0.45, 1, 3.3)],
-  lost: () => [hit('bigbell', 0.7, 0.6, 0, { echo: 1 }), hit('bigbell', 0.7, 0.55, 1.1, { echo: 1 }), hit('horn', 0.4, 0.6, 0.3, { echo: 1 }), hit('blast', 0.4, 0.6, 0.2)],
+  lost: () => [...call('fall', 0.95, 0.1, 4), ...[0.1, 2.3].flatMap(d => [hit('bigbell', 0.6, 0.46, d, { exact: true, echo: 1 }), hit('bigbell', 0.2, 0.92, d, { exact: true, echo: 1 })]), // the bell tolls F and A
+    hit('blast', 0.4, 0.6, 0.2)],
   pick: () => [hit('leather', 0.2, 1.2, 0, { echo: 0.1 })],
 };
 const GAP = { fire: 0.09, burst: 0.09, die: 0.07, coin: 0.08 }; // the same sound never restarts faster than this
