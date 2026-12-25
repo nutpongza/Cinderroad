@@ -1,5 +1,5 @@
-// Sound: short recordings (assets/sounds) layered, pitched and placed left or right by where they happen. The build puts them in the page.
-let ctx, master, dry, wet, muted = false, ear = null, live = 0; const LOUD = 1.1, bank = {}, last = {}, beds = {};
+// Sound: short recordings (assets/sounds, and the horn calls in realistic/sounds) layered, pitched and placed left or right by where they happen. The build puts them in the page.
+let ctx, master, dry, wet, muted = false, ear = null, live = 0, aside = 0; const LOUD = 1.1, bank = {}, last = {}, beds = {};
 export const setMuted = m => { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : LOUD, ctx.currentTime, 0.03); };
 export const setEar = fn => { ear = fn; }; // (x, z) => [left/right from -1 to 1, loudness]
 export function unlock() { // browsers allow sound only after a tap
@@ -24,13 +24,13 @@ async function load() { // one after another, the common ones first; decoding ha
 }
 
 const R = (a, b) => a + Math.random() * (b - a), one = v => Array.isArray(v) ? v[Math.random() * v.length | 0] : v;
-// One layer: a sound (or several to choose from), loudness, speed, delay, and optionally lp/hp (cut the highs/lows) and echo.
+// One layer: a sound (or several to choose from), loudness, speed, delay, and optionally lp/hp (cut the highs/lows), echo, and exact (a piece of music: always in tune, never left out).
 function hit(name, vol = 1, rate = 1, delay = 0, o = {}) { return { name, vol, rate, delay, ...o }; }
 function voice(l, pan, loud) {
-  const b = bank[one(l.name)]; if (!b || live > 26) return;
-  const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + l.delay; let end = s; s.buffer = b; s.playbackRate.value = l.rate * R(0.94, 1.06);
+  const b = bank[one(l.name)]; if (!b || (live > 26 && !l.exact)) return;
+  const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + l.delay; let end = s; s.buffer = b; s.playbackRate.value = l.rate * (l.exact ? 1 : R(0.94, 1.06));
   for (const k of ['lp', 'hp']) if (l[k]) { const f = ctx.createBiquadFilter(); f.type = k === 'lp' ? 'lowpass' : 'highpass'; f.frequency.value = l[k]; end = end.connect(f); }
-  g.gain.value = l.vol * loud * R(0.85, 1); end = end.connect(g);
+  g.gain.value = l.vol * loud * (l.exact ? 1 : R(0.85, 1)); end = end.connect(g);
   if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
   end.connect(dry); const e = ctx.createGain(); e.gain.value = l.echo ?? 0.5; end.connect(e).connect(wet);
   live++; s.onended = () => { live--; end.disconnect(); e.disconnect(); }; s.start(t, b.from);
@@ -93,6 +93,7 @@ const DIE = { // by what it was made of
   oathless: plated, levy: [hit('wood1', 0.35, 1.1), hit('metal', 0.15, 1), ...thud], boneguard: [...bones, hit('metal', 0.2, 0.9, 0.1)], boulder: [hit(ROCK, 0.5, 0.8)], slag: [hit(ROCK, 0.5, 0.7), hit('fire', 0.22, 0.9)], imp: [hit('fire', 0.22, 1.7), hit('grunt2', 0.12, 1.9)],
   slime: [hit(SQUISH, 0.4, 0.75), hit('pour', 0.16, 1.4)], moth: [hit('swoop', 0.2, 1.2), hit('hawk', 0.07, 1.6)], homunculus: [hit(SQUISH, 0.25, 1.1), hit('grunt2', 0.14, 1.2)], adept: [hit('ice', 0.2, 1.3), ...thud], golem: [hit('clang', 0.3, 0.6), hit('metal', 0.3, 0.7, 0.1), hit('bell', 0.08, 0.6)], delver: [hit(GRUNT, 0.24, 1.15), ...plated],
 };
+const call = (name, vol, delay, long) => { aside = ctx.currentTime + delay + long; return [hit(name, vol, 1, delay, { exact: true, echo: 0 })]; }; // the music steps back while it plays
 const SOUND = {
   thunder: () => [hit('thunder', 1, R(0.75, 1), 0.35, { echo: 0.8 })],
   fire: e => FIRE[e.tower.type]?.(), burst: e => BURST[e.tower.type]?.(),
@@ -118,8 +119,8 @@ const SOUND = {
   summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), hit('horn', 0.45, 0.9, 0.3, { echo: 1 })],
   leak: () => [hit('wood1', 0.8, 0.6), hit('slam1', 0.6, 0.7), hit('creak', 0.4, 0.7, 0.15), hit('bigbell', 0.4, 0.8, 0.1)],
   wave: e => e.boss ? [hit('soft', 1, 0.7), hit('soft', 1, 0.7, 0.45), hit('horn', 0.6, 0.75, 0.1, { echo: 1 }), hit('roar2', 0.6, 0.85, 1.1, { echo: 1 })] : [hit('soft', 0.8, 0.9), hit('horn', 0.4, 1, 0.08, { echo: 1 })],
-  cleared: () => [hit('horn', 0.26, 1.5, 0, { echo: 1 }), hit('horn', 0.26, 2, 0.32, { echo: 1 }), hit('bell', 0.2, 1, 0.7, { echo: 1 })],
-  won: () => [hit('horn', 0.4, 1.33), hit('horn', 0.4, 1.68, 0.4), hit('horn', 0.45, 2, 0.8, { echo: 1 }), hit('bigbell', 0.4, 1, 0.9), hit('applause', 0.5, 1, 0.9)],
+  cleared: e => e.mini ? call('triumph', 0.9, 0.8, 4.4) : call(e.n % 2 ? 'clear1' : 'clear2', 0.8, 0.12, 2.3), // war drums and horns; after a boss they wait for its last roar
+  won: () => [...call('triumph', 1, 0.8, 4.4), hit('applause', 0.45, 1, 3.3)],
   lost: () => [hit('bigbell', 0.7, 0.6, 0, { echo: 1 }), hit('bigbell', 0.7, 0.55, 1.1, { echo: 1 }), hit('horn', 0.4, 0.6, 0.3, { echo: 1 }), hit('blast', 0.4, 0.6, 0.2)],
   pick: () => [hit('leather', 0.2, 1.2, 0, { echo: 0.1 })],
 };
@@ -166,7 +167,7 @@ export function music(name, level = 1, rate = 1) { // called every frame; name i
     }).catch(() => { broken.add(name); }).finally(() => { coming = null; });
   }
   if (!song) return;
-  const v = muted ? 0 : volume * level; if (v !== song.want) { song.g.gain.setTargetAtTime(v, ctx.currentTime, song.want ? 0.25 : 0.5); song.want = v; }
+  const v = muted ? 0 : volume * level * (ctx.currentTime < aside ? 0.3 : 1); if (v !== song.want) { song.g.gain.setTargetAtTime(v, ctx.currentTime, song.want ? 0.25 : 0.5); song.want = v; }
   if (rate !== song.rate && song.name === name) { song.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.4); song.rate = rate; }
 }
 export const silence = hidden => { if (ctx) hidden ? ctx.suspend() : ctx.resume(); }; // while the page is out of sight
