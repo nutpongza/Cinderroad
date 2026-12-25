@@ -46,6 +46,7 @@ function rand(s) { return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 const drop = o => { if (!o) return; o.removeFromParent(); o.traverse(m => m.geometry?.dispose()); }; // takes a model away and frees its shapes
 
+const CAVE = [[-3, 0, 2.8], [-3, 2.6, 2], [0, 3.8, 1.6], [1, 0, 3]], CORE = [[3, 0, 3.6], [-0.5, 0, 4], [1, 7.6, 2.8], [3, 5, 1.5]]; // corners of the cave and the core, from the end of the road: along it, up, and to both sides
 export class View {
   constructor(canvas, quality, effects) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -93,19 +94,22 @@ export class View {
     if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h;
   }
   // The one size of the board: as near as possible while the whole road, the cave and the core fit between the menus. It is also the farthest anyone can zoom out.
+  // Phones have menus close on all sides, so there the full size of the caves and the core counts (CAVE, CORE); a large screen has room to spare around the ends of the road.
   home() { this.frame(); this.untouched = true; }
   frame(keep = false) { // keep = only work out the farthest distance, leave the camera where the player put it
     const c = this.camera, o = this.controls, tall = this.tall, was = keep && [c.position.clone(), o.target.clone()]; if (!keep) { this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0); }
-    const box = q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; }, W = innerWidth, H = innerHeight, left = box('#left'), top = box('#top')?.bottom || 56, low = box('#build')?.top || H - 100;
-    const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall ? Math.max(top, left?.bottom || 0, 158) + 2 : top + 4, y1 = low - 4; // the free part of the screen
+    const box = q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.width ? b : null; }, W = innerWidth, H = innerHeight, phone = matchMedia('(max-width:760px),(max-height:480px)').matches, left = box('#left'), top = box('#top')?.bottom || 56, low = box('#build')?.top || H - 100;
+    const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall ? Math.max(top, left?.bottom || 0, phone ? 164 : 158) + 2 : top + 4, y1 = low - 4; // the free part of the screen
     const from = tall ? [0.66, 0.75, 0] : [0, 0.79, 0.613], P = []; // upright phones look along the road, from the core towards the cave
-    if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]); } else P.push([-20, 0, -12], [20, 0, 12], [-20, 0, 12], [20, 0, -12]);
+    if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]);
+      if (phone) { const add = (list, [x, z]) => { for (const [a, h, b] of list) P.push([x + a, h, z - b], [x + a, h, z + b]); }; for (const p of this.map.paths) add(CAVE, p.pts[0]); add(CORE, this.gateAt || [x, z]); }
+    } else P.push([-20, 0, -12], [20, 0, 12], [-20, 0, 12], [20, 0, -12]);
     let d = 60, x = 0, z = 0; const put = () => { o.target.set(x, 0, z); c.position.set(x + d * from[0], d * from[1], z + d * from[2]); c.lookAt(o.target); c.updateMatrixWorld(); };
     for (let i = 0; i < 40; i++) {
       put(); let a = 1e9, b = -1e9, e = 1e9, g = -1e9; for (const p of P) { const [u, v] = this.project(...p); a = Math.min(a, u); b = Math.max(b, u); e = Math.min(e, v); g = Math.max(g, v); }
       const unit = H / (2 * d * Math.tan(c.fov * Math.PI / 360)), sx = ((a + b) - (x0 + x1)) / 2 / unit, sy = ((e + g) - (y0 + y1)) / 2 / unit / from[1]; // move to the middle of the free part
       if (tall) { z -= sx * 0.9; x += sy * 0.9; } else { x += sx * 0.9; z += sy * 0.9; }
-      d = Math.max(30, Math.min(130, d * (1 + (Math.max((b - a) / (x1 - x0), (g - e) / (y1 - y0)) - 1) * 0.8)));
+      d = Math.max(30, Math.min(phone ? 150 : 130, d * (1 + (Math.max((b - a) / (x1 - x0), (g - e) / (y1 - y0)) - 1) * 0.8)));
     }
     put(); this.far = d; this.grow = Math.min(1.35, Math.max(1, 13 * 2 * d * Math.tan(c.fov * Math.PI / 360) / H)); // on a small screen the creatures are drawn a little larger, or nobody could tell them apart
     this.rest = o.target.clone(); o.maxDistance = d; this.sky.reach = P.reduce((m, p) => Math.max(m, V.set(...p).applyMatrix4(c.matrixWorldInverse).z * -1), 0); this.sky.apply();
