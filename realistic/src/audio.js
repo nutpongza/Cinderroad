@@ -1,5 +1,5 @@
 // Sound: short recordings (assets/sounds, and the horn calls in realistic/sounds) layered, pitched and placed left or right by where they happen. The build puts them in the page.
-let ctx, master, dry, wet, muted = false, ear = null, live = 0, aside = 0; const LOUD = 1.1, bank = {}, last = {}, beds = {};
+let ctx, master, dry, wet, muted = false, ear = null, live = 0, aside = 0, calling = null; const LOUD = 1.1, bank = {}, last = {}, beds = {};
 export const setMuted = m => { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : LOUD, ctx.currentTime, 0.03); };
 export const setEar = fn => { ear = fn; }; // (x, z) => [left/right from -1 to 1, loudness]
 export function unlock() { // browsers allow sound only after a tap
@@ -33,6 +33,7 @@ function voice(l, pan, loud) {
   g.gain.value = l.vol * loud * (l.exact ? 1 : R(0.85, 1)); end = end.connect(g);
   if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end = end.connect(p); }
   end.connect(dry); const e = ctx.createGain(); e.gain.value = l.echo ?? 0.5; end.connect(e).connect(wet);
+  if (l.exact) { calling?.gain.setTargetAtTime(0, ctx.currentTime, 0.08); calling = g; } // a new call cuts the last one short
   live++; s.onended = () => { live--; end.disconnect(); e.disconnect(); }; s.start(t, b.from);
 }
 
@@ -118,7 +119,7 @@ const SOUND = {
   shatter: () => [hit('ice', 0.7, 0.8, 0, { echo: 0.8 }), hit('clang', 0.4, 1.1, 0.05), hit('deep', 0.6, 0.8, 0.1)],
   summon: () => [hit('roar1', 0.55, 0.9, 0, { echo: 1 }), hit('horn', 0.45, 0.9, 0.3, { echo: 1 })],
   leak: () => [hit('wood1', 0.8, 0.6), hit('slam1', 0.6, 0.7), hit('creak', 0.4, 0.7, 0.15), hit('bigbell', 0.4, 0.8, 0.1)],
-  wave: e => e.boss ? [hit('soft', 1, 0.7), hit('soft', 1, 0.7, 0.45), hit('horn', 0.6, 0.75, 0.1, { echo: 1 }), hit('roar2', 0.6, 0.85, 1.1, { echo: 1 })] : [hit('soft', 0.8, 0.9), hit('horn', 0.4, 1, 0.08, { echo: 1 })],
+  wave: e => e.boss ? [...call('omen', 0.95, 0, 3.4), hit('roar2', 0.6, 0.85, 1.9, { echo: 1 })] : call(e.n % 2 ? 'march1' : 'march2', 0.75, 0, 1.7),
   cleared: e => e.mini ? call('triumph', 0.9, 0.8, 4.4) : call(e.n % 2 ? 'clear1' : 'clear2', 0.8, 0.12, 2.3), // war drums and horns; after a boss they wait for its last roar
   won: () => [...call('triumph', 1, 0.8, 4.4), hit('applause', 0.45, 1, 3.3)],
   lost: () => [hit('bigbell', 0.7, 0.6, 0, { echo: 1 }), hit('bigbell', 0.7, 0.55, 1.1, { echo: 1 }), hit('horn', 0.4, 0.6, 0.3, { echo: 1 }), hit('blast', 0.4, 0.6, 0.2)],

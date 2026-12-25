@@ -1,4 +1,4 @@
-"""Plays the war drums and horn calls heard when a wave is beaten. Only needed to change them.
+"""Plays the war drums and horn calls heard when a wave starts and when it is beaten. Only needed to change them.
 Uses the players of tools/music.py and the same orchestra samples (VSCO 2 Community Edition, CC0).
 Usage, from the project folder: python3 realistic/tools/fanfare.py path/to/VSCO-2-CE      (needs numpy and ffmpeg; writes realistic/sounds/*.mp3)
 Everything is in D with few thirds, so it fits all three pieces of music."""
@@ -47,5 +47,19 @@ def triumph():  # a mini boss or the whole map is beaten: a gathering roll, then
     for at, dur, high, mid in ((1.0, 0.44, 'D4', 'A3'), (1.5, 0.21, 'D4', 'A3'), (1.75, 0.21, 'D4', 'A3'), (2.0, 0.44, 'A4', 'D4')): T.horns(at, dur, [('tpt', high, 0.8), ('horn', mid, 0.95), ('tbn', 'D3', 0.8), ('tuba', 'D2', 0.33)])
     T.horns(2.5, 2.1, [('tpt', 'D5', 0.75), ('tpt', 'A4', 0.6), ('horn', 'F#4', 0.6), ('horn', 'D4', 0.95), ('tbn', 'A3', 0.75), ('tbn', 'D3', 0.85), ('tuba', 'D2', 0.44)])
     T.hit('crash', 2.5, 0.8); T.hit('gong', 2.5, 0.5); T.save('triumph', 5.6, 1.9, 0.36)
+def march1():  # a wave sets out: a call to arms that stops on A, so it asks for an answer; the calls above come home to D
+    T = Call(2.7, 21)
+    for at, v in ((0, 1.1), (0.4, 1.0), (0.8, 0.6), (1.0, 0.7), (1.2, 0.9), (1.4, 0.6), (1.5, 0.7), (1.6, 1.15)): T.war(at, v)
+    T.horns(0, 0.36, [('horn', 'D3', 1), ('tbn', 'D3', 0.75), ('tuba', 'D2', 0.4)]); T.horns(0.4, 1.35, [('horn', 'A3', 1.15), ('tbn', 'A3', 0.75), ('tbn', 'A2', 0.6), ('tuba', 'D2', 0.4)]); T.save('march1', 2.7)
+def march2():  # the other one: two short blasts high up, then the long one falls to A
+    T = Call(2.7, 23)
+    for at, v in ((0, 1.0), (0.2, 0.8), (0.4, 1.15), (0.8, 0.7), (0.9, 0.6), (1.0, 0.8), (1.2, 1.0), (1.6, 0.9), (1.7, 0.7), (1.8, 1.1)): T.war(at, v)
+    for at in (0, 0.2): T.horns(at, 0.15, [('horn', 'D4', 1), ('tbn', 'D3', 0.75), ('tuba', 'D2', 0.4)])
+    T.horns(0.4, 1.4, [('horn', 'A3', 1.15), ('horn', 'E3', 0.6), ('tbn', 'A2', 0.8), ('tuba', 'A1', 0.4)]); T.save('march2', 2.7)
+def omen():  # a boss sets out: slow, heavy strokes and a dark half step at the bottom of the brass
+    T = Call(4.6, 27)
+    for at, v in ((0, 1.3), (0.9, 1.1), (1.8, 1.3), (2.1, 0.8), (2.4, 1.0), (2.55, 0.8), (2.7, 1.4)): T.war(at, v)
+    T.horns(0, 0.85, [('tbn', 'D2', 1), ('tuba', 'D2', 0.6), ('horn', 'D3', 0.6)]); T.horns(0.9, 0.85, [('tbn', 'Eb2', 1), ('tuba', 'Eb2', 0.6), ('horn', 'Eb3', 0.7)])
+    T.horns(1.8, 2.1, [('tbn', 'D2', 1.1), ('tbn', 'A2', 0.7), ('tuba', 'D2', 0.7), ('horn', 'D3', 0.8), ('horn', 'Ab3', 0.55)]); T.hit('gong', 0, 0.9); T.save('omen', 4.6, 2.0, 0.4, 0.15)
 os.makedirs(OUT, exist_ok=True)
-for make in (clear1, clear2, triumph): make()
+for make in (march1, march2, omen, clear1, clear2, triumph): make()
