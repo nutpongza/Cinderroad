@@ -219,7 +219,7 @@ export class Game {
     return true;
   }
   spawn(type, d = 0, path = this.map.paths[this.lane++ % this.map.paths.length], haste = 1, share = 1) {
-    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * earlyHp(this.wave, this.map.id) * easeHp(this.map.id, this.clan) * (b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
+    const b = CREEPS[type], hp = waveHp(this.wave) * endlessHp(this.wave) * b.hp * this.map.hp * earlyHp(this.wave, this.map.id) * easeHp(this.map.id, this.clan) * (b.mini ? this.map.mini ?? 1 : b.boss || haste > 1 ? 1 : crowdHp(this.wave, this.map.id));
     const c = { id: this.uid++, type, b, hp, max: hp, d, path, haste, share, callT: SUMMON.every, fearT: 0, pushCd: 0, slow: 0, slowT: 0, burn: 0, burnT: 0, curse: 0, curseT: 0, stunT: 0, stunCd: 0, turns: 0, shield: 0, shieldT: 0, mendT: 0, chargeT: 0, side: b.boss ? 0 : (this.rng() - 0.5) * 0.9, dead: false };
     this.place(c); this.creeps.push(c); this.emit('spawn', { creep: c });
   }

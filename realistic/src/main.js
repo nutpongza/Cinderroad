@@ -67,7 +67,16 @@ function start(save) {
 
 /* ---------- interface ---------- */
 $('#next').addEventListener('click', () => $('#next').classList.toggle('open')); $('#next').addEventListener('keydown', e => { if (e.key === 'Enter') $('#next').classList.toggle('open'); });
-let toastT; function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 3200); }
+const small = matchMedia('(max-width:760px),(max-height:480px)'); // phones, as in style.css
+// Messages never cover the road. On a phone they lie over the wave list for a moment; on larger screens in the free middle of the top bar, over the boss bar if there is one.
+function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; settleToast(); clearTimeout(toastT); toastT = setTimeout(quiet, 3200); }
+function settleToast() {
+  const s = $('#toast').style, R = q => $(q).getBoundingClientRect(), box = (r, high) => { s.left = r.left + 'px'; s.top = r.top + 'px'; s.width = r.width + 'px'; s.minHeight = high + 'px'; s.maxWidth = 'none'; s.translate = 'none'; };
+  if (small.matches) { const r = R(placing ? '#tip' : '#next'); return box(r, Math.min(r.height, 46)); }
+  if (!$('#boss').hidden) { const r = R('#boss'); return box({ left: r.left - 8, top: 5, width: r.width + 16 }, 46); }
+  const a = R('#shopbtn').right, b = R('#top .tools').left; s.left = (a + b) / 2 + 'px'; s.top = '8px'; s.width = s.minHeight = ''; s.maxWidth = Math.max(180, b - a - 20) + 'px'; s.translate = '-50%';
+}
+let toastT; const quiet = () => { $('#toast').className = ''; };
 function floatText(x, y, z, text, cls) { if ($('#floats').childElementCount > 40) return; const [l, t] = view.project(x, y, z), s = document.createElement('span'); s.textContent = text; s.className = cls; s.style.left = l + 'px'; s.style.top = t + 'px'; s.onanimationend = () => s.remove(); $('#floats').append(s); }
 function traits(b) { return [b.from && CLANS[b.from].name, b.boss && 'Boss', b.air && 'Flying', b.armor >= 0.25 && 'Armoured', b.ward >= 0.25 && 'Warded', b.tag].filter(Boolean).join(', '); }
 const coarse = matchMedia('(pointer:coarse)');
@@ -77,7 +86,7 @@ function setPlacing(id) {
   view.setGhost(placing); play({ t: 'pick' }); if (placing && hover) ghostAt(...hover); rev = -1;
 }
 function openShop(on) {
-  if (on && !shopping) { picked = placing = slotOpen = null; view.select(null); view.setGhost(null); talk = say('hello'); face = view.portrait(); play({ t: 'shop' }); $('#toast').className = ''; }
+  if (on && !shopping) { picked = placing = slotOpen = null; view.select(null); view.setGhost(null); talk = say('hello'); face = view.portrait(); play({ t: 'shop' }); quiet(); }
   shopping = on; arm(null); look = null; rev = -1;
 }
 function arm(src) { armed = src; const id = src && idOf(game, src); view.fits = id ? { ok: new Set(game.towers.filter(t => !game.whyNot(id, t)).map(t => t.id)), over: null } : null; rev = -1; }
@@ -90,7 +99,7 @@ function equip(src, t, slot) {
   if (from === 'shop' ? game.buyGear(id, t, slot) : from === 'bag' ? game.equipFromBag(+k, t, slot) : game.moveGear(picked, +k, t, slot)) { if (from === 'shop') talk = say('buy'); arm(null); if (!same) toast(`${GEAR[id].name} is on ${name}`); }
   else if (from === 'shop') { talk = say('poor'); rev = -1; toast('Not enough coins', true); }
 }
-function pick(t) { if (t) openShop(false); if (t) $('#toast').className = ''; picked = t; slotOpen = null; view.select(t); if (t && placing) setPlacing(placing); rev = -1; }
+function pick(t) { if (t) openShop(false); if (t) quiet(); picked = t; slotOpen = null; view.select(t); if (t && placing) setPlacing(placing); rev = -1; }
 
 function render() { // full redraw of panels; runs only when the rules change
   rev = game.rev;
@@ -132,7 +141,7 @@ function panel(t) {
   ${shop || `${road}<section class="enh"><h3>Enhance <small>Small extra gains</small></h3><div class="attrs">${attrs}</div></section>`}
   <section class="gear"><h3>Gear <small>${FAMILIES[TOWERS[t.type].family].name}</small></h3><div class="slots">${slots}${more}</div>${game.bag.length ? `<div class="tiles bag">${game.bag.map((id, i) => tile(`bag:${i}`, id, '', { cls: game.whyNot(id, t) ? 'locked' : '' })).join('')}</div><p class="note">Drag an item to a slot, or tap it.</p>` : ''}</section>`;
 }
-let under = 0, shown = null; // shown: the tower whose menu is open
+let shown = null; // shown: the tower whose menu is open
 let ticked = 0;
 function tick() { ticked = 0; // text updates, about ten times a second
   const set = (el, v) => { if (el && el.textContent !== v) el.textContent = v; };
@@ -143,9 +152,10 @@ function tick() { ticked = 0; // text updates, about ten times a second
   set($('#power span'), wait ? `Ready in ${wait}s` : ready ? 'Ready' : 'Use during a wave'); pw.style.setProperty('--r', 1 - game.powerCd / POWER_WAIT);
   const clock = rest === null ? '' : ` (${Math.ceil(rest)})`, r = game.round; set($('#go'), game.phase !== 'build' ? (r.mini ? 'Mini boss on the road' : 'Wave in progress') : `${r.mini ? 'Fight mini boss' : `Start wave ${r.n}`}${clock}`);
   $('#go').style.setProperty('--r', rest === null || game.phase !== 'build' ? 0 : 1 - rest / REST);
-  const low = Math.round($('#left').getBoundingClientRect().bottom); if (low !== under) document.body.style.setProperty('--under', (under = low) + 'px'); // phones hang the boss bar below this panel
   const boss = game.creeps.find(c => c.b.boss && !c.dead), bar = $('#boss'); if (bar.hidden === !!boss) { bar.hidden = !boss; document.body.classList.toggle('bossy', !!boss); }
-  if (boss) { set($('#boss b'), boss.b.name); set($('#boss span'), `${Math.ceil(boss.hp / boss.max * 100)}%${boss.b.minion ? `, helpers in ${Math.ceil(boss.callT)}s` : ''}`); bar.style.setProperty('--r', boss.hp / boss.max); bar.style.setProperty('--s', boss.shield > 0 ? boss.shield / boss.shieldFull : 0);
+  if (boss) { const home = small.matches ? $('#left') : $('#top'); if (bar.parentElement !== home) (small.matches ? $('#go') : $('#top .tools')).before(bar); // on a phone the bar takes the place of the start button, which has no use during a wave
+    if (bar.dataset.name !== boss.b.name) { bar.dataset.name = boss.b.name; $('#boss b').innerHTML = boss.b.name.replace(/(,| the | [^ ]+-).*/, '<em>$&</em>'); settleToast(); }
+    set($('#boss span'), `${Math.ceil(boss.hp / boss.max * 100)}%`); set($('#boss small'), boss.b.minion ? `Helpers in ${Math.ceil(boss.callT)}s` : ''); bar.style.setProperty('--r', boss.hp / boss.max); bar.style.setProperty('--s', boss.shield > 0 ? boss.shield / boss.shieldFull : 0);
     if (bar.dataset.of !== boss.type) { bar.dataset.of = boss.type; $('#boss i').innerHTML = (boss.b.turn?.at || []).map(k => `<u style="left:${k * 100}%"></u>`).join(''); } }
   if (picked) set($('#tally'), `${picked.kills} kills, ${Math.round(picked.dealt).toLocaleString('en')} damage dealt.`);
 }
@@ -239,7 +249,7 @@ canvas.addEventListener('pointerup', e => {
   if (placing) {
     const c = cellAt(e.clientX, e.clientY), cost = TOWERS[placing].cost; if (!c) return;
     if (e.pointerType === 'touch' && !(aim && aim[0] === c[0] && aim[1] === c[1])) { // first tap: show the tower and its range there
-      const ok = game.canBuild(...c) && game.coins >= cost && !game.full() && !game.atLimit(placing); if (!game.towerAt(...c)) ghostAt(e.clientX, e.clientY); aim = ok ? c : null; rev = -1; if (ok) return play({ t: 'pick' });
+      const ok = game.canBuild(...c) && game.coins >= cost && !game.full() && !game.atLimit(placing); if (!game.towerAt(...c)) ghostAt(e.clientX, e.clientY); aim = ok ? c : null; rev = -1; if (ok) { quiet(); return play({ t: 'pick' }); }
     }
     if (game.build(placing, ...c)) { if (!e.shiftKey || game.coins < cost) setPlacing(placing); }
     else if (game.towerAt(...c)) pick(game.towerAt(...c)); else toast(!game.canBuild(...c) ? 'You cannot build there' : game.full() ? `You have all ${MAX_TOWERS} towers. Raise one, or sell one first` : game.atLimit(placing) ? `You can only have ${TOWERS[placing].limit} of these` : 'Not enough coins', true);
@@ -269,7 +279,7 @@ function events() {
     if (e.t === 'wave') danger = e.boss ? CREEPS[e.boss].final ? 2 : 1 : 0; else if (e.t === 'cleared' || e.t === 'won' || e.t === 'lost') danger = 0;
     if (e.t === 'turn') { const { b } = e.creep; toast(`${b.name.split(',')[0]} ${b.turn.text}`, true); }
     if (e.t === 'shatter') toast(`The shield breaks. ${e.creep.b.name.split(' the ')[0]} is stunned`);
-    if (e.t === 'wave' && e.boss) toast(`${CREEPS[e.boss].name} approaches`, true);
+    if (e.t === 'wave' && e.boss) toast(`${CREEPS[e.boss].name.split(',')[0]} approaches`, true);
     if (e.t === 'cleared') {
       const what = `${e.mini ? 'Mini boss beaten' : `Wave ${e.n} cleared`}, +${e.bonus} coins`, fresh = !e.mini && Object.values(GEAR).some(g => g.wave === e.n), g = game;
       toast(what); store.set(SAVE, game.serialize()); rest = REST; if (fresh) setTimeout(() => { if (game === g) toast(`${KEEPER.name} has new items`); }, 1800);
@@ -319,5 +329,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && gam
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
 $('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#fxl').innerHTML = `<span>Effects</span>${fxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
-buttons(); title(); requestAnimationFrame(frame);
+buttons(); title(); document.body.classList.remove('loading'); requestAnimationFrame(frame);
 window.cinderroad = { get game() { return game; }, photos, view, advance, play }; // for testing in the console

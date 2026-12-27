@@ -94,7 +94,7 @@ export class View {
     if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h;
   }
   // The one size of the board: as near as possible while the whole road, the cave and the core fit between the menus. It is also the farthest anyone can zoom out.
-  // The full size of the caves and the core counts (CAVE, CORE), and so do the places for towers beside the road. The wave panel is at the top on an upright phone, at the lower left on tablets and computers. There the board may use the corner above it; below `hole` it stays to the right.
+  // The full size of the caves and the core counts (CAVE, CORE), and so do the places for towers beside the road and the head of a boss on it (5 high). The wave panel is at the top on an upright phone, at the lower left on tablets and computers. There the board may use the corner above it; below `hole` it stays to the right.
   home() { this.frame(); this.untouched = true; }
   frame(keep = false) { // keep = only work out the farthest distance, leave the camera where the player put it
     const c = this.camera, o = this.controls, tall = this.tall, was = keep && [c.position.clone(), o.target.clone()]; if (!keep) { this.slid.set(0, 0, 0); this.slideTo.set(0, 0, 0); }
@@ -102,7 +102,7 @@ export class View {
     const x0 = tall ? 8 : (left?.right || 210) + 4, x1 = W - 8, y0 = tall && phone ? Math.max(top, left?.bottom || 0, 164) + 2 : top + 4, y1 = (tall && !phone ? Math.min(low, box('#next')?.top || low) : low) - 4; // the free part of the screen
     const hole = tall ? 1e9 : phone ? -1e9 : Math.min(box('#next')?.top || H, H - 550) - 4; // the panel grows with the waves, up to 550 pixels
     const from = tall ? [0.66, 0.75, 0] : [0, 0.79, 0.613], P = []; // upright phones look along the road, from the core towards the cave
-    if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]);
+    if (this.map) { for (const p of this.map.paths) { for (const [x, z] of p.pts) { for (const s of [-1.3, 1.3]) P.push([x, 0, z + s]); if (!tall) P.push([x, 5, z]); } const [x, z] = p.pts[0]; P.push([x, 3, z]); } const [x, z] = this.map.paths[0].pts.at(-1); P.push([x, 3.5, z], [x + (tall ? 2 : 3), 0, z]);
       { const add = (list, [x, z]) => { for (const [a, h, b] of list) P.push([x + a, h, z - b], [x + a, h, z + b]); }; for (const p of this.map.paths) add(CAVE, p.pts[0]); add(CORE, this.gateAt || [x, z]);
         const spots = []; for (let q = 0; q < COLS; q++) for (let r = 0; r < ROWS; r++) if (this.map.buildable(q, r) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => this.map.isRoad(q + a, r + b))) spots.push([q, r]);
         for (const i of [0, 1]) for (let n = 0; n < COLS; n++) { const line = spots.filter(p => p[i] === n).sort((p, q) => p[1 - i] - q[1 - i]); if (line.length) for (const [q, r] of [line[0], line.at(-1)]) for (const s of [-0.7, 0.7]) P.push([cellX(q) + s, 0, cellZ(r) + s]); } } // and the places for towers beside the road: the outermost of every row and column
@@ -115,7 +115,7 @@ export class View {
       return Math.max((b - a) / (x1 - 8), (b - low) / (x1 - x0), (g - e) / (y1 - y0));
     };
     const settle = t => { for (let n = 0; n < 6; n++) if (centre(t) > 1.002 && n > 4) return false; return true; }, nearest = t => { let near = 30, away = phone ? 150 : 130; for (let i = 0; i < 10; i++) { d = (near + away) / 2; settle(t) ? away = d : near = d; } return away; };
-    const [at, dist] = (tall || phone ? [0.5] : [0.5, 0.25, 0]).map(t => [t, nearest(t)]).reduce((m, q) => q[1] < m[1] * 0.99 ? q : m); d = dist; settle(at); settle(at); // near the top more of the board clears the panel
+    const tries = (tall || phone ? [0.5] : [0.5, 0.4, 0.3, 0.2, 0.1, 0]).map(t => [t, nearest(t)]), best = Math.min(...tries.map(q => q[1])), [at, dist] = tries.find(q => q[1] <= best * 1.04); d = dist; settle(at); settle(at); // near the top more of the board clears the panel; the place nearest the middle that costs little size wins
     put(); this.far = d; this.grow = Math.min(1.35, Math.max(1, 13 * 2 * d * Math.tan(c.fov * Math.PI / 360) / H)); // on a small screen the creatures are drawn a little larger, or nobody could tell them apart
     this.rest = o.target.clone(); o.maxDistance = d; this.sky.reach = P.reduce((m, p) => Math.max(m, V.set(...p).applyMatrix4(c.matrixWorldInverse).z * -1), 0); this.sky.apply();
     if (keep) { c.position.copy(was[0]); o.target.copy(was[1]); } if (o.enabled) o.update();

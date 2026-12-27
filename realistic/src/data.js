@@ -6,26 +6,26 @@ export const cellZ = r => (r - (ROWS - 1) / 2) * CELL;
 
 // Roads are lists of corners in [column, row] cells, from cave to gate. Two roads means two caves.
 // blocked: cells that hold scenery. river: a stream (water or lava) that cannot be built on; the road bridges it.
-// hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers.
+// hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers. 'mini' does the same for the two mini bosses alone.
 export const MAPS = {
   vale: {
-    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.81, crowd: 0.8, early: 0.885, stage: [-14.2, 5.6],
+    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.79, crowd: 0.8, mini: 1.1, early: 0.885, ease: { elf: 0.97, veil: 0.98, mage: 1.03, dwarf: 0.98 }, stage: [-14.2, 5.6],
     roads: [[[-1, 2], [6, 2], [6, 6], [2, 6], [2, 11], [9, 11], [9, 3], [14, 3], [14, 10], [18, 10], [18, 5], [21, 5]]],
     blocked: [[0, 0], [3, 0], [12, 0], [20, 1], [21, 2], [0, 4], [8, 10], [0, 9], [0, 12], [12, 13], [6, 13], [16, 1], [11, 8], [16, 13], [20, 12], [21, 9], [17, 3], [12, 5]],
   },
   bridges: {
-    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.43, crowd: 1.5, early: 0.945, stage: [-15.4, 5.4],
+    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.36, crowd: 1.5, mini: 1.25, early: 0.945, ease: { elf: 0.97, veil: 0.98, mage: 1.03, dwarf: 0.97 }, stage: [-15.4, 5.4],
     roads: [[[-1, 2], [19, 2], [19, 6], [2, 6], [2, 11], [21, 11]]],
     blocked: [[0, 0], [5, 0], [15, 0], [21, 0], [0, 4], [21, 4], [0, 8], [21, 8], [16, 13], [4, 13], [7, 4], [16, 9]],
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.75, crowd: 0.1, early: 0.69, ease: { dwarf: 0.97 }, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.79, crowd: 0.3, early: 0.69, ease: { human: 0.97, mage: 1.02 }, stage: [-0.6, 1.4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
   pass: {
-    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.22, crowd: 1, early: 0.9, stage: [-18.4, 5],
+    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.41, crowd: 1, mini: 1.08, early: 0.9, ease: { elf: 0.97, veil: 0.97, dwarf: 0.99 }, stage: [-18.4, 5],
     roads: [[[-1, 4], [13, 4], [13, 10], [6, 10], [6, 1], [18, 1], [18, 7], [21, 7]]],
     blocked: [[0, 0], [3, 1], [0, 2], [2, 6], [21, 1], [20, 3], [21, 10], [0, 12], [4, 12], [20, 13], [9, 12], [10, 2], [15, 3], [8, 8], [12, 13], [19, 10], [16, 5], [4, 8]],
     river: { kind: 'lava', width: 1.7, pts: [[20, 34], [17, 19], [16, 13], [16, 9], [14.5, 7], [11.5, 7], [9.6, 6.4]] },
@@ -226,10 +226,10 @@ export const CREEPS = {
   gorrund: { name: 'Gorrund Twice-Fed', boss: true, mini: true, minion: 'boar', hp: 40, speed: 1.35, coin: 22, armor: 0.3, ward: 0.1, size: 2.6, tag: 'Calls helpers' },
   aldous: { name: 'Ser Aldous the Oathless', boss: true, mini: true, minion: 'outcast', hp: 45, speed: 1.3, coin: 24, armor: 0.45, ward: 0.25, size: 2.5, tag: 'Calls helpers' },
   // Final bosses, one per map: vast health, slow walk, no resistance to slows or stuns, helpers every few seconds, and a turn at 66% and 33% health.
-  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 105, speed: 0.72, coin: 30, armor: 0.25, ward: 0.25, size: 3, tag: 'Calls helpers' },
-  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 120, speed: 0.75, coin: 30, armor: 0.15, ward: 0.35, size: 2.7, tag: 'Calls helpers' },
-  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 127.5, speed: 0.55, coin: 30, armor: 0.25, ward: 0.15, size: 2.9, tag: 'Calls helpers' },
-  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 135, speed: 0.68, coin: 30, armor: 0.25, ward: 0.3, size: 2.9, tag: 'Calls helpers' },
+  vorrakh: { name: 'Vorrakh, the Pale Antler', boss: true, final: true, minion: 'stag', hp: 97, speed: 0.72, coin: 30, armor: 0.25, ward: 0.25, size: 3, tag: 'Calls helpers' },
+  ithrune: { name: 'Ithrune, the River Mother', boss: true, final: true, minion: 'serpent', hp: 112, speed: 0.75, coin: 30, armor: 0.15, ward: 0.35, size: 2.7, tag: 'Calls helpers' },
+  grull: { name: 'Grull Two-Skulls', boss: true, final: true, minion: 'wolf', hp: 114, speed: 0.55, coin: 30, armor: 0.25, ward: 0.15, size: 2.9, tag: 'Calls helpers' },
+  azhgar: { name: 'Azhgar, the Ember Tyrant', boss: true, final: true, minion: 'imp', hp: 126, speed: 0.68, coin: 30, armor: 0.25, ward: 0.3, size: 2.9, tag: 'Calls helpers' },
 };
 
 // What a boss does when its health first falls to these shares. Each share triggers once, even if one blow skips past it.
@@ -330,10 +330,12 @@ export const WAVES = [
 export const waveHp = n => 19 * (1 + 0.18 * (n - 1) + 0.01 * (n - 1) ** 2) * 1.055 ** (n - 1);
 // A map can start gently: 'early' is the health of everything up to wave 10, bosses too. It climbs back to normal by wave 20.
 export const earlyHp = (n, map) => { const e = MAPS[map].early ?? 1; return e + (1 - e) * Math.min(1, Math.max(0, (n - 10) / 10)); };
-// A clan that struggles on a map meets slightly weaker foes there: 'ease' is their share of the usual health.
+// A clan that struggles on a map meets slightly weaker foes there, and one that has it too easy slightly stronger ones: 'ease' is their share of the usual health.
 export const easeHp = (map, clan) => MAPS[map].ease?.[clan] ?? 1;
 // Late waves: ordinary creeps gain extra health step by step from wave 11 to 18, up to the map's 'crowd' share. Bosses and their helpers do not.
-export const crowdHp = (n, map) => 1 + MAPS[map].crowd * Math.min(1, Math.max(0, (n - 10) / 8));
+// 'PRESS' evens the waves out: line-ups that used to fall at the first towers get more health, so that they too come close to the gate.
+export const PRESS = { 11: 1.6, 12: 1.6, 13: 1.7, 14: 1.7, 15: 1.05, 16: 1.6, 17: 1.85, 18: 1.2, 19: 1.1, 20: 1.5, 21: 1.7, 22: 1.5, 23: 1.4, 24: 1.6, 25: 1.4, 26: 1.5, 27: 0.95, 28: 1.4, 29: 1.5 };
+export const crowdHp = (n, map) => (1 + MAPS[map].crowd * Math.min(1, Math.max(0, (n - 10) / 8))) * (PRESS[n] || 1);
 // Surge: after the second mini boss every wave brings a random 5-20% more ordinary creeps. They share the wave's usual coins, so the total stays the same.
 export const SURGE = { from: 21, min: 0.05, max: 0.2 };
 export function surgeList(list, roll) { // roll: 0..1. Returns the longer list, each entry with the share of its coins that one creep still pays

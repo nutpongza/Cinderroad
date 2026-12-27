@@ -7,7 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>/*CSS*/</style>
 </head>
-<body data-screen="title">
+<body data-screen="title" class="loading">
+<script>onerror = () => { const b = document.body; if (b.classList.contains("loading")) { b.classList.add("failed"); document.querySelector("#loading span").textContent = "The game could not start here. It needs a browser with 3D graphics (WebGL 2)."; } }; const loaded = k => document.body.style.setProperty("--load", k);</script>
 <canvas id="scene" aria-label="Battlefield"></canvas>
 <div id="floats" aria-hidden="true"></div>
 
@@ -21,6 +22,7 @@
   <div id="gfx" class="setting"></div>
   <div id="fxl" class="setting"></div>
   <div id="tunes" class="setting"></div>
+  <div id="loading" role="status"><span>Loading the road</span><i></i></div>
   <div class="row"><button id="begin" class="main">Hold the road</button><button id="resume" hidden></button></div>
 </main>
 
@@ -31,12 +33,12 @@
     <span id="count" class="stat" title="Towers built"><b id="towers"></b></span>
     <span id="wave"></span>
     <button id="shopbtn" data-act="shop" aria-expanded="false" title="Shop and bag (S)"><b>Shop</b><i hidden></i></button>
+    <div id="boss" role="group" aria-label="Boss" hidden><b></b><small></small><span></span><i></i></div>
     <span class="tools">
       <button data-act="speed" title="Game speed (F)"></button><button data-act="pause"></button>
       <button data-act="view" aria-label="Reset camera"></button><button data-act="mute"></button><button data-act="help" aria-label="Help and menu"></button>
     </span>
   </header>
-  <div id="boss" role="status" hidden><b></b><span></span><i></i></div>
   <button id="paused" data-act="pause"><b>Paused</b><span></span></button>
   <aside id="left"><div id="tip" role="status"></div><div id="next" role="button" tabindex="0" title="Show or hide details"></div><button id="go" class="main" data-act="go"></button><button id="power" data-act="power" disabled><b></b><span></span><kbd>Q</kbd></button></aside>
   <aside id="panel" aria-label="Tower" hidden></aside>
@@ -46,8 +48,11 @@
 <div id="cast" aria-hidden="true"></div>
 <p id="toast" role="status"></p>
 <div id="dialog" role="dialog" aria-modal="true" aria-label="Message" hidden></div>
+<script>loaded(0.15)</script>
 <script type="application/json" id="sounds">/*SOUNDS*/</script>
+<script>loaded(0.4)</script>
 <script type="text/plain" id="bodies">/*BODIES*/</script>
+<script>loaded(0.85)</script>
 <script>/*JS*/</script>
 <!-- Animals: Microsoft Rocketbox, https://github.com/microsoft/Microsoft-Rocketbox
 MIT License
