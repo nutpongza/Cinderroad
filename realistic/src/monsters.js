@@ -321,6 +321,7 @@ const STOUT = { hip: [0.18, 0.52], kneeAt: [0.3, 0.04], ankleAt: [0.09, -0.02], 
 const rider = o => fiend({ legs: 'boot', skin: '#2c2a2e', hump: 0.35, claw: '#1c1a1c', ...o, J: { ...HUMAN, ...o.J } }); // a man, or what is left of one
 const flamingMane = ({ k, J, b }, color, n = 7, s = 1) => { const [ny, nz] = J.neckAt, [hy, hz] = J.headAt, [cy, cz] = J.chest; for (let i = 0; i < n; i++) { const t = i / (n - 1), z = hz - 0.05 - (hz - cz + 0.2) * t, y0 = t < 0.4 ? hy + (ny - hy) * t / 0.4 : ny + (cy - ny) * (t - 0.4) / 0.6, [x, y] = surface(b, 0, y0, z, 0, 1, 0, 0.5); k.flame(color, x, y + 0.03 * s, z - 0.05, 0.13 * s, (0.24 - 0.08 * t) * s); } };
 /* ---------- who they are ---------- */
+export { skyWing, HEAD, horn };
 export const MONSTERS = {
   // --- Elf: what the old forest turned into
   outcast: () => fiend({ skin: '#6e6250', dark: '#2e2820', pale: '#8a7a5e', m: 0.74, gaunt: 1, hump: 0.75, hs: 1.05, hand: 1.35, head: HEAD.stag({ rack: 0.72, moss: '#4f5c30' }), cloth: '#4a4630', J: { hip: [0.13, 0.94], kneeAt: [0.54, 0.13], ankleAt: [0.2, -0.09], sh: [0.33, 1.46, 0.06], elbow: 0.42, wrist: 0.82, neckAt: [1.5, 0.17], headAt: [1.56, 0.35], spine: 1.08, chest: 1.26, lean: 0.22 }, more: ({ k, b, bg }) => { veins(k, b, bg, 9, '#7fe8d0', { where: (x, y, z) => z > 0.08 && y > 1.08 && y < 1.4, r: 0.008, step: 0.04, seed: 6 }); mane(k, bg, 2200, furs('#3a3024'), ([x, y, z]) => y > 1.36 && z < 0.12 ? [x, -0.7, -0.8, 0.13] : null, 0.0065); } }),

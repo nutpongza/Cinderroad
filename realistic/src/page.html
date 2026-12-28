@@ -15,8 +15,11 @@
 <main id="title">
   <h1>Cinderroad</h1>
   <p class="lead">Six clans want the same road. Thirty waves want it more.</p>
+  <div id="modes" role="radiogroup" aria-label="Choose how to play"></div>
+  <nav id="extras" aria-label="Cards, quests and ranking"></nav>
   <div id="clans" role="radiogroup" aria-label="Choose your clan"></div>
   <div id="maps" role="radiogroup" aria-label="Choose your map"></div>
+  <section id="modenote"></section>
   <p id="mapnote" aria-live="polite"></p>
   <section id="about" aria-live="polite"></section>
   <div id="gfx" class="setting"></div>
@@ -25,6 +28,7 @@
   <div id="loading" role="status"><span>Loading the road</span><i></i></div>
   <div class="row"><button id="begin" class="main">Hold the road</button><button id="resume" hidden></button></div>
 </main>
+<main id="lobby" hidden></main>
 
 <div id="hud">
   <header id="top">
@@ -40,7 +44,7 @@
     </span>
   </header>
   <button id="paused" data-act="pause"><b>Paused</b><span></span></button>
-  <aside id="left"><div id="tip" role="status"></div><div id="next" role="button" tabindex="0" title="Show or hide details"></div><button id="go" class="main" data-act="go"></button><button id="power" data-act="power" disabled><b></b><span></span><kbd>Q</kbd></button></aside>
+  <aside id="left"><div id="tip" role="status"></div><div id="next" role="button" tabindex="0" title="Show or hide details"></div><button id="go" class="main" data-act="go"></button><div id="rival" role="group" aria-label="Your rival" hidden></div><div id="sends" role="group" aria-label="Send monsters" hidden></div><button id="power" data-act="power" disabled><b></b><span></span><kbd>Q</kbd></button></aside>
   <aside id="panel" aria-label="Tower" hidden></aside>
   <aside id="shop" aria-label="Shop" hidden></aside>
   <nav id="build" aria-label="Build a tower"></nav>

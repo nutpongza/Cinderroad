@@ -10,9 +10,9 @@ const hash = n => { const v = sin(n * 127.1) * 43758.5; return v - floor(v); };
 const toward = (now, goal, step) => now + clamp(goal - now, -step, step);
 
 // Turns that do not follow the target. Everything else looks where it shoots.
-const FREE = new Set(['hammer', 'chapel', 'censer', 'still', 'volley', 'star', 'toll', 'wisp', 'thorn', 'reaper']);
+const FREE = new Set(['hammer', 'chapel', 'censer', 'still', 'volley', 'star', 'toll', 'wisp', 'thorn', 'reaper', 'titan', 'tempest', 'meteor']);
 // [kick back, tip up, sway in the wind] for a head with no act of its own.
-const HEAD = { mortar: [0.1, 0.04, 0], bombard: [0.14, 0.05, 0], crossbow: [0.05, 0.03, 0], rivet: [0.05, 0.03, 0], needler: [0.1, 0.05, 0], tar: [0.16, 0.07, 0], banshee: [0.16, 0.14, 0], pipe: [0.16, 0.12, 0], bone: [0.12, 0.12, 0.012], moonbow: [0.16, 0.3, 0.05], hawk: [0.03, 0.12, 0.02], moonwell: [0.08, 0, 0], hex: [0.12, 0.1, 0.02] };
+const HEAD = { mortar: [0.1, 0.04, 0], bombard: [0.14, 0.05, 0], crossbow: [0.05, 0.03, 0], rivet: [0.05, 0.03, 0], needler: [0.1, 0.05, 0], tar: [0.16, 0.07, 0], banshee: [0.16, 0.14, 0], pipe: [0.16, 0.12, 0], bone: [0.12, 0.12, 0.012], moonbow: [0.16, 0.3, 0.05], hawk: [0.03, 0.12, 0.02], moonwell: [0.08, 0, 0], hex: [0.12, 0.1, 0.02], dragon: [0.1, 0.1, 0.02], sunbow: [0.16, 0.06, 0] };
 
 const ACT = {
   hammer(p, h, v, q, u) { // steam lifts the block, then lets it fall; it strikes on the very moment the ground shakes
@@ -36,6 +36,23 @@ const ACT = {
     p.limb.forEach((l, i) => { l.rotation.y = (i ? 1 : -1) * bend * -1; }); p.cord.forEach((c, i) => { const s = i ? 1 : -1, x = 0.9 * cos(bend) - 0.44 * sin(bend) * 0.6, tx = s * (0.12 + x), tz = 0.62 - 0.44 - 0.9 * sin(bend); c.position.set(tx, 0.3, tz); c.rotation.set(0, Math.atan2(-tx, z - tz), 0); c.scale.set(1, 1, Math.hypot(tx, z - tz)); });
     const on = f > 8 || f > 0.35; p.harpoon[0].visible = on; p.harpoon[0].position.z = z + 0.42 - (f > 8 ? 0 : (1 - ease((f - 0.35) / 0.4)) * 0.5); p.winch[0].rotation.x = -draw * 7;
   },
+  sunbow(p, h, v, q) { // as the harpoon thrower, but the string is light
+    const f = q.f, load = f > 8 ? 1 : ease((f - 0.3) / max(0.5, q.beat * 0.72)), draw = f > 8 ? 1 : max(1 - (f < 0.05 ? f / 0.05 : 1), load), z = 0.16 - 0.6 * draw + (f < 0.6 ? sin(f * 60) * exp(-f * 9) * 0.05 : 0), bend = 0.16 * draw;
+    p.limb.forEach((l, i) => { l.rotation.y = (i ? -1 : 1) * bend; }); p.cord.forEach((c, i) => { const s = i ? 1 : -1, tx = s * (0.08 + cos(bend) - 0.42 * sin(bend)), tz = 0.62 - 0.42 * cos(bend) - sin(bend); c.position.set(tx, 0.32, tz); c.rotation.set(0, Math.atan2(-tx, z - tz), 0); c.scale.set(1, 1, Math.hypot(tx, z - tz)); });
+    const on = f > 8 || f > 0.35; p.harpoon[0].visible = on; p.harpoon[0].position.z = z + 0.42 - (f > 8 ? 0 : (1 - ease((f - 0.35) / 0.4)) * 0.5);
+  },
+  dragon(p, h, v, q) { // it breathes, folds and stirs its wings, and rears up to spit fire
+    const roar = q.f < 0.7 ? 1 - ease((q.f - 0.25) / 0.45) : q.foe && q.wait < 0.25 ? 0.6 * ease(1 - q.wait / 0.25) : 0, k = q.m.spring('roar', roar, 2.4, 0.6, q.dt), beat = 0.07 * sin(q.T * 1.3 + q.s) + 0.03 * sin(q.T * 2.9); h.scale.setScalar(1 + 0.012 * sin(q.T * 1.6 + q.s)); if (!q.foe) v.glance = (hash(floor(q.T * 0.3 + q.s)) - 0.5) * 1.8;
+    p.wing.forEach((w, i) => { const s = i ? 1 : -1; w.rotation.set(-0.5 - 0.35 * k, s * (0.5 - 0.5 * k), s * (0.62 + beat + 0.3 * k + 0.2 * k * sin(q.T * 14))); }); if (p.jaw) p.jaw[0].rotation.x = 0.04 + 0.5 * k;
+  },
+  meteor(p, h, v, q, u) { // it hangs there, turning; it dips as it throws, and glows up again
+    const k = q.m.spring('dip', q.f < 0.25 ? 1 : 0, 2, 0.4, q.dt); h.position.y = u.y + 0.06 * sin(q.T * 0.9 + q.s) - 0.18 * k; h.rotation.y += q.dt * (0.35 + (q.foe ? 0.7 * (1 - clamp(q.wait / q.beat)) : 0)); h.scale.setScalar(1 - 0.12 * k); p.belt[0].rotation.y -= q.dt * 1.3;
+  },
+  titan(p, h, v, q, u) { // rises slowly, comes down at once, on the very moment the ground shakes
+    const top = 0.55, low = -0.42, fall = q.foe && q.wait < 0.14 ? ((0.14 - q.wait) / 0.14) ** 2 : 0, f = q.f; const y = f < 0.2 ? low : f < 9 ? low + (top - low) * ease((f - 0.2) / min(1.1, q.beat * 0.7)) : 0.1 + 0.04 * sin(q.T * 0.8 + q.s);
+    v.drop = toward(v.drop ?? 0.1, y + (low - y) * fall, q.dt * (fall || f < 0.2 ? 16 : 2.4)); h.position.y = u.y + v.drop; let d = (q.foe ? Math.atan2(q.foe.x - q.x, q.foe.z - q.z) : h.rotation.y) - h.rotation.y; d = Math.atan2(sin(d), cos(d)); h.rotation.y += d * min(1, q.dt * 4);
+  },
+  tempest(p, h, v, q, u) { const k = q.foe ? 1 - clamp(q.wait / q.beat) : 0, b = q.f < 0.2 ? 1 - q.f / 0.2 : 0; v.rev = (v.rev || 0.6) + ((0.6 + 6 * k * k) - (v.rev || 0.6)) * min(1, q.dt * 5); h.rotation.y += q.dt * 0.5; h.position.y = u.y + 0.03 * sin(q.T * 1.1 + q.s); h.scale.setScalar(1 + 0.1 * b); p.hoop[0].rotation.y += q.dt * v.rev; p.hoop[1].rotation.x += q.dt * v.rev * 1.4; p.hoop[1].rotation.z += q.dt * 0.4; },
   hurler(p, h, v, q) { // the arm flies up against the crossbar, shudders, and is wound down with a new stone
     const f = q.f, up = -2.02, down = -0.88, go = q.foe && q.wait < 0.09 ? ease(1 - q.wait / 0.09) * 0.8 : 0, a = f < 0.3 ? up + sin(f * 46) * exp(-f * 11) * 0.12 : f < 9 ? up + (down - up) * ease((f - 0.3) / max(0.4, q.beat * 0.62)) : down;
     v.arm = toward(v.arm ?? down, a + (up - a) * go, q.dt * 24); p.arm[0].rotation.x = v.arm; p.load[0].visible = f > min(0.75, q.beat * 0.55);
@@ -64,7 +81,7 @@ function gun(p, q, throw_, back, lie) { // the barrel jumps back in its cradle a
 // u: the model's loose parts. v: what we remember about this tower. t: the tower in the rules, or null for one that is only on show.
 export function operate(u, v, t, foe, T, dt) {
   const h = u.head, m = u.mover ??= new Mover(t ? t.id : h.id % 40), shot = v.fired === 0; v.fired = (v.fired ?? 9) + dt;
-  const q = { m, T, dt, shot, foe, f: v.fired, s: m.seed % 6.28, wait: t ? max(0, t.cd) : 9, beat: t ? 1 / t.stats.rate : 1, near: foe && t ? clamp(Math.hypot(foe.x - t.x, foe.z - t.z) / t.stats.range) : 0.5 }, k = HEAD[u.type];
+  const q = { m, T, dt, x: t?.x, z: t?.z, shot, foe, f: v.fired, s: m.seed % 6.28, wait: t ? max(0, t.cd) : 9, beat: t ? 1 / t.stats.rate : 1, near: foe && t ? clamp(Math.hypot(foe.x - t.x, foe.z - t.z) / t.stats.range) : 0.5 }, k = HEAD[u.type];
   if (!FREE.has(u.type)) { // swings round with some weight
     if (foe && t) v.aim = Math.atan2(foe.x - t.x, foe.z - t.z); const goal = foe || v.glance === undefined ? v.aim || 0 : (v.aim || 0) + v.glance; let d = goal - (v.yaw ??= goal); d = Math.atan2(sin(d), cos(d)); v.turn = ((v.turn || 0) + d * 260 * dt) / (1 + 26 * dt + 260 * dt * dt); v.yaw += v.turn * dt; h.rotation.order = 'YXZ'; h.rotation.y = v.yaw;
   }

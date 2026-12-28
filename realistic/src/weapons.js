@@ -21,6 +21,8 @@ const SHOTS = {
   vial: { shot: 'flask', trail: '#c3cfa0', w: 0.06, tk: 1, thin: 0.45, hit: 'acid', c: '#c8e07a' },
   needler: { shot: null, trail: '#eef4f8', w: 0.024, thin: 0.9, hit: 'steel', c: '#e8f0f6', 1: { trail: '#ffe2a0', w: 0.03, c: '#ffe2a0' } },
   crucible: { shot: null, trail: '#ff9a4a', w: 0.18, tk: 4, thin: 0.75, hit: 'brew', c: '#ffa040', lit: 'slag', 0: { trail: '#c8d84a', c: '#d8e060' } },
+  sunbow: { shot: 'bolt', trail: '#ffdc7a', w: 0.07, thin: 0.9, hit: 'steel', c: '#ffe6a0', lit: 'light', 1: { w: 0.11 } },
+  meteor: { shot: 'rock', trail: '#ff7a2a', w: 0.3, tk: 4, thin: 0.85, hit: 'star', c: '#ff9a4a', lit: 'flame', 1: { trail: '#ffc04a' } },
   rivet: { shot: 'bolt', trail: '#ffa050', w: 0.026, thin: 0.8, hit: 'steel', c: '#ffb070', 1: { w: 0.045 } },
   bombard: { shot: 'ball', trail: '#7a746c', w: 0.2, tk: 1, thin: 0.7, hit: 'shell', c: '#ffa050' },
   hex: { shot: null, trail: '#7a4a70', w: 0.24, tk: 1, thin: 0.55, hit: 'hex', c: '#8a5478', lit: 'mist', s: 0.32, 1: { trail: '#a8a4ae', hit: 'ice', c: '#b8b4c0' } },
@@ -68,6 +70,8 @@ export class Arms extends Battle {
       case 'hurler': this.flames(x, y + 0.4, z, 3, 0.32 * big, '#ff7a22', 0.12); f.sparks(x, y + 0.4, z, SPARK, 3, 3); return this.smoke(x, y + 0.4, z, '#2e2824', 2, 0.3, 0.7);
       case 'furnace': f.sparks(x, y, z, '#ff9a3a', 6, 4, { up: 1.2 }); this.flash(x, y, z, '#ff8a3a', 0.6 * big, 0.12); f.light(x, y, z, '#ff7a22', 24); return this.smoke(x, y + 0.2, z, '#4a423c', 2, 0.3, 0.6);
       case 'crucible': f.sparks(x, y + 0.5, z, s.c, 7, 4.5, { up: 1.2 }); this.flash(x, y + 0.5, z, '#ffc06a', 0.7 * big, 0.12); f.light(x, y + 1, z, '#ffb04a', 28); return this.column(x, y + 0.6, z, 0.4, 3, '#8a7a66', 0.35);
+      case 'sunbow': this.flash(x, y, z, '#ffe6a0', 0.7 * big, 0.12); f.light(x, y, z, '#ffd070', 26); f.sparks(x, y, z, '#ffe0a0', 5, 4, { wide: 0.6 }); return this.dust(t.x, t.z, 0.6);
+      case 'meteor': f.sparks(x, y, z, '#ffb060', 9 * big, 5, { up: 1.2 }); this.flash(x, y, z, '#ff9a4a', 0.9 * big, 0.12); f.light(x, y, z, '#ff8a3a', 30); return this.flames(x, y, z, 4, 0.36 * big, '#ff8a32', 0.3);
       case 'tar': this.dust(t.x, t.z, 0.5); f.sparks(x, y, z, SPARK, 2, 3); return this.smoke(x, y, z, '#b8a890', 1, 0.18, 0.6, { alpha: 0.35 });
       case 'hawk': this.feathers(x, y, z, '#ece9de', 2); return;
       case 'vial': for (let i = f.many(2); i-- > 0;) f.puff('drop', x, y, z, { vx: R(-0.8, 0.8), vz: R(-0.8, 0.8), vy: 1.4, g: 9, size: 0.05, life: 0.45, color: '#c3dc6a', glow: 0.2 }); return;
@@ -113,6 +117,7 @@ export class Arms extends Battle {
         const c = p === 1 ? '#ff9a48' : '#ffb868'; this.roll(x, z, r, big, '#6a625a', 0); this.ringOf(9, x, z, r * 0.4, (a, b, o) => f.puff('flame', a, 0.25, b, { vx: Math.cos(o) * r * 1.1, vz: Math.sin(o) * r * 1.1, vy: R(0.5, 1.3), drag: 2.2, size: R(0.3, 0.55) * big, grow: 1.3, life: R(0.35, 0.6), color: c, glow: 0.7, tall: 1.3 }));
         f.mark('blow', x, z, r, dust, 0.6, { from: 0.2, glow: 0, alpha: 0.35 }); f.mark('scorch', x, z, r * 0.8, '#ff7a2a', 1.6, { glow: 0, alpha: 0.5 }); f.sparks(x, 1.7, z, SPARK, 6, 4, { up: 1.3 }); if (rich) this.column(x, 2, z, 0.5, 2, '#6a625a', 0.3); f.light(x, 1.8, z, '#ffcf90', 28); return;
       }
+      case 'titan': this.slam(x, z, r * 0.95, 1.7); this.ringOf(p === 0 ? 11 : 7, x, z, r * (p === 0 ? 0.85 : 0.7), (a, b) => f.spike(a, b, R(0.4, 0.95) * big, '#7a7672', 0.8, 0.5)); this.flash(x, 0.8, z, '#8ae0ff', 0.7 * big, 0.12); f.light(x, 1, z, '#6ad8ff', 26); this.view.shake = Math.max(this.view.shake, 0.09); return;
       case 'brute': this.slam(x, z, r * 0.9, 1.4); if (p === 0) this.ringOf(7, x, z, r * 0.75, (a, b) => f.spike(a, b, R(0.35, 0.8), soil, 0.7, 0.5)); this.view.shake = Math.max(this.view.shake, 0.07); return;
       case 'drum': // each beat makes the ground jump
         for (let i = 0; i < 2; i++) f.after(i * 0.14, () => { f.mark('blow', x, z, r * (0.75 + i * 0.25), dust, 0.5, { from: 0.25, glow: 0, alpha: 0.5 - i * 0.15 }); this.ringOf(5, x, z, r * (0.4 + i * 0.3), (a, b) => this.debris(a, 0.12, b, soil, 1, 0.05, 0.4, 2.4)); });
@@ -141,8 +146,8 @@ export class Arms extends Battle {
   whirl(x, z, r, color, big) { const o = R(TAU), pts = [], q = Math.min(r * 0.6, 2.2); for (let i = 0; i <= 14; i++) { const a = o + i / 14 * 5.4; pts.push([x + Math.cos(a) * q, 0.9 + Math.sin(a) * 0.15, z + Math.sin(a) * q]); } this.fx.ribbon(pts, color, 0.12 * big, 0.2, { alpha: 0.35, glow: 0.3, taper: 0.8 }); this.dust(x, z, r * 0.7); }
   pierce(e) {
     const { tower: t } = e, f = this.fx, a = this.muzzle(t), Y = e.air ? 3 : 0.7, b = [e.x, Y, e.z], L = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, ux = (b[0] - a[0]) / L, uz = (b[2] - a[2]) / L, big = 0.85 + t.level * 0.15, on = (k, w = 0) => [a[0] + (b[0] - a[0]) * k + R(-w, w), a[1] + (b[1] - a[1]) * k + R(-w, w) * 0.4, a[2] + (b[2] - a[2]) * k + R(-w, w)];
-    if (t.type === 'pipe') { // burning oil under pressure: narrow and bright at the nozzle, broad, rolling and smoky at the end
-      const hot = t.path === 1 ? '#ffd9a0' : '#ff9a40', n = f.many(13), T = 0.34; this.flash(...a, '#ffc070', 0.5, 0.12); f.light(a[0] + ux * 1.5, a[1], a[2] + uz * 1.5, '#ff8a2a', 32);
+    if (t.type === 'pipe' || t.type === 'dragon') { // burning oil under pressure: narrow and bright at the nozzle, broad, rolling and smoky at the end
+      const hot = t.type === 'dragon' && t.path === 1 ? '#8ae0ff' : t.path === 1 ? '#ffd9a0' : '#ff9a40', n = f.many(13), T = 0.34; this.flash(...a, '#ffc070', 0.5, 0.12); f.light(a[0] + ux * 1.5, a[1], a[2] + uz * 1.5, '#ff8a2a', 32);
       for (let i = 0; i < n; i++) { const w = i / n * 0.28, v = L / T * R(0.8, 1.5), far = i / n; f.after(w, () => f.puff(far > 0.35 && i % 3 === 0 ? 'blaze' : 'flame', ...a, { vx: ux * v + R(-0.8, 0.8), vz: uz * v + R(-0.8, 0.8), vy: (b[1] - a[1]) / T * 0.8 + R(-0.2, 0.8), drag: 2.4, size: R(0.16, 0.24) * big, grow: 4, life: R(0.4, 0.6), color: far > 0.35 && i % 3 === 0 ? '#3a332e' : hot, glow: far > 0.35 && i % 3 === 0 ? 0 : 0.9, alpha: 0.85 })); }
       for (const k of [0.45, 0.75, 1]) f.after(k * 0.3, () => { const q = on(k, 0.2); f.mark('scorch', q[0], q[2], 0.6 * big, '#ff6a1a', 2, { glow: 0, alpha: 0.7 }); if (f.level.rich) this.column(q[0], 0.7, q[2], 0.4, 1, '#3f3833', 0.35); }); return;
     }
@@ -153,7 +158,7 @@ export class Arms extends Battle {
     for (let i = f.many(5); i-- > 0;) f.puff('haze', ...on(R(), 0.1), { vy: 0.25, vx: 0.2, size: R(0.2, 0.36), grow: 2, life: R(0.6, 1), color: c, alpha: 0.35, glow: 0.45 });
   }
   chain(e) {
-    const f = this.fx, t = e.tower, star = t.type === 'star', k = 1 + (t.level - 1) * 0.25, c = t.type === 'still' ? '#9fe6da' : '#a8c4f4', P = e.pts;
+    const f = this.fx, t = e.tower, star = t.type === 'star', k = 1 + (t.level - 1) * 0.25, c = t.type === 'tempest' ? '#b0dcff' : t.type === 'still' ? '#9fe6da' : '#a8c4f4', P = e.pts;
     for (let i = 1; i < P.length; i++) { const a = P[i - 1], b = P[i], A = [a[0], a[2], a[1]], B = [b[0], b[2], b[1]]; f.after((i - 1) * 0.04, () => {
       if (star) { const m = [(A[0] + B[0]) / 2, Math.max(A[1], B[1]) + 0.7, (A[2] + B[2]) / 2]; const arc = Array.from({ length: 10 }, (_, n) => { const u = n / 9; return A.map((v, j) => v * (1 - u) ** 2 + 2 * u * (1 - u) * m[j] + B[j] * u * u); }); f.ribbon(arc, '#bfe6cf', 0.13 * k, 0.5, { alpha: 0.45, kind: 1, glow: 0.7 }); f.ribbon(arc, '#f4fff8', 0.022 * k, 0.3, { alpha: 0.7 }); this.mist(...B, '#bfe6cf', 2, 0.32 * k); return this.flash(...B, '#dff5e8', 0.45 * k, 0.2); }
       f.bolt(A, B, c, 0.05 * k * (t.type === 'shaman' && t.path === 1 ? 1.5 : 1) * (1 - i * 0.04), 0.2, 0.4); this.flash(...B, '#dfeaff', 0.4 * k, 0.08); f.sparks(...B, '#cfe0ff', 3, 4); if (B[1] < 2) { f.mark('scorch', B[0], B[2], 0.5, '#ff8a3a', 1.4, { glow: 0, alpha: 0.7 }); this.smoke(...B, '#8a8884', 1, 0.22, 0.4, { alpha: 0.3 }); }
@@ -162,7 +167,7 @@ export class Arms extends Battle {
   }
   hitBy(c, t, y) { // one foe is struck
     const f = this.fx, a = t.form.attack, s = this.styleOf(t); if (a === 'melee') return;
-    if (a === 'pierce') return t.type === 'pipe' ? this.flames(c.x, y, c.z, 1, 0.3, '#ff8a32', 0.15) : t.type === 'bone' ? this.debris(c.x, y, c.z, '#d8cfb4', 2, 0.05, 1.6, 2, { long: 2 }) : this.mist(c.x, y, c.z, '#bfe0d0', 1.5, 0.3);
+    if (a === 'pierce') return t.type === 'pipe' || t.type === 'dragon' ? this.flames(c.x, y, c.z, 1, 0.3, '#ff8a32', 0.15) : t.type === 'bone' ? this.debris(c.x, y, c.z, '#d8cfb4', 2, 0.05, 1.6, 2, { long: 2 }) : this.mist(c.x, y, c.z, '#bfe0d0', 1.5, 0.3);
     if (a === 'pulse') { if (t.type === 'volley' || t.type === 'banshee') return this.flames(c.x, y, c.z, 1, 0.3, t.type === 'volley' ? '#ffc880' : '#8a50d8', 0.15); return this.smoke(c.x, y * 0.6, c.z, this.earth()[1], 1, 0.22, 0.7, { alpha: 0.3 }); }
     this.impact(s.hit, c.x, y, c.z, s.c, 1 + (t.level - 1) * 0.2, c, t);
   }
@@ -181,6 +186,7 @@ export class Arms extends Battle {
     switch (s.hit) {
       case 'shell': this.explode(x, y, z, r * 1.02, { land, k: big }); this.view.shake = Math.max(this.view.shake, 0.1); if (land && t.path === 1) f.mark('crack', x, z, r * 0.9, soil, 2.6, { glow: 0, from: 0.7 }); return;
       case 'sky': this.explode(x, y, z, r * 0.95, { land, k: big, fire: 6 }); return;
+      case 'star': this.explode(x, y, z, r * 1.05, { land, k: big * 1.15, fire: 8 }); this.flames(x, y, z, 5, r * 0.26, '#ff8a32', r * 0.4); this.view.shake = Math.max(this.view.shake, 0.12); if (land) f.mark('crack', x, z, r * 0.9, '#3a2418', 3, { glow: 0.3, from: 0.7 }); return;
       case 'slag': // molten iron splashes, sticks and goes on glowing
         this.flash(x, y + 0.2, z, '#ffb060', r * 0.5, 0.1); f.sparks(x, y + 0.2, z, '#ff9a3a', 13 * big, 5.5, { up: 0.9, size: 1.5, life: 1.3 }); this.flames(x, y, z, 5, r * 0.28 * big, '#ff7a22', r * 0.35); if (land) f.mark('scorch', x, z, r * 0.85, '#ff7a22', 3, { glow: 0 }); f.after(0.1, () => this.column(x, y + 0.3, z, r * 0.32, 3, '#4a413a')); return f.light(x, y + 1, z, '#ff7a22', 28);
       case 'carcass': this.debris(x, y, z, '#5a2a26', 5, 0.12, 3.4, 4.6); this.debris(x, y, z, '#d3c7a4', 3, 0.06, 3, 5, { long: 2.2 }); for (let i = f.many(3); i-- > 0;) f.puff('blaze', x + R(-0.3, 0.3), y + 0.2, z + R(-0.3, 0.3), { vx: R(-1.5, 1.5), vz: R(-1.5, 1.5), vy: R(0.6, 1.8), drag: 3, size: r * R(0.24, 0.34) * big, grow: 1.9, life: R(0.5, 0.8), color: '#332c28', alpha: 0.95 }); f.sparks(x, y + 0.2, z, SPARK, 6, 5); if (land) { this.dust(x, z, r * 0.9); this.plume(x, z, 2, soil, 0.7); f.mark('splat', x, z, r * 0.7, '#2a1512', 2.4, { glow: 0, alpha: 0.8 }); } return;
@@ -231,6 +237,10 @@ export class Arms extends Battle {
       case 'hammer': if (this.often(dt, 1.6)) drift(pick([-0.34, 0.34]), 2.85, -0.14, 0.12, '#e2dfda', 0.38); break;
       case 'smith': if (this.often(dt, 1.4)) f.sparks(t.x + R(-0.2, 0.2), 1.1 * S, t.z + 0.66, SPARK, 1, 1.8); if (this.often(dt, 1)) drift(0, 2.6, -0.64, 0.16, '#6a625a'); break;
       case 'hurler': if (this.often(dt, 1)) drift(0, 1.6, 0, 0.14, '#3a322c'); break;
+      case 'dragon': if (this.often(dt, 1.2)) drift(0, 2.6, 0.4, 0.13, '#5a504a', 0.4); if (this.often(dt, 1)) f.sparks(t.x + R(-0.5, 0.5), 0.8, t.z + R(-0.5, 0.5), '#ff8a3a', 1, 1.4, { up: 1.2 }); break;
+      case 'meteor': if (this.often(dt, 5)) near(0.25, 0.1, { kind: 'flame', vy: 1.2, size: 0.3, grow: 0.4, life: 0.6, color: '#ff8a32', glow: 0.9, tall: 1.5 }); if (this.often(dt, 2)) f.sparks(t.x, 1.6 * S, t.z, '#ffb060', 1, 1.5); break;
+      case 'tempest': if (this.often(dt, 1.4)) { const a = 0.5 + Math.floor(R(3)) * 2.094; f.bolt([t.x, 2.2 * S, t.z], [t.x + Math.sin(a) * 0.76 * S, 2.1 * S, t.z + Math.cos(a) * 0.76 * S], '#b0dcff', 0.022, 0.12, 0.2); } break;
+      case 'sunbow': if (this.often(dt, 1.2)) near(0.5, 0.2, { kind: 'mote', vy: 0.3, size: 0.11, life: 1.6, color: '#ffe6a0', glow: 1, alpha: 0.8 }); break;
       case 'drum': case 'brute': break;
     }
   }

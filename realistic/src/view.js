@@ -213,7 +213,7 @@ export class View {
     this.stage?.removeFromParent(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
     if (show) {
       this.stage = new THREE.Group();
-      CLANS[show].towers.forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
+      (this.cast || CLANS[show].towers).forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
       this.units.add(this.stage);
       const wide = this.camera.aspect > 1.05;
       const [x, z] = this.map.stage; this.stage.position.set(x, 0, z);
@@ -332,7 +332,7 @@ export class View {
   // Makes shapes before they are needed, a few milliseconds per frame, so nothing has to be built in the middle of a fight.
   prepare(game) {
     if (!this.clan) return;
-    for (const t of CLANS[this.clan].towers) if (!warmTower(t, this.clan)) return;
+    for (const t of game?.deck || CLANS[this.clan].towers) if (!warmTower(t, this.clan)) return;
     if (game) for (const t of comingUp(game)) if (!warm(t)) return;
   }
   syncCreeps(game, live, dt) {

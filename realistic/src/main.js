@@ -1,4 +1,5 @@
 // Ties rules, graphics and interface together.
+import { makeCreep } from './models.js';
 import { loadPhotos } from './surface.js';
 import { Game, MODES, getMap } from './sim.js';
 import { View, QUALITY, EFFECTS } from './view.js';
@@ -6,9 +7,15 @@ import { air } from './surface.js';
 import { itemIcon, towerIcon, attrIcon, coinIcon } from './icons.js';
 import { KEEPER, say, tile, idOf, detail, shopHtml, dragging } from './shop.js';
 import { play, unlock, setMuted, setEar, ambience, music, setMusic, silence } from './audio.js';
+import { Profile } from './profile.js';
+import { Net } from './net.js';
+import { Match, Bot, SKILL, send, packWait, packOpen, arenaMap } from './arena.js';
+import { ARENA, LEFT, PACKS, deckOf, packOf, swap, buyCard, canUse, claim, ready as claims, count, record, arcadePay, arenaPay, eloShift, rankOf, boardKey, flowOf } from './cards.js';
+import { cardsHtml, questsHtml, rankHtml, rankKey, sendHtml, money, purse, glyph, esc } from './lobby.js';
+import { hash } from './sim.js';
 import { SURGE, MAPS, CLANS, TOWERS, GEAR, FAMILIES, ATTRS, CREEPS, WAVES, PATHS, POWERS, POWER_WAIT, SUMMON, TURNS, WEATHER, WEATHER_WAVES, weatherAt, MAX_RANK, LEVELS, MAX_TOWERS, EXTRA_SLOT, REST, COLS, ROWS, CELL, START_LIVES } from './data.js';
 
-const $ = s => document.querySelector(s), SAVE = 'cinderroad-real-save-1', BEST = 'cinderroad-real-best-1', GFX = 'cinderroad-real-gfx-1', FXL = 'cinderroad-real-fx-1', TUNES = 'cinderroad-real-music-1';
+const $ = s => document.querySelector(s), SAVE = 'cinderroad-real-save-1', BEST = 'cinderroad-real-best-1', GFX = 'cinderroad-real-gfx-1', FXL = 'cinderroad-real-fx-1', TUNES = 'cinderroad-real-music-1', RUN = 'cinderroad-real-arcade-1', MODE = 'cinderroad-real-mode-1', DUEL = 'cinderroad-real-duel-1';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const ICON = {
   tower: 'M6 3h3v2h2V3h2v2h2V3h3v6l-2 2v7h2v3H6v-3h2v-7L6 9z', sword: 'M19 3l2 2-10 11-3-3zM6 13l5 5-2 1-1-1-3 3-2-2 3-3-1-1z', bolt: 'M13 2L5 14h5l-1 8 9-13h-6z', eye: 'M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z', star: 'M12 2l3 7 7 .6-5.400 4.700L18.300 22 12 18l-6.300 4 1.700-7.700L2 9.600 9 9z',
@@ -23,15 +30,38 @@ let fxl = store.get(FXL), fxChosen = !!EFFECTS[fxl]; if (!fxChosen) fxl = gfx; /
 const VOLUME = { off: ['Off', 0], soft: ['Soft', 0.26], full: ['Full', 0.5] }; let tunes = store.get(TUNES); if (!VOLUME[tunes]) tunes = 'full'; setMusic(VOLUME[tunes][1]);
 const view = new View($('#scene'), gfx, fxl);
 const photos = new Promise(done => addEventListener('load', () => loadPhotos().catch(() => {}).then(done))); // plain surfaces are fine if a browser cannot read them
+let match = null, run = null; // the Arena match or the ranked run that is being played, if any
 let game = null, clan = 'elf', map = 'vale', placing = null, picked = null, slotOpen = null, speed = 1, paused = false, rest = null, muted = false, acc = 0, rev = -1, hover = null;
 let danger = 0; // 1 while a boss is on the road, 2 for the final boss
 let shopping = false, armed = null, look = null, talk = '', face = null; // the shop: open or not, the item in hand, the item pointed at, what the peddler says
 
 /* ---------- title screen ---------- */
+const KINDS = { campaign: ['Campaign', '30 waves'], arcade: ['Arcade', 'Ranked run'], arena: ['Arena', 'Beat a rival'] };
+const chose = { mode: 'campaign', board: 's', foe: 'live', ...store.get(MODE) }; if (!KINDS[chose.mode]) chose.mode = 'campaign'; if (!['s', 'c'].includes(chose.board)) chose.board = 's'; if (chose.foe !== 'live' && !SKILL[chose.foe]) chose.foe = 'live';
+const profile = new Profile(() => refresh()), net = new Net(); let code = '', screen = null, cardsAt = { kind: 'tower', clan: 'elf', sel: null }, rankAt = { board: 's', map: 'vale', span: 'week' }, rows = null, why = null, offBoard = null;
+const icons = { cards: 'M4 5l9-2 3 14-9 2zM15 4l5 1-2 14-2 .5z', quests: 'M6 2h12v20l-6-3-6 3zM9 7v2h6V7zm0 4v2h6v-2z', rank: 'M7 3h10v2h4v4a5 5 0 01-5 4.500A5 5 0 0113 16v2h4v3H7v-3h4v-2a5 5 0 01-3-2.500A5 5 0 013 9V5h4zM5 7v2a3 3 0 002 2.700V7zm14 0h-2v4.700A3 3 0 0019 9z' };
+function showMode() { // the part of the title screen that depends on how you play
+  const p = profile.p, m = chose.mode, n = claims(p); document.body.dataset.mode = m;
+  const html = (el, h) => { if (el.dataset.was !== h) { const k = el.contains(document.activeElement) && document.activeElement.dataset.key; el.innerHTML = el.dataset.was = h; if (k) el.querySelector(`[data-key="${k}"]`)?.focus({ preventScroll: true }); } };
+  html($('#modes'), Object.entries(KINDS).map(([k, [a, b]]) => `<button role="radio" data-act="playMode" data-id="${k}" data-key="pm-${k}" aria-checked="${k === m}"><b>${a}</b><span>${b}</span></button>`).join(''));
+  html($('#extras'), [['cards', 'Cards'], ['quests', 'Quests'], ['rank', 'Ranking']].map(([k, t]) => `<button data-act="screen" data-id="${k}" data-key="x-${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${icons[k]}"/></svg><b>${t}</b>${k === 'quests' && n ? `<i aria-label="${n} to collect">${n}</i>` : ''}</button>`).join('') + `<span class="purse">${purse(p)}</span>`);
+  const best = m === 'arcade' && p.best[boardKey(map, chose.board === 'c')], live = !!net.room, foe = live ? chose.foe : chose.foe === 'live' ? 'normal' : chose.foe;
+  html($('#modenote'), m === 'arcade' ? `<div class="modes seg" role="group" aria-label="Board">${[['s', 'Standard'], ['c', 'With cards']].map(([k, t]) => `<button data-act="playBoard" data-id="${k}" data-key="pb-${k}" aria-pressed="${k === chose.board}">${t}</button>`).join('')}</div><p>${chose.board === 's' ? "Your clan's own six towers and no cards, so the chances are equal." : 'Your own deck, special towers and card levels.'} The run goes on until the gate falls, and later waves score more.${best ? ` <b>Your best here: ${best.score.toLocaleString('en')}, wave ${best.wave}.</b>` : ''}</p>`
+    : m === 'arena' ? `<div class="modes foes" role="group" aria-label="Rival">${[['live', 'Live player'], ...Object.entries(SKILL).map(([k, s]) => [k, `Computer: ${s.name.toLowerCase()}`])].map(([k, t]) => `<button data-act="playFoe" data-id="${k}" data-key="pf-${k}" aria-pressed="${k === foe}" ${k === 'live' && !live ? 'disabled' : ''}>${t}</button>`).join('')}</div>${foe === 'live' ? `<label>Word shared with a friend <input id="code" data-key="code" maxlength="16" autocomplete="off" autocapitalize="off" placeholder="leave empty for anyone"></label>` : ''}<p>Both hold the same road. Send monsters with Souls, which gather by themselves; coins are only for towers. Whoever falls first loses.${live ? '' : ' Live matches need this page open on Claude, with you signed in.'} <b>Rating ${p.elo}, ${rankOf(p.elo)}.</b></p>` : '');
+  if ($('#code') && $('#code').value !== code) $('#code').value = code;
+  $('#maps').hidden = $('#mapnote').hidden = m === 'arena'; $('#begin').textContent = { campaign: 'Hold the road', arcade: 'Start ranked run', arena: foe === 'live' ? 'Find a rival' : 'Fight the computer' }[m];
+  const b = $('#resume'), s = m === 'campaign' ? store.get(SAVE) : m === 'arcade' ? store.get(RUN)?.save : null; b.hidden = !s; if (s) b.textContent = `Continue ${CLANS[s.clan].name}, ${MAPS[s.map]?.name || MAPS.vale.name}, wave ${s.wave + 1}`;
+}
+addEventListener('input', e => { if (e.target.id === 'code') { code = e.target.value; } });
+const refresh = () => { if (!game) { showMode(); if (screen) showScreen(); } };
+function openScreen(id) { screen = id; offBoard?.(); offBoard = null; if (id === 'cards') cardsAt = { ...cardsAt, clan, sel: null }; if (id === 'rank') { rankAt = { ...rankAt, map, board: chose.mode === 'arena' ? 'elo' : chose.board }; follow(); } $('#lobby').hidden = !id; document.body.classList.toggle('lobby', !!id); if (id) { showScreen(); $('#lobby').scrollTop = 0; $('#lobby [data-act=leave]').focus({ preventScroll: true }); } }
+function follow() { offBoard?.(); rows = why = null; offBoard = net.board(rankKey(rankAt, profile.p.wk), (r, w) => { if (r) { rows = r; why = null; } else if (!rows) why = w; if (screen === 'rank') showScreen(); }); }
+function showScreen() { const q = $('#lobby'), y = q.scrollTop, k = q.contains(document.activeElement) && document.activeElement.dataset.key, p = profile.p; q.innerHTML = screen === 'cards' ? cardsHtml(p, cardsAt) : screen === 'quests' ? questsHtml(p) : rankHtml(p, rankAt, rows, why, net); q.scrollTop = y; if (k) q.querySelector(`[data-key="${k}"]`)?.focus({ preventScroll: true }); }
+
 function title() {
-  game = null; rest = null; placing = picked = slotOpen = null; openShop(false); document.body.dataset.screen = 'title';
+  if (match && !match.over) endMatch('lost', true); match?.rival.leave?.(); match = run = null; game = null; rest = null; placing = picked = slotOpen = null; openShop(false); document.body.dataset.screen = 'title';
   $('#dialog').hidden = true; showClan(clan);
-  const s = store.get(SAVE), b = $('#resume'); b.hidden = !s; if (s) b.textContent = `Continue ${CLANS[s.clan].name}, ${MAPS[s.map]?.name || MAPS.vale.name}, wave ${s.wave + 1}`;
+  profile.tick(); showMode();
 }
 const bestKey = () => map === 'vale' ? clan : `${map}:${clan}`; // draft 1 only had the vale, so its records keep their old key
 const SIZE = `0 0 ${COLS * CELL} ${ROWS * CELL}`, line = pts => pts.map(([x, z]) => `${(x + COLS * CELL / 2).toFixed(1)},${(z + ROWS * CELL / 2).toFixed(1)}`).join(' ');
@@ -45,7 +75,7 @@ function showClan(id, mapId = map) {
   $('#clans').innerHTML = Object.entries(CLANS).map(([k, v]) => `<button role="radio" aria-checked="${k === id}" tabindex="${k === id ? 0 : -1}" data-clan="${k}" style="--c:${v.color}"><b>${v.name}</b><span>${v.style}</span></button>`).join('');
   $('#maps').innerHTML = Object.entries(MAPS).map(([k, v]) => `<button role="radio" aria-checked="${k === map}" tabindex="${k === map ? 0 : -1}" data-map="${k}">${miniMap(k)}<b>${v.name}</b><span>${v.level}</span></button>`).join('');
   $('#mapnote').textContent = `${MAPS[map].note} Final boss: ${CREEPS[MAPS[map].boss].name}.`;
-  $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul><li><b class="pow">${POWERS[id].name}</b> ${POWERS[id].note}</li>${c.towers.map(t => `<li class="tower">${towerIcon(t)}<div><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</div></li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]}${best[bestKey()] > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</p>` : ''}`;
+  if (!game) showMode(); $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul><li><b class="pow">${POWERS[id].name}</b> ${POWERS[id].note}</li>${c.towers.map(t => `<li class="tower">${towerIcon(t)}<div><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</div></li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]}${best[bestKey()] > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</p>` : ''}`;
 }
 // Both pickers work the same way: click, or move with the arrow keys.
 for (const [box, attr, list, choose] of [['#clans', 'clan', CLANS, k => showClan(k)], ['#maps', 'map', MAPS, k => showClan(clan, k)]]) {
@@ -53,14 +83,51 @@ for (const [box, attr, list, choose] of [['#clans', 'clan', CLANS, k => showClan
   $(box).onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset[attr]); };
   $(box).onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const k = Object.keys(list), i = k.indexOf(attr === 'clan' ? clan : map); go(k[(i + d + k.length) % k.length]); };
 }
-$('#begin').onclick = () => start(null);
-$('#resume').onclick = () => start(store.get(SAVE));
+$('#begin').onclick = () => ({ campaign: () => start(null), arcade: () => { const old = store.get(RUN); if (old && !old.sure) { store.set(RUN, { ...old, sure: true }); return dialog(`<h2>Start again?</h2><p>You have a run at wave ${old.save.wave + 1} that is not finished. Its points stay in the ranking, but it cannot be continued after this.</p><button data-act="newRun" class="main">Start a new run</button><button data-act="shutDialog">Go back</button>`); } startRun(null); }, arena: () => chose.foe === 'live' && net.room ? findRival() : meetBot(SKILL[chose.foe] ? chose.foe : 'normal') })[chose.mode]();
+$('#resume').onclick = () => chose.mode === 'arcade' ? startRun(store.get(RUN)) : start(store.get(SAVE));
 
-function start(save) {
+/* ---------- arcade ---------- */
+function startRun(old) { // the week and the map decide the luck, so everyone meets the same waves
+  if (old && old.mid) { old.save.lives -= LEFT; if (old.save.lives <= 0) { store.set(RUN, null); showMode(); return dialog(`<h2>The gate has fallen</h2><p>The run was left in the middle of a wave, and that costs ${LEFT} gate strength. There was not enough left. Your points of ${old.save.score.toLocaleString('en')} stay in the ranking.</p><button data-act="shutDialog" class="main">Back</button>`); } }
+  const p = profile.p, cards = old ? old.cards : chose.board === 'c'; run = { cards, week: old ? old.week : p.wk, paid: old?.paid || { mc: 0, tc: 0 }, mid: false };
+  start(old?.save || null, { mode: 'arcade', seed: hash(`arcade:${run.week}:${map}`), ...(cards ? { deck: deckOf(p, clan), cards: { ...p.tower } } : {}) }); if (old?.mid) toast(`Left in the middle of a wave: ${LEFT} gate strength lost`, true); keepRun(false);
+}
+const keepRun = mid => { run.mid = mid; if (!mid) run.save = game.serialize(); store.set(RUN, run); };
+/* ---------- arena ---------- */
+let unseek = null, hunt = 0; const stopHunt = () => { hunt++; unseek?.(); unseek = null; };
+function findRival() {
+  unlock(); stopHunt(); const my = hunt, t0 = Date.now(); let others = 0; const word = code.trim().toLowerCase().slice(0, 16);
+  dialog(`<h2>Looking for a rival</h2><p id="hunt" role="status"></p><p class="note">${word ? 'Your friend has to use the same word.' : 'This finds anyone who is looking right now.'} Your rival sees your name.</p><button data-act="shutDialog" class="main">Stop looking</button><button data-act="botInstead">Fight the computer instead</button>`);
+  const say = () => { if (my !== hunt) return clearInterval(tick); const s = Math.floor((Date.now() - t0) / 1000), el = $('#hunt'); if (el) el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. ${others ? `${others} other${others > 1 ? 's' : ''} looking.` : s < 15 ? 'Nobody else is looking yet.' : 'Nobody else is looking. The computer is ready if you do not want to wait.'}`; }, tick = setInterval(say, 500); say();
+  unseek = net.seek(word, async pair => {
+    if (my !== hunt) return; clearInterval(tick); if ($('#hunt')) $('#hunt').textContent = 'Found one. Getting the road ready.'; const p = profile.p, seed = hash(pair.name); await new Promise(ok => setTimeout(ok, 60)); showClan(clan, arenaMap(seed)); await photos;
+    const pack = packOf(p), r = await net.meet(pair, { ready: true, clan, elo: p.elo, levels: Object.fromEntries(pack.map(id => [id, p.monster[id]])), lives: START_LIVES, wave: 0, towers: 0 }).catch(() => null);
+    if (my !== hunt) return void r?.leave(); if (!r) return findRival(); fight(r, seed);
+  }, n => { others = n; });
+}
+function meetBot(skill) { stopHunt(); const seed = (Math.random() * 2 ** 31) | 0, m = arenaMap(seed); showClan(clan, m); fight(Object.assign(new Bot(seed, m, skill), { skillId: skill }), seed); }
+function fight(rival, seed) {
+  hunt++; unseek = null; const p = profile.p, pack = packOf(p), levels = { ...p.monster }; match = null; start(null, { mode: 'arena', seed, deck: deckOf(p, clan), cards: { ...p.tower } });
+  if (rival.live) store.set(DUEL, { elo: rival.elo }); // closing the page in the middle of a live match is a defeat, counted at the next visit
+  match = new Match(game, rival, levels); match.pack = pack; match.news = (id, d) => { const c = CREEPS[id], n = d * PACKS[id].n; toast(`${rival.name} sends ${n > 1 ? n + ' ' : ''}${c.name.split(',')[0]}`, true); play({ t: 'summon' }); };
+  document.body.classList.add('duel'); speed = 1; rest = ARENA.rest + 3; $('#sends').innerHTML = sendHtml(pack, levels); $('#rival').innerHTML = `<b></b><span class="r1">${icon('heart')}<i></i></span><span class="r2"></span><span class="cash souls">${glyph('souls')}<i></i><em></em></span>`; $('#rival b').textContent = rival.name; for (const q of ['#sends', '#rival']) $(q).hidden = false; buttons(); render(); tick(); view.home();
+  toast(`${rival.name} leads the ${CLANS[rival.clan].name}${rival.bot ? ', computer' : ''}. First wave in ${rest} seconds`);
+}
+function endMatch(how, left) { // left: given up by leaving
+  const r = match.rival, p = profile.p, g = game; if (match.done) return; match.done = true; if (r.live) store.set(DUEL, null); match.over ||= how; const won = how === 'won', shift = r.bot || how === 'void' ? 0 : eloShift(p.elo, r.elo, how === 'draw' ? null : won), pay = how === 'void' ? { mc: 0, tc: 0 } : arenaPay(won, g.wave, r.bot); if (left && r.live) { g.fell = g.age; r.tell(g, true); }
+  p.elo = Math.max(0, p.elo + shift); if (!r.bot && how !== 'void') { if (won) p.win++; else if (how === 'lost') p.lose++; } p.mc += pay.mc; p.tc += pay.tc; tally(); if (how !== 'void') { count(p, 'matches'); if (won) count(p, 'wins'); } count(p, 'sends', Object.values(g.sent || {}).reduce((a, b) => a + b, 0)); profile.save(); net.post(p); r.leave?.(); if (left) return;
+  const T = { won: ['The road is yours', r.gone ? `${r.name} has left the match.` : `${r.name} fell in wave ${r.wave}. You were in wave ${g.wave}.`], lost: ['The gate has fallen', `${r.name} held longer: wave ${r.wave}, with ${r.lives} gate strength left.`], draw: ['Both gates fell', 'At the same moment. Nobody wins.'], void: ['Connection lost', 'The match does not count.'] }[how];
+  play({ t: won ? 'won' : 'lost' }); dialog(`<h2>${T[0]}</h2><p>${esc(T[1])}</p>${shift ? `<p>Rating ${p.elo} (${shift > 0 ? '+' : ''}${shift}), ${rankOf(p.elo)}.</p>` : ''}${how === 'void' ? '' : `<p class="paid">Earned ${money('tc', pay.tc)} ${money('mc', pay.mc)}</p>`}<button data-act="rematch" class="main">${r.bot ? 'Fight again' : 'Find another rival'}</button><button data-act="menu">Back to the title</button>`);
+}
+// Quest counters: what has happened since the last count.
+const done = { kills: 0, casts: 0, bosses: 0, finals: 0 }; function tally() { const p = profile.p; if (!game) return; done.kills = game.kills - (game.told || 0); game.told = game.kills; for (const k in done) if (done[k]) { count(p, k, done[k]); done[k] = 0; } }
+
+function start(save, how = {}) {
+  if (match && !match.over) endMatch('lost', true); if (match) match.rival.leave?.(); match = null; if (how.mode !== 'arcade') run = null; document.body.classList.remove('duel'); $('#sends').hidden = $('#rival').hidden = true; openScreen(null); for (const k in done) done[k] = 0;
   unlock(); if (save) showClan(save.clan, MAPS[save.map] ? save.map : 'vale');
-  view.reset(null); game = new Game(clan, { save, map }); rev = -1; paused = false; acc = 0; danger = 0; rest = null; picked = placing = slotOpen = null; openShop(false);
+  view.reset(null); game = new Game(clan, { save, map, ...how }); game.told = game.kills; rev = -1; paused = false; acc = 0; danger = 0; rest = null; picked = placing = slotOpen = null; openShop(false);
   document.body.dataset.screen = 'game'; buttons(); $('#power b').textContent = POWERS[clan].name; $('#power').title = POWERS[clan].note; $('#dialog').hidden = true;
-  $('#build').innerHTML = CLANS[clan].towers.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}${d.limit ? `. Limit ${d.limit}` : ''}"><kbd>${i + 1}</kbd>${towerIcon(t)}<b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}${d.limit ? `, limit ${d.limit}` : ''}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
+  $('#build').innerHTML = game.deck.map((t, i) => { const d = TOWERS[t]; return `<button data-act="place" data-id="${t}" aria-pressed="false" title="${d.note}${d.limit ? `. Limit ${d.limit}` : ''}"><kbd>${i + 1}</kbd>${towerIcon(t)}<b>${d.name}</b><span>${d.note}</span><i>${d.type === 'magic' ? 'Magic' : 'Physical'}${d.air ? '' : ', ground only'}${d.limit ? `, limit ${d.limit}` : ''}</i>${price(d.cost, `data-cost="${d.cost}"`)}</button>`; }).join('');
   render(); tick(); view.home(); // after the menus are filled in, because the board fills the space between them
   if (!save) toast(`Pick a tower below, then ${coarse.matches ? 'tap' : 'click'} a square beside the road`);
 }
@@ -72,14 +139,14 @@ const small = matchMedia('(max-width:760px),(max-height:480px)'); // phones, as 
 function toast(msg, warn) { const t = $('#toast'); t.textContent = msg; t.className = warn ? 'on warn' : 'on'; settleToast(); clearTimeout(toastT); toastT = setTimeout(quiet, 3200); }
 function settleToast() {
   const s = $('#toast').style, R = q => $(q).getBoundingClientRect(), box = (r, high) => { s.left = r.left + 'px'; s.top = r.top + 'px'; s.width = r.width + 'px'; s.minHeight = high + 'px'; s.maxWidth = 'none'; s.translate = 'none'; };
-  if (small.matches) { const r = R(placing ? '#tip' : '#next'); return box(r, Math.min(r.height, 46)); }
+  if (small.matches && !(match && flat.matches && !placing)) { const r = R(placing ? '#tip' : '#next'); return box(r, Math.min(r.height, 46)); }
   if (!$('#boss').hidden) { const r = R('#boss'); return box({ left: r.left - 8, top: 5, width: r.width + 16 }, 46); }
   const a = R('#shopbtn').right, b = R('#top .tools').left; s.left = (a + b) / 2 + 'px'; s.top = '8px'; s.width = s.minHeight = ''; s.maxWidth = Math.max(180, b - a - 20) + 'px'; s.translate = '-50%';
 }
 let toastT; const quiet = () => { $('#toast').className = ''; };
 function floatText(x, y, z, text, cls) { if ($('#floats').childElementCount > 40) return; const [l, t] = view.project(x, y, z), s = document.createElement('span'); s.textContent = text; s.className = cls; s.style.left = l + 'px'; s.style.top = t + 'px'; s.onanimationend = () => s.remove(); $('#floats').append(s); }
 function traits(b) { return [b.from && CLANS[b.from].name, b.boss && 'Boss', b.air && 'Flying', b.armor >= 0.25 && 'Armoured', b.ward >= 0.25 && 'Warded', b.tag].filter(Boolean).join(', '); }
-const coarse = matchMedia('(pointer:coarse)');
+const coarse = matchMedia('(pointer:coarse)'), flat = matchMedia('(max-height:480px) and (orientation:landscape)');
 let aim = null; // touch: the square chosen by the first tap. A second tap there, or the Build button, builds
 function setPlacing(id) {
   aim = null; placing = placing === id ? null : id; if (placing) { openShop(false); picked = null; slotOpen = null; view.select(null); }
@@ -104,7 +171,7 @@ function pick(t) { if (t) openShop(false); if (t) quiet(); picked = t; slotOpen 
 function render() { // full redraw of panels; runs only when the rules change
   rev = game.rev;
   const { n, mini } = game.round, w = game.roundList(), sky = WEATHER[game.weather], left = WEATHER_WAVES - (Math.max(1, n) - 1) % WEATHER_WAVES, then = WEATHER[weatherAt(n + left)], resting = game.phase === 'build';
-  const label = $('#wave').textContent = mini ? 'Mini boss round' : n > WAVES.length ? `Endless wave ${n}` : `Wave ${n} / ${WAVES.length}`;
+  const label = $('#wave').textContent = run ? `${mini ? 'Mini boss' : `Wave ${n}`}, ${game.score.toLocaleString('en')} pts` : match ? `Wave ${n}` : mini ? 'Mini boss round' : n > WAVES.length ? `Endless wave ${n}` : `Wave ${n} / ${WAVES.length}`;
   $('#next').innerHTML = `<h2>${resting ? 'Coming next' : 'On the road'}<small>${label}</small></h2>` + w.map(([t, c]) => { const b = CREEPS[t], k = traits(b); return `<p class="${b.boss ? 'boss' : ''}"><b>${c > 1 ? c + ' ' : ''}${b.name.replace(/,.*/, '<em>$&</em>')}</b>${k ? `<span>${k}</span>` : ''}</p>`; }).join('') + (game.surge ? `<p class="surge"><b>+${game.surge}% creeps</b><span>Same total coins</span></p>` : '') + `<p class="sky"><b>${sky.name}</b><span>${sky.note}</span><i>${then.name} from wave ${n + left}</i></p>`;
   $('#go').disabled = !resting; $('#towers').textContent = `${game.towers.length}/${MAX_TOWERS}`; $('#count').classList.toggle('low', game.full());
   document.body.classList.toggle('placing', !!placing); $('#tip').innerHTML = placing ? tip(TOWERS[placing]) : '';
@@ -148,6 +215,7 @@ function tick() { ticked = 0; // text updates, about ten times a second
   set($('#coins'), String(game.coins)); set($('#lives'), String(game.lives));
   $('#gate').classList.toggle('low', game.lives <= 5);
   for (const el of document.querySelectorAll('[data-cost]')) { const poor = +el.dataset.cost > game.coins, b = el.closest('button'); if (b.classList.contains('poor') !== poor) b.classList.toggle('poor', poor); }
+  if (match) duel(set);
   const pw = $('#power'), wait = Math.ceil(game.powerCd), ready = game.phase === 'wave' && !wait; if (pw.disabled === ready) pw.disabled = !ready;
   set($('#power span'), wait ? `Ready in ${wait}s` : ready ? 'Ready' : 'Use during a wave'); pw.style.setProperty('--r', 1 - game.powerCd / POWER_WAIT);
   const clock = rest === null ? '' : ` (${Math.ceil(rest)})`, r = game.round; set($('#go'), game.phase !== 'build' ? (r.mini ? 'Mini boss on the road' : 'Wave in progress') : `${r.mini ? 'Fight mini boss' : `Start wave ${r.n}`}${clock}`);
@@ -159,7 +227,22 @@ function tick() { ticked = 0; // text updates, about ten times a second
     if (bar.dataset.of !== boss.type) { bar.dataset.of = boss.type; $('#boss i').innerHTML = (boss.b.turn?.at || []).map(k => `<u style="left:${k * 100}%"></u>`).join(''); } }
   if (picked) set($('#tally'), `${picked.kills} kills, ${Math.round(picked.dealt).toLocaleString('en')} damage dealt.`);
 }
+function duel(set) { // the rival's numbers, the Souls, and which packs can go
+  const N = $('#next'), t = rest === null || game.phase !== 'build' ? '' : `Starts in ${Math.ceil(rest)} s`; if ((N.dataset.in || '') !== t) t ? N.dataset.in = t : delete N.dataset.in; if (flat.matches) set($('#wave'), `Wave ${game.phase === 'build' ? game.wave + 1 : game.wave}${t ? `, ${Math.ceil(rest)} s` : ''}`); // a phone on its side has no room for the wave panel
+  const r = match.rival; set($('#rival .r1 i'), String(r.lives)); $('#rival').classList.toggle('low', r.lives <= 5); set($('#rival .r2'), `Wave ${r.wave}`); set($('#rival .souls i'), String(Math.floor(game.souls))); set($('#rival .souls em'), `+${flowOf(game.wave).toFixed(1)}/s`);
+  for (const b of $('#sends').children) { const id = b.dataset.id, open = packOpen(game, id), w = Math.max(0, packWait(game, id)), off = !open || w > 0 || game.souls < PACKS[id].cost || !!match.over; if (b.disabled !== off) b.disabled = off; b.style.setProperty('--r', w / ARENA.cool); const t = open ? '' : `Wave ${PACKS[id].wave}`; if (b.dataset.wait !== t) { b.dataset.wait = t; b.classList.toggle('shut', !!t); } }
+}
 const ACT = {
+  playMode: id => { chose.mode = id; store.set(MODE, chose); showMode(); }, playBoard: id => { chose.board = id; store.set(MODE, chose); showMode(); }, playFoe: id => { chose.foe = id; store.set(MODE, chose); showMode(); },
+  screen: id => { play({ t: 'pick' }); openScreen(id); }, leave: () => { const k = screen; openScreen(null); showMode(); $(`#extras [data-id=${k}]`)?.focus({ preventScroll: true }); },
+  cardKind: id => { cardsAt.kind = id; cardsAt.sel = null; showScreen(); }, cardClan: id => { cardsAt.clan = id; cardsAt.sel = null; showScreen(); }, card: id => { cardsAt.sel = cardsAt.sel === id ? null : id; play({ t: 'pick' }); showScreen(); $('#lobby .detail').scrollIntoView({ block: 'nearest' }); },
+  slotCard: i => { const p = profile.p, { kind, clan: c, sel } = cardsAt, mon = kind === 'monster'; if (!sel) { cardsAt.sel = (mon ? packOf(p) : deckOf(p, c))[i]; return showScreen(); } if (!(mon ? p.monster[sel] : canUse(p, c, sel))) return toast('Get this card first', true); if (mon) p.pack = swap(packOf(p), +i, sel); else p.decks[c] = swap(deckOf(p, c), +i, sel); cardsAt.sel = null; play({ t: 'enhance' }); profile.save(); },
+  buyCard: () => { const { kind, sel } = cardsAt, had = profile.p[kind][sel]; if (!buyCard(profile.p, kind, sel)) return toast('Not enough coins', true); play({ t: had ? 'level' : 'loot' }); profile.save(); toast(`${kind === 'tower' ? TOWERS[sel].name : CREEPS[sel].name.split(',')[0]} ${had ? `is now level ${had + 1}` : 'is yours'}`); },
+  claim: k => { const [a, b] = k.split(':'), q = claim(profile.p, a, b); if (q) { play({ t: 'bought' }); toast(`Collected ${q.mc} Monster Coins and ${q.tc} Tower Coins`); profile.save(); } },
+  toRank: () => { title(); openScreen('rank'); },
+  board: id => { rankAt.board = id; follow(); showScreen(); }, boardMap: id => { rankAt.map = id; follow(); showScreen(); }, span: id => { rankAt.span = id; follow(); showScreen(); },
+  newRun: () => { $('#dialog').hidden = true; startRun(null); }, shutDialog: () => { stopHunt(); $('#dialog').hidden = true; if (!game) $('#begin').focus({ preventScroll: true }); }, botInstead: () => { $('#dialog').hidden = true; meetBot('normal'); }, rematch: () => { const r = match?.rival; $('#dialog').hidden = true; if (r?.bot) return meetBot(r.skillId); title(); findRival(); },
+  send: id => { if (match && !match.over && send(game, id)) { play({ t: 'pick' }); toast(`Sent: ${PACKS[id].n > 1 ? PACKS[id].n + ' ' : ''}${CREEPS[id].name.split(',')[0]}`); tick(); } },
   buildHere: () => { const at = aim, id = placing; if (at && game.build(id, ...at)) setPlacing(id); },
   place: id => setPlacing(id), close: () => pick(null),
   enhance: id => { if (!game.enhance(picked, id)) toast('Not enough coins', true); },
@@ -181,11 +264,11 @@ const ACT = {
   tunes: id => { tunes = id; store.set(TUNES, id); setMusic(VOLUME[id][1]); for (const b of document.querySelectorAll('[data-act=tunes]')) b.setAttribute('aria-pressed', b.dataset.id === id); },
   power: () => { game.usePower(); }, endless: () => { game.goEndless(); store.set(SAVE, game.serialize()); rest = REST; $('#dialog').hidden = true; toast('Endless mode: hold on as long as you can'); },
   mode: i => game.setMode(picked, +i), sell: () => { const t = picked; pick(null); game.sell(t); },
-  go: () => { if (game.startWave()) { paused = false; rest = null; buttons(); } }, pause: () => { paused = !paused; buttons(); },
-  speed: () => { speed = speed % 3 + 1; buttons(); }, mute: () => { muted = !muted; setMuted(muted); buttons(); },
-  view: () => view.home(), help: () => help(), resumeGame: () => { $('#dialog').hidden = true; paused = false; buttons(); }, again: () => start(null), menu: () => title(),
+  go: () => { if (game.startWave()) { paused = false; rest = null; buttons(); } }, pause: () => { if (match) return; paused = !paused; buttons(); },
+  speed: () => { if (match) return; speed = speed % 3 + 1; buttons(); }, mute: () => { muted = !muted; setMuted(muted); buttons(); },
+  view: () => view.home(), help: () => help(), resumeGame: () => { $('#dialog').hidden = true; paused = false; buttons(); }, again: () => run ? startRun(null) : start(null), menu: () => title(),
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || ['help', 'quality', 'effects', 'tunes', 'resumeGame'].includes(b.dataset.act))) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && (game || ['help', 'quality', 'effects', 'tunes', 'resumeGame', 'playMode', 'playBoard', 'playFoe', 'screen', 'leave', 'cardKind', 'cardClan', 'card', 'slotCard', 'buyCard', 'claim', 'board', 'boardMap', 'span', 'newRun', 'shutDialog', 'botInstead'].includes(b.dataset.act))) { unlock(); ACT[b.dataset.act](b.dataset.id); } });
 function buttons() {
   document.body.classList.toggle('paused', paused); $('#paused span').textContent = coarse.matches ? 'Tap to resume' : 'Click or press Space to resume';
   $('[data-act=pause]').innerHTML = icon(paused ? 'play' : 'pause'); $('[data-act=pause]').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
@@ -199,10 +282,11 @@ const tuneRow = () => `<div class="modes gfx" role="group" aria-label="Music">${
 function gfxButtons() { for (const b of document.querySelectorAll('[data-act=quality]')) b.setAttribute('aria-pressed', b.dataset.id === gfx); for (const b of document.querySelectorAll('[data-act=effects]')) b.setAttribute('aria-pressed', b.dataset.id === fxl); }
 function dialog(html) { const d = $('#dialog'); d.innerHTML = `<div>${html}</div>`; d.hidden = false; d.querySelector('.main').focus({ preventScroll: true }); d.scrollTop = 0; }
 function help() {
-  paused = true; buttons();
-  dialog(`<h2>How to hold the road</h2><ul><li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>You can own ${MAX_TOWERS} towers, so raise them instead of spreading out. At level 2 a tower takes one of two paths; level 3 is its final form. Attributes and gear add to that.</li><li>${KEEPER.name}, the peddler by the gate, sells gear at any time. Drag an item onto a tower, or tap the item and then the tower. Special items fit one kind of weapon; beaten bosses drop them too. After wave ${EXTRA_SLOT.wave}, a level 3 tower can buy a fourth gear slot for ${EXTRA_SLOT.cost} coins.</li><li>After each round you have ${REST} seconds before the next one starts. Pausing stops the clock.</li><li>The weather turns every ${WEATHER_WAVES} waves and changes the fight a little. The panel on the left shows how.</li><li>Your clan power is free and recharges in ${POWER_WAIT} seconds of battle.</li><li>Armour weakens physical damage and wards weaken magic, so build both. Ash Runners and Ironhoof Rams are fast and shake off slows and roots: meet them with damage and reach.</li><li>Each creep that gets through costs 1 gate strength, a boss 5 and a mini boss 10.</li><li>From wave ${SURGE.from}, each wave brings a random ${SURGE.min * 100} to ${SURGE.max * 100}% more creeps. They share the usual coins of that wave.</li><li>Mini bosses come after waves 10 and 20, the final boss in wave ${WAVES.length}. They are slow but vast, and call helpers from the start of the road every ${SUMMON.every} seconds. If the final boss reaches the gate you lose. Slows, stuns and curses all work on them.</li><li>The second mini boss and the final bosses change the fight when their health falls to the marks on their health bar: ${Object.values(TURNS).map((t, i) => `${CREEPS[Object.keys(TURNS)[i]].name.split(',')[0]} ${t.text.toLowerCase().replace('. ', ' (')}${t.text.includes('. ') ? ')' : ''}`).join('; ')}.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Q</kbd> clan power <kbd>S</kbd> shop <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><h3>Graphics</h3>${gfxRow()}<h3>Effects</h3>${fxRow()}<h3>Music</h3>${tuneRow()}<button data-act="mute" class="sound">${soundText()}</button><button data-act="resumeGame" class="main">Back to the road</button>${game ? '<button data-act="menu">Quit to title</button>' : ''}`);
+  paused = !match; buttons();
+  dialog(`<h2>How to hold the road</h2><ul>${match ? '<li><b>Arena: the match goes on while you read.</b> Coins build towers. Souls send monsters to your rival, and gather by themselves.</li>' : run ? `<li><b>Arcade: later waves score more.</b> Points are safe after every wave. Leaving in the middle of one costs ${LEFT} gate strength.</li>` : ''}<li>Build towers on open squares. Creeps never leave the road.</li><li>Dead creeps drop coins. Sweep the pointer over them (or tap) for 20% extra; otherwise they collect themselves.</li><li>You can own ${MAX_TOWERS} towers, so raise them instead of spreading out. At level 2 a tower takes one of two paths; level 3 is its final form. Attributes and gear add to that.</li><li>${KEEPER.name}, the peddler by the gate, sells gear at any time. Drag an item onto a tower, or tap the item and then the tower. Special items fit one kind of weapon; beaten bosses drop them too. After wave ${EXTRA_SLOT.wave}, a level 3 tower can buy a fourth gear slot for ${EXTRA_SLOT.cost} coins.</li><li>After each round you have ${REST} seconds before the next one starts. Pausing stops the clock.</li><li>The weather turns every ${WEATHER_WAVES} waves and changes the fight a little. The panel on the left shows how.</li><li>Your clan power is free and recharges in ${POWER_WAIT} seconds of battle.</li><li>Armour weakens physical damage and wards weaken magic, so build both. Ash Runners and Ironhoof Rams are fast and shake off slows and roots: meet them with damage and reach.</li><li>Each creep that gets through costs 1 gate strength, a boss 5 and a mini boss 10.</li><li>From wave ${SURGE.from}, each wave brings a random ${SURGE.min * 100} to ${SURGE.max * 100}% more creeps. They share the usual coins of that wave.</li><li>Mini bosses come after waves 10 and 20, the final boss in wave ${WAVES.length}. They are slow but vast, and call helpers from the start of the road every ${SUMMON.every} seconds. If the final boss reaches the gate you lose. Slows, stuns and curses all work on them.</li><li>The second mini boss and the final bosses change the fight when their health falls to the marks on their health bar: ${Object.values(TURNS).map((t, i) => `${CREEPS[Object.keys(TURNS)[i]].name.split(',')[0]} ${t.text.toLowerCase().replace('. ', ' (')}${t.text.includes('. ') ? ')' : ''}`).join('; ')}.</li></ul><p class="keys"><kbd>1</kbd>-<kbd>6</kbd> pick tower <kbd>Q</kbd> clan power <kbd>S</kbd> shop <kbd>Space</kbd> start or pause <kbd>F</kbd> speed <kbd>Esc</kbd> cancel. Drag to pan, right-drag to turn, wheel to zoom.</p><h3>Graphics</h3>${gfxRow()}<h3>Effects</h3>${fxRow()}<h3>Music</h3>${tuneRow()}<button data-act="mute" class="sound">${soundText()}</button><button data-act="resumeGame" class="main">Back to the road</button>${game ? `<button data-act="menu">${match && !match.over ? 'Give up the match' : 'Quit to title'}</button>` : ''}`);
 }
 function finish(won) {
+  if (match) return; if (run) { const p = profile.p, n = game.wave - 1, b = p.best[boardKey(map, run.cards)], best = b && b.score === game.score; store.set(RUN, null); return dialog(`<h2>The gate has fallen</h2><p class="score">${game.score.toLocaleString('en')} points</p><p>${n} wave${n === 1 ? '' : 's'} cleared on ${MAPS[map].name}, ${run.cards ? 'with cards' : 'Standard board'}.${best ? ' Your best run here.' : b ? ` Your best here is ${b.score.toLocaleString('en')}.` : ''}</p><p class="paid">Earned ${money('mc', run.paid.mc)} ${money('tc', run.paid.tc)}</p><button data-act="again" class="main">Run again</button><button data-act="toRank">See the ranking</button><button data-act="menu">Back to the title</button>`); }
   store.set(SAVE, null); const best = store.get(BEST) || {}, reached = game.wave; best[bestKey()] = Math.max(best[bestKey()] || 0, reached); store.set(BEST, best);
   dialog(`<h2>${won ? 'The road is yours' : 'The gate has fallen'}</h2><p>${won ? `All ${WAVES.length} waves broken with ${game.lives} of ${START_LIVES} gate strength left.` : `You held until ${reached > WAVES.length ? `endless wave ${reached}` : `wave ${reached} of ${WAVES.length}`}.`}</p><p>${game.kills} creeps felled, ${game.earned.toLocaleString('en')} coins earned.</p>${won ? '<button data-act="endless" class="main">Keep going in endless mode</button>' : ''}<button data-act="again" ${won ? '' : 'class="main"'}>Play ${CLANS[clan].name} again</button><button data-act="menu">Choose another clan or map</button>`);
 }
@@ -260,7 +344,8 @@ addEventListener('keydown', e => {
   if (!game || e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('#dialog').hidden) { if (e.key === 'Escape' && (game.phase === 'build' || game.phase === 'wave')) ACT.resumeGame(); return; }
   const k = e.key.toLowerCase();
-  if (k >= '1' && k <= '6') setPlacing(CLANS[clan].towers[k - 1]);
+  if (k >= '1' && k <= '6') setPlacing(game.deck[k - 1]);
+  else if (match && '7890'.includes(k)) ACT.send(match.pack['7890'.indexOf(k)]);
   else if (k === 'escape') armed ? arm(null) : shopping ? openShop(false) : placing ? setPlacing(placing) : pick(null);
   else if (k === 's') ACT.shop();
   else if (k === 'f') ACT.speed();
@@ -272,6 +357,8 @@ addEventListener('keydown', e => {
 function events() {
   for (const e of game.events) {
     view.handle(e); play(e); if (e.t === 'power' && !view.calm) { const k = $('#cast'); k.dataset.clan = e.clan; k.classList.remove('on'); void k.offsetWidth; k.classList.add('on'); }
+    if (e.t === 'power') done.casts++; if (e.t === 'die' && e.creep.b.boss) done.bosses++; if (e.t === 'level' && e.tower.level === 3) done.finals++;
+    if (run && e.t === 'wave') keepRun(true); if (run && e.t === 'cleared') cleared(e);
     if (e.t === 'coin') floatText(e.x, 1, e.z, '+' + e.val, e.byHand ? 'gold bonus' : 'gold');
     if (e.t === 'crit' && e.dmg > 60) floatText(e.x, e.air ? 4 : 1.8, e.z, Math.round(e.dmg) + '!', 'crit');
     if (e.t === 'level') toast(`${PATHS[e.tower.type][e.tower.path].name} reached level ${e.tower.level}`);
@@ -282,15 +369,26 @@ function events() {
     if (e.t === 'wave' && e.boss) toast(`${CREEPS[e.boss].name.split(',')[0]} approaches`, true);
     if (e.t === 'cleared') {
       const what = `${e.mini ? 'Mini boss beaten' : `Wave ${e.n} cleared`}, +${e.bonus} coins`, fresh = !e.mini && Object.values(GEAR).some(g => g.wave === e.n), g = game;
-      toast(what); store.set(SAVE, game.serialize()); rest = REST; if (fresh) setTimeout(() => { if (game === g) toast(`${KEEPER.name} has new items`); }, 1800);
+      toast(run ? `${what}, ${game.score.toLocaleString('en')} points` : what); if (run) keepRun(false); else if (!match) store.set(SAVE, game.serialize()); rest = match ? ARENA.rest : REST; if (!run && !match) { tally(); profile.save(); } if (fresh) setTimeout(() => { if (game === g) toast(`${KEEPER.name} has new items`); }, 1800);
     }
-    if (e.t === 'won' || e.t === 'lost') { const g = game; setTimeout(() => { if (game === g) finish(e.t === 'won'); }, 900); }
+    if ((e.t === 'won' || e.t === 'lost') && !match) { if (run) store.set(RUN, null); tally(); profile.save(); const g = game; setTimeout(() => { if (game === g) finish(e.t === 'won'); }, 900); }
   }
   game.events.length = 0;
 }
+function cleared(e) { // points and coins are safe as soon as a wave is won
+  const p = profile.p, one = arcadePay(e.mini ? 0 : 1, e.mini ? 1 : 0), top = !e.mini && e.n === WAVES.length ? { mc: 150, tc: 50 } : { mc: 0, tc: 0 }; for (const k of ['mc', 'tc']) { const n = one[k] + top[k]; p[k] += n; run.paid[k] += n; }
+  tally(); if (!e.mini) count(p, 'waves'); count(p, 'reach', e.n); record(p, map, run.cards, { score: game.score, wave: e.n, clan }, run.week); profile.save(); net.post(p);
+}
 const STEP = 1 / 60;
-function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP - 1e-6) { if (acc < STEP * 2 - 1e-6) remember(); game.update(STEP); acc -= STEP; } } events();
-  if (rest !== null && !paused && game.phase === 'build' && $('#dialog').hidden && (rest -= dt) <= 0) { rest = null; game.startWave(); events(); }
+// A match cannot be stopped: it runs in real time, also behind a dialog, and catches up when the page was hidden.
+function duelStep() { if (match.over) return; match.update(STEP); if (game.phase !== 'lost') game.update(STEP); if (rest !== null && game.phase === 'build' && (rest -= STEP) <= 0) { rest = null; game.startWave(); } }
+let hidAt = 0; document.addEventListener('visibilitychange', () => {
+  if (!match || match.over) return; if (document.hidden) { hidAt = performance.now(); return; } if (!hidAt) return; const away = (performance.now() - hidAt) / 1000; hidAt = 0;
+  if (away > 60) { game.events.length = 0; return endMatch('lost'); } for (let t = 0; t < away && !match.over; t += STEP) { duelStep(); if (game.phase === 'build' && rest === null) rest = ARENA.rest; } game.events = game.events.filter(e => ['cleared', 'lost', 'level', 'mail'].includes(e.t)); rev = -1;
+});
+function advance(dt) { if (!game) return; if (!paused) { acc = Math.min(acc + dt * speed, 0.25); while (acc >= STEP - 1e-6) { if (acc < STEP * 2 - 1e-6) remember(); match ? duelStep() : game.update(STEP); acc -= STEP; } } events();
+  if (match?.over && !match.done) { const m = match; m.done = undefined; if (!m.ending) { m.ending = true; setTimeout(() => { if (match === m) endMatch(m.over); }, 900); } }
+  if (!match && rest !== null && !paused && game.phase === 'build' && $('#dialog').hidden && (rest -= dt) <= 0) { rest = null; game.startWave(); events(); }
   if (game.rev !== rev && !drag.active) { render(); tick(); } else if ((ticked += dt) > 0.09) tick(); }
 let then = performance.now();
 // The rules move in steps of 1/60 s, screens show 60, 90 or 120 pictures a second. Walkers and shots are drawn between the last two steps, so they glide instead of hopping.
@@ -325,9 +423,10 @@ function score() { // which music fits: the dance on the title screen and every 
   const calm = paused ? 0.45 : 1; danger ? music('boss', 1.4 * calm, danger > 1 ? 1.06 : 1) : music(game.wave % 9 > 5 ? 'meadow' : 'road', calm);
 }
 function frame(now) { watch(now - then); const dt = Math.min(0.1, even(now - then) / 1000); then = now; advance(dt); if (game) between(Math.min(1, acc / STEP)); try { view.draw(game, paused && game ? 0 : dt, !paused); } finally { restore(); } if (view.thunder && !paused) play({ t: 'thunder' }); ambience(game && !paused ? game.weather : null, air.uRain.value); score(); requestAnimationFrame(frame); }
-document.addEventListener('visibilitychange', () => { if (document.hidden && game && (game.phase === 'wave' || rest !== null)) { paused = true; buttons(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && game && !match && (game.phase === 'wave' || rest !== null)) { paused = true; buttons(); } });
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
 $('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#fxl').innerHTML = `<span>Effects</span>${fxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
 buttons(); title(); document.body.classList.remove('loading'); requestAnimationFrame(frame);
-window.cinderroad = { get game() { return game; }, photos, view, advance, play }; // for testing in the console
+photos.then(() => net.open(profile, refresh)).then(() => { const d = store.get(DUEL), p = profile.p; if (!d || match) return; store.set(DUEL, null); p.elo = Math.max(0, p.elo + eloShift(p.elo, Number.isFinite(d.elo) ? d.elo : 1000, false)); p.lose++; profile.save(); net.post(p); toast('You left a live match, and it counts as a defeat', true); }); setInterval(() => { if (!game) profile.tick(); }, 60000);
+window.cinderroad = { get match() { return match; }, get run() { return run; }, profile, net, get game() { return game; }, photos, view, advance, play, model: makeCreep }; // for testing in the console

@@ -93,7 +93,15 @@ export const TOWERS = {
   pipe: { clan: 'dwarf', family: 'magic', name: 'Dragon Pipe', cost: 140, dmg: 37, rate: 0.85, range: 6, type: 'magic', attack: 'pierce', pierce: 5, air: true, burn: 0.6, note: 'A jet of molten fire through 5 foes' },
   bombard: { clan: 'dwarf', family: 'siege', name: 'Grand Bombard', cost: 155, dmg: 72, rate: 0.42, range: 10.5, type: 'physical', attack: 'splash', splash: 2.4, air: false, stun: 0.1, note: 'Great iron shells, can stun' },
   breaker: { clan: 'dwarf', family: 'blade', name: 'Ironbreaker', cost: 175, dmg: 128, rate: 0.7, range: 4.2, type: 'physical', attack: 'melee', air: false, pen: 0.35, stun: 0.12, note: 'Giant hammer, ignores 35% of armour' },
+
+  // Special towers belong to no clan. They are sold as cards and can join any clan's six (see cards.js), never in the campaign.
+  dragon: { special: true, family: 'wild', name: 'Ashwing Roost', cost: 230, dmg: 52, rate: 0.8, range: 8, type: 'magic', attack: 'pierce', pierce: 6, air: true, burn: 0.6, limit: 2, note: 'A living dragon breathes through 6 foes' },
+  meteor: { special: true, family: 'siege', name: 'Fallen Star', cost: 250, dmg: 150, rate: 0.42, range: 11, type: 'magic', attack: 'splash', splash: 2.9, air: true, stun: 0.1, limit: 2, note: 'Hurls burning star rock, can stun' },
+  titan: { special: true, family: 'blade', name: "Titan's Fist", cost: 220, dmg: 92, rate: 0.7, range: 5, type: 'physical', attack: 'pulse', air: false, stun: 0.18, limit: 2, note: 'A buried giant pounds the road' },
+  tempest: { special: true, family: 'magic', name: 'Stormglass Spire', cost: 240, dmg: 62, rate: 0.8, range: 8.5, type: 'magic', attack: 'chain', chain: 6, air: true, stun: 0.08, limit: 2, note: 'Bottled storm, jumps through 6 foes' },
+  sunbow: { special: true, family: 'bow', name: 'Sunpiercer', cost: 245, dmg: 190, rate: 0.5, range: 13, type: 'physical', attack: 'shot', air: true, crit: 0.15, pen: 0.3, limit: 2, note: 'Golden bolts, huge range, breaks armour' },
 };
+export const SPECIALS = Object.keys(TOWERS).filter(t => TOWERS[t].special);
 
 // At level 2 a tower takes one of two paths, for good.
 // x multiplies the tower's own numbers; everything else replaces or adds the effect of that name.
@@ -140,6 +148,12 @@ export const PATHS = {
   pipe: [{ name: 'Long Throat', note: 'Longer jet through 9 foes', pierce: 9, x: { range: 1.3 } }, { name: 'White Heat', note: 'Hotter, and burns for longer', burn: 1.3, x: { dmg: 1.6 } }],
   bombard: [{ name: 'Sky Fuse', note: 'Hits flyers, fires 45% faster', air: true, x: { rate: 1.45 } }, { name: 'Mountain Cracker', note: 'Wider blast, stuns far more often', splash: 3.2, stun: 0.25, x: { dmg: 1.25 } }],
   breaker: [{ name: 'Giantsbane', note: '+80% damage to bosses', bossDmg: 0.8, x: { dmg: 1.3 } }, { name: 'Anvil Oath', note: 'Stuns often, ignores 60% of armour', stun: 0.28, pen: 0.6, x: { dmg: 1.2 } }],
+
+  dragon: [{ name: 'Elder Flame', note: 'Longer breath through 10 foes', pierce: 10, x: { range: 1.25, dmg: 1.2 } }, { name: 'Soulfire Wyrm', note: 'Far hotter, foes take +20% damage', burn: 1.3, curse: 0.2, x: { dmg: 1.6 } }],
+  meteor: [{ name: 'Starfall', note: 'Wider blast that stuns far more often', splash: 3.8, stun: 0.25, x: { dmg: 1.2 } }, { name: 'Dying Sun', note: 'More than double damage, burns', burn: 0.5, x: { dmg: 2.2, rate: 0.9 } }],
+  titan: [{ name: 'World Shaker', note: 'Reaches further, stuns more', stun: 0.3, x: { range: 1.3, dmg: 1.15 } }, { name: 'Wrath of Stone', note: 'Pounds 80% faster', x: { rate: 1.8 } }],
+  tempest: [{ name: 'Endless Storm', note: 'Lightning jumps 11 times', chain: 11, x: { dmg: 1.1 } }, { name: 'Heart of Thunder', note: 'Heavy bolts that often stun', stun: 0.2, x: { dmg: 1.8 } }],
+  sunbow: [{ name: 'Three Dawns', note: 'Shoots 3 foes at once', attack: 'volley', volley: 3, x: { dmg: 0.85 } }, { name: 'Godslayer', note: 'Double damage to bosses', bossDmg: 1, x: { dmg: 1.5 } }],
 };
 
 // One free power per clan. It recharges only while a wave is running.
