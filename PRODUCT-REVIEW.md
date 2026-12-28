@@ -30,7 +30,33 @@ Server load is not the problem: the game is one static file, so a CDN serves it.
 | Saves only after a cleared wave, in this browser only | Progress is lost on another device; reloading mid-wave retries the wave |
 | No music; sound is synthesised effects | Feels like a demo |
 | English only, fonts are Latin subsets | Adding Thai needs a Thai font too |
-| Balance bot: a player who upgrades wins 34 of 48 games; one who never upgrades wins 0 of 48 | New players must be taught to upgrade early |
+| Balance is too forgiving once many towers are placed (see the gameplay pass below) | Little tension for players who understand tower defence |
+
+## Gameplay pass (28 December 2026)
+
+Scripted bots, 8 games per setup, plus one Elf run viewed in the browser. These are not human results.
+
+**Correction:** an earlier version said a player who never upgrades wins 0 of 48. That bot also left coins unspent. With the best placement, building many towers and never upgrading won 31 of 32. With rougher placement it won none, with up to 40 towers.
+
+| Finding | Evidence |
+| --- | --- |
+| No danger for two thirds of the game | 80 games with rougher placement lost no gate strength before wave 20 |
+| Three towers can win alone | Longwatch, Bone Ballista and Furnace Belcher each won 8 of 8 |
+| Expensive gear can be a trap | Human: buying the dearest gear as soon as possible won 1 of 8, skipping gear won 8 of 8 |
+| Collecting coins by hand barely matters | Same results, a few percent more coins |
+| Little to do during a wave | No skills and no way to call the next wave early |
+| Losing at wave 30 ends the run | The save is deleted; the end screen does not say why you lost |
+
+Features to add, most valuable first:
+
+1. Active skills with cooldowns (S to M): for example meteor, freeze, emergency gate repair.
+2. Call the next wave early for bonus coins (S).
+3. Difficulty levels and a harder first 20 waves (S).
+4. Rebalance the three dominant towers and gear prices (S).
+5. Retry a lost wave once, and show damage per tower on the end screen (S). The retry can later be a rewarded ad.
+6. Choose one of two upgrades when a tower ascends (M).
+7. Boss abilities, such as stunning towers or summoning creeps (M).
+8. Full refund for a tower sold before its first wave (S).
 
 ## Roadmap
 
