@@ -16,7 +16,7 @@ import { operate } from './machines.js';
 import { Mover, move, fight, topple } from './motion.js';
 import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makeStump, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeFlask, makeCoinShot, makeShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
-import { Turntable, IDS, FACE, SIZE, TURN, RIM, STAND, DECK } from './turntable.js';
+import { Parade, IDS, FACE, SPOT } from './parade.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
 const THEMES = {
@@ -212,37 +212,37 @@ export class View {
     for (const m of [this.towers, this.creeps, this.shots]) { for (const o of m.values()) (o.root || o).removeFromParent(); m.clear(); }
     this.battle.clear(); this.select(null); this.setGhost(null);
     this.stage?.removeFromParent(); this.table?.hide(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
-    this.camera.clearViewOffset(); this.wild(); if (show && !this.cast) {
-      const t = this.table ??= new Turntable(), [x, z] = this.map.stage; this.stage = t.show(this.scene, this.units, x, z); this.wild(x, z); this.controls.enabled = false; t.set(-IDS.indexOf(show) * TURN, show); this.face();
+    this.camera.clearViewOffset(); this.wild(); this.over = false; if (show && !this.cast) {
+      this.stage = (this.table ??= new Parade()).show(this.scene, this.units, show); this.wild(...SPOT); this.controls.enabled = false; this.face();
     } else if (show) { // tools/icons.mjs takes its pictures here
       this.stage = new THREE.Group();
       this.cast.forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
       this.units.add(this.stage);
       const wide = this.camera.aspect > 1.05;
-      const [x, z] = this.map.stage; this.stage.position.set(x, 0, z);
+      const [x, z] = SPOT; this.stage.position.set(x, 0, z);
       if (wide) { this.controls.target.set(x + 1.5, 1.1, z - 1); this.camera.position.set(x + 1.5, 8.4, z + 14.5); }
       else { this.controls.target.set(x + 3.4, -4.6, z - 1); this.camera.position.set(x + 3.4, 11, z + 25); }
       this.controls.update();
     }
     this.controls.enabled = !show;
   }
-  // Opens a clearing for the wheel in what grows on the map; without a place, everything grows back.
+  // Takes away the trees that would stand among the clans or before the camera; without a place, everything grows back.
   wild(x, z) {
     for (const [m, i, a] of this.cut || []) { m.setMatrixAt(i, M.fromArray(a)); m.instanceMatrix.needsUpdate = true; } this.cut = []; if (x === undefined) return; const none = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const m of this.world.children) if (m.isInstancedMesh) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); const tall = m.geometry.boundingBox.max.y; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const e = M.elements, dx = e[12] - x, dz = e[14] - z; if (Math.hypot(dx, dz) < RIM + 0.5 + Math.min(1.6, tall * e[5] * 0.4) || tall * e[5] > 0.9 && dz > 0 && dz < 24 && Math.abs(dx) < 7) { this.cut.push([m, i, e.slice()]); m.setMatrixAt(i, none); m.instanceMatrix.needsUpdate = true; } } }
+    for (const m of this.world.children) if (m.isInstancedMesh) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); const tall = m.geometry.boundingBox.max.y; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const e = M.elements, dx = Math.abs(e[12] - x), dz = e[14] - z; if (dz > -8.5 && dz < 26 && dx < 14 && tall * e[5] > 0.9 || Math.hypot(dx, dz) < 1.6) { this.cut.push([m, i, e.slice()]); m.setMatrixAt(i, none); m.instanceMatrix.needsUpdate = true; } } }
   }
-  // Points the camera at the wheel, so that it fills what the menu leaves free.
+  survey() { this.reset(null); this.over = true; this.controls.enabled = false; this.face(); } // the whole map, for the page where it is chosen
+  // Points the camera so that everything in the list just fills what the menu leaves free. The picture is slid into place, so it is seen straight from the front.
   face() {
-    if (!this.stage || this.cast) return; const c = this.camera, W = innerWidth, H = innerHeight, b = document.querySelector('#title')?.getBoundingClientRect(), under = !b?.width || b.width > W * 0.9, p = document.querySelector('#clans .plate')?.getBoundingClientRect().height || 90;
-    const x0 = under ? 0 : b.right, y1 = (under && b?.width ? b.top : H) - p - (under ? 4 : 24), y0 = under ? 4 : 24, w = W - x0, h = y1 - y0, up = 0.6, k = 2 * Math.tan(c.fov * Math.PI / 360) / H, unit = Math.min(w / (RIM * 2 + 1.6), h / 12.6), d = 1 / (unit * k), { x, z } = this.stage.position;
-    c.clearViewOffset(); c.position.set(x, d * Math.sin(up), z + d * Math.cos(up)); c.lookAt(x, 0, z); c.updateMatrixWorld(); this.controls.target.set(x, 0, z); const far = this.project(x, DECK + 3.9, z - STAND)[1], low = this.project(x, 0, z + RIM + 1)[1];
-    c.setViewOffset(W, H, -x0 / 2, (far + low - y0 - y1) / 2, W, H); // slides the picture sideways, so the wheel is still seen straight from the front
-    this.grip = unit * STAND * 0.8; this.sky.reach = d + 16; this.sky.apply();
+    const pages = this.over || this.stage && !this.cast; if (!pages) return; const c = this.camera, W = innerWidth, H = innerHeight, box = q => { const b = document.querySelector(q)?.getBoundingClientRect(); return b?.height ? b : null; }, y0 = (box('#title header')?.bottom ?? 60) + 6, y1 = (box('#sheet')?.top ?? H * 0.7) - (this.over ? innerWidth > 760 ? 44 : 60 : 26), up = this.over ? 0.95 : 0.36, [x, z] = this.over ? [0, 0] : SPOT;
+    const P = this.over ? this.map.paths.flatMap(p => p.pts).flatMap(([a, b]) => [[a - 1.5, 0, b - 1.5], [a + 1.5, 0, b + 1.5], [a, 3, b]]) : [[-2.7, 0, 0], [2.7, 0, 0], [0, 5.5, 0], [0, 0, 2.4], [0, 4.6, -4.4]].map(([a, h, b]) => [a + x, h, b + z]);
+    c.clearViewOffset(); let near = 6, away = 220, b; for (let n = 0; n < 16; n++) { const d = n === 15 ? away : (near + away) / 2; c.position.set(x, d * Math.sin(up), z + d * Math.cos(up)); c.lookAt(x, 0, z); c.updateMatrixWorld(); b = [1e9, -1e9, 1e9, -1e9]; for (const p of P) { const [u, v] = this.project(...p); b = [Math.min(b[0], u), Math.max(b[1], u), Math.min(b[2], v), Math.max(b[3], v)]; } const ok = b[1] - b[0] < W - 16 && b[3] - b[2] < y1 - y0 && V.set(...P[0]).distanceTo(c.position) > 4; if (n < 15) ok ? away = d : near = d; }
+    this.aside = [(b[0] + b[1] - W) / 2, (b[2] + b[3] - y0 - y1) / 2]; const unit = this.project(x + 1, 0, z)[0] - this.project(x, 0, z)[0]; this.controls.target.set(x, 0, z); this.sky.reach = c.position.length() + (this.over ? 30 : 14); this.sky.apply();
+    if (this.over) this.grip = W * 0.6; else { const t = this.table; t.gap = Math.min(11, W / 2 / unit * 0.9 + 0.3); t.wide = Math.min(5.6, t.gap * 0.62); this.grip = t.gap * unit; } this.slip(0);
   }
-  turn(a, id) { if (this.stage && this.table) this.table.set(a, id); }
-  standing() { // where the towers of the wheel are on the screen
-    if (!this.stage || this.cast) return null; const t = this.table, o = this.stage.position; return IDS.map((_, i) => { const a = t.turn + i * TURN, s = t.members[i].scale.y / (SIZE[IDS[i]] || 1), x = o.x + Math.sin(a) * STAND, z = o.z + Math.cos(a) * STAND, [px, top] = this.project(x, DECK + 3.6 * s, z), [, foot] = this.project(x, DECK, z + 1.1 * s), [l] = this.project(x - 1.35 * s, DECK, z), [r] = this.project(x + 1.35 * s, DECK, z); return { x: px, top, foot, w: r - l, near: Math.round(Math.cos(a) * 9) + 10, back: Math.cos(a) < -0.2 }; });
-  }
+  slip(k) { if (this.aside) this.camera.setViewOffset(innerWidth, innerHeight, this.aside[0] + k * innerWidth * 0.5, this.aside[1], innerWidth, innerHeight); } // moves the picture sideways while a map page turns
+  page(at) { if (this.table) this.table.at = at; }
+  pick(clan, type) { if (this.table) this.table.front[clan] = type; } // the tower that stands in front
 
   /* ---------- picking ---------- */
   ground(px, py, y = 0) {
@@ -303,7 +303,7 @@ export class View {
     if (game) this.sky.set(game.weather); this.thunder = this.sky.update(dt, this.calm, innerHeight * this.renderer.getPixelRatio()); this.lightLamps();
     if (game) { this.syncTowers(game, dt); this.syncCreeps(game, live, dt); this.syncShots(game, dt); this.syncCoins(game); }
     else { this.coins.count = this.barBack.count = this.barFill.count = 0; }
-    if (this.stage) for (const o of this.cast ? this.stage.children : this.table.members) this.idle(o, T, dt);
+    if (this.stage) this.cast ? this.stage.children.forEach(o => this.idle(o, T, dt)) : this.table.update(dt, o => this.idle(o, T, dt), this.calm);
     if (this.ghost?.visible) this.idle(this.ghost, T, dt);
     if (this.peddler) { const p = this.peddler; p.rotation.y = p.base + Math.sin(T * 0.4) * 0.14; fight(p.children[0].pose, p.mover ??= new Mover(4), 0, 9, 1, dt); }
     if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
@@ -328,6 +328,7 @@ export class View {
   contacts() { // contact patches under towers and walkers
     let i = 0; const put = (p, r) => { if (i < 260) this.shades.setMatrixAt(i++, M.compose(V.set(p.x, 0.085, p.z), Q.identity(), S.set(r, 1, r))); };
     for (const t of this.towers.values()) put(t.root.position, 3.5 * t.root.scale.x); for (const c of this.creeps.values()) if (c.root.position.y < 2) put(c.root.position, 1.7 * c.root.scale.x); for (const d of this.battle.dead) if (d.t < d.life * 0.5 && !d.air) put(d.v.root.position, 1.9 * d.c.b.size);
+    if (this.stage && !this.cast) this.table.each((x, z, s) => { if (s > 0.3) put(V.set(x, 0, z), 3.5 * s); });
     this.shades.count = i; this.shades.instanceMatrix.needsUpdate = true;
   }
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }

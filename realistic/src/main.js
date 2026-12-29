@@ -8,7 +8,8 @@ import { itemIcon, towerIcon, creepIcon, attrIcon, coinIcon } from './icons.js';
 import { KEEPER, say, tile, idOf, detail, shopHtml, dragging } from './shop.js';
 import { play, unlock, setMuted, setEar, ambience, music, setMusic, silence } from './audio.js';
 import { Show } from './home.js';
-import { Wheel } from './wheel.js';
+import { Pager } from './pager.js';
+import { FACE, IDS } from './parade.js';
 import { Profile } from './profile.js';
 import { Net } from './net.js';
 import { Match, Bot, SKILL, send, packWait, packOpen, arenaMap } from './arena.js';
@@ -53,7 +54,7 @@ function showMode() { // the part of the title screen that depends on how you pl
   html($('#modenote'), m === 'arcade' ? `<div class="modes seg" role="group" aria-label="Board">${[['s', 'Standard'], ['c', 'With cards']].map(([k, t]) => `<button data-act="playBoard" data-id="${k}" data-key="pb-${k}" aria-pressed="${k === chose.board}">${t}</button>`).join('')}</div><p>${chose.board === 's' ? "Your clan's own six towers and no cards, so the chances are equal." : 'Your own deck, special towers and card levels.'} The run goes on until the gate falls, and later waves score more.${best ? ` <b>Your best here: ${best.score.toLocaleString('en')}, wave ${best.wave}.</b>` : ''}</p>`
     : m === 'arena' ? `<div class="modes foes" role="group" aria-label="Rival">${[['live', 'Live player'], ...Object.entries(SKILL).map(([k, s]) => [k, `Computer: ${s.name.toLowerCase()}`])].map(([k, t]) => `<button data-act="playFoe" data-id="${k}" data-key="pf-${k}" aria-pressed="${k === foe}" ${k === 'live' && !live ? 'disabled' : ''}>${t}</button>`).join('')}</div>${foe === 'live' ? `<label>Word shared with a friend <input id="code" data-key="code" maxlength="16" autocomplete="off" autocapitalize="off" placeholder="leave empty for anyone"></label>` : ''}<p>Both hold the same road. Send monsters with Souls, which gather by themselves; coins are only for towers. Whoever falls first loses.${live ? '' : ' Live matches need this page open on Claude, with you signed in.'} <b>Rating ${p.elo}, ${rankOf(p.elo)}.</b></p>` : '');
   if ($('#code') && $('#code').value !== code) $('#code').value = code;
-  $('#maps').hidden = $('#mapnote').hidden = m === 'arena'; $('#begin').textContent = { campaign: 'Hold the road', arcade: 'Start ranked run', arena: foe === 'live' ? 'Find a rival' : 'Fight the computer' }[m];
+  $('#begin').textContent = { campaign: 'Hold the road', arcade: 'Start ranked run', arena: foe === 'live' ? 'Find a rival' : 'Fight the computer' }[m];
   const b = $('#resume'), s = m === 'campaign' ? store.get(SAVE) : m === 'arcade' ? store.get(RUN)?.save : null; b.hidden = !s; if (s) b.textContent = `Continue ${CLANS[s.clan].name}, ${MAPS[s.map]?.name || MAPS.vale.name}, wave ${s.wave + 1}`;
 }
 addEventListener('input', e => { if (e.target.id === 'code') { code = e.target.value; } });
@@ -66,7 +67,7 @@ function home() { // the first page: choose how to play, in front of a battle
   leaveGame(); document.body.dataset.screen = 'home'; const s = show.open(); document.documentElement.style.setProperty('--clan', CLANS[s.clan].color); profile.tick(); showMode();
 }
 function title() { // the second page: clan, map and the rest of the chosen mode
-  leaveGame(); show.close(); document.body.dataset.screen = 'title'; showClan(clan); profile.tick(); showMode();
+  leaveGame(); show.close(); document.body.dataset.screen = 'title'; hero = FACE[clan]; profile.tick(); showMode(); openStep('clan');
 }
 function leaveGame() {
   if (match && !match.over) endMatch('lost', true); match?.rival.leave?.(); match = run = null; game = null; rest = null; placing = picked = slotOpen = null; openShop(false); $('#dialog').hidden = true;
@@ -77,23 +78,31 @@ function miniMap(id) {
   const m = getMap(id), road = m.paths.map(p => `<polyline class="road" points="${line(p.pts)}"/>`).join(''), end = m.paths[0].pts.at(-1);
   return `<svg viewBox="${SIZE}" aria-hidden="true">${m.river ? `<polyline class="${m.river.kind}" points="${line(m.river.pts)}"/>` : ''}${road}${m.paths.map(p => `<circle class="cave" r="2.4" cx="1.5" cy="${p.pts[0][1] + ROWS * CELL / 2}"/>`).join('')}<rect class="end" x="${COLS * CELL - 3}" y="${end[1] + ROWS * CELL / 2 - 3}" width="3" height="6"/></svg>`;
 }
-const wheel = new Wheel($('#clans'), view, id => { document.documentElement.style.setProperty('--clan', CLANS[id].color); play({ t: 'pick' }); }, id => { if (id !== clan) showClan(id); }); // the battlefield changes once the wheel has stopped
-function showClan(id, mapId = map) {
-  clan = id; map = mapId; const c = CLANS[id], best = store.get(BEST) || {};
-  document.documentElement.style.setProperty('--clan', c.color); view.setWorld(id, map); view.reset(id);
-  wheel.set(id);
-  $('#maps').innerHTML = Object.entries(MAPS).map(([k, v]) => `<button role="radio" aria-checked="${k === map}" tabindex="${k === map ? 0 : -1}" data-map="${k}">${miniMap(k)}<b>${v.name}</b><span>${v.level}</span></button>`).join('');
-  $('#mapnote').textContent = `${MAPS[map].note} Final boss: ${CREEPS[MAPS[map].boss].name}.`;
-  if (!game) showMode(); view.face(); wheel.place(); $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul><li><b class="pow">${POWERS[id].name}</b> ${POWERS[id].note}</li>${c.towers.map(t => `<li class="tower">${towerIcon(t)}<div><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</div></li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]}${best[bestKey()] > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</p>` : ''}`;
+/* ---------- the pages before a game: clan, then map (or rival) ---------- */
+let step = 'clan', hero = FACE[clan]; // hero: the tower that is read about
+const colour = () => document.documentElement.style.setProperty('--clan', CLANS[clan].color);
+const pager = new Pager($('#pages'), {
+  face: k => step === 'clan' ? { name: CLANS[k].name, color: CLANS[k].color } : { name: MAPS[k].name, art: miniMap(k) },
+  near: k => { play({ t: 'pick' }); if (step === 'clan') { clan = k; hero = FACE[k]; view.pick(k, hero); colour(); } else { map = k; view.setWorld(clan, map); view.survey(); } fillStep(); }, // a map changes in the dark between two pages
+  rest: () => { if (step === 'clan') { view.setWorld(clan, 'vale'); view.reset(clan); } else $('#veil').style.opacity = 0; },
+  move: at => { if (step === 'clan') return view.page(at); const k = at - Math.round(at); view.slip(k); $('#veil').style.opacity = Math.min(1, Math.abs(k) * 2.3).toFixed(2); },
+});
+function showClan(id, mapId = map) { clan = id; map = mapId; colour(); view.setWorld(clan, map); } // the battlefield of a game
+function openStep(to) {
+  step = document.body.dataset.step = to; colour(); $('#veil').style.opacity = 0; $('#onward').hidden = to !== 'clan'; $('#begin').hidden = to === 'clan'; $('#onward').textContent = chose.mode === 'arena' ? 'Choose a rival' : 'Choose a map'; fillStep();
+  if (to === 'map') { view.setWorld(clan, map); view.survey(); } else { view.setWorld(clan, 'vale'); view.pick(clan, hero); view.reset(clan); }
+  pager.open(to === 'clan' ? IDS : to === 'map' ? Object.keys(MAPS) : [], to === 'clan' ? clan : map, to === 'clan' ? 'Choose your clan' : 'Choose your map'); pager.grip = view.grip; $(to === 'clan' ? '#onward' : '#begin').focus({ preventScroll: true });
 }
-// Click, or move with the arrow keys.
-for (const [box, attr, list, choose] of [['#maps', 'map', MAPS, k => showClan(clan, k)]]) {
-  const go = k => { choose(k); $(`[data-${attr}=${k}]`).focus(); };
-  $(box).onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset[attr]); };
-  $(box).onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const k = Object.keys(list), i = k.indexOf(map); go(k[(i + d + k.length) % k.length]); };
+function fillStep() { // the panel at the bottom
+  const c = CLANS[clan], m = MAPS[map], best = (store.get(BEST) || {})[bestKey()], t = TOWERS[hero]; if (step !== 'clan') showMode();
+  $('#who').innerHTML = step === 'clan' ? `<h2>${c.name}</h2><p>${c.style}</p><p class="perk">${c.perk}</p><p><b class="perk">${POWERS[clan].name}</b> ${POWERS[clan].note}</p>` : step === 'map' ? `<h2>${m.name}</h2><p class="perk">${m.level}</p>` : '<h2>Choose a rival</h2><p>The map is drawn at random when the match starts.</p>';
+  $('#kit').innerHTML = step === 'clan' ? `<div class="six" role="group" aria-label="Towers of this clan">${c.towers.map(k => `<button data-look="${k}" aria-pressed="${k === hero}" aria-label="${TOWERS[k].name}">${towerIcon(k)}</button>`).join('')}</div><div class="read" aria-live="polite"><h3>${t.name} <span class="price">${coinIcon}${t.cost}</span></h3><p>${t.note}</p></div>` : step === 'map' ? `<p>${m.note}</p><p>Final boss: <b>${CREEPS[m.boss].name}</b>${best ? `. <span class="best">Best run: wave ${best}${best > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</span>` : ''}</p>` : '';
 }
-$('#title').addEventListener('click', () => wheel.settle(), true);
-addEventListener('resize', () => wheel.place());
+$('#kit').onclick = e => { const b = e.target.closest('[data-look]'); if (!b) return; hero = b.dataset.look; view.pick(clan, hero); play({ t: 'pick' }); fillStep(); $(`[data-look=${hero}]`).focus({ preventScroll: true }); };
+$('#title').addEventListener('click', e => { if (!e.target.closest('#pages')) pager.settle(); }, true);
+$('#back').onclick = () => step === 'clan' ? ACT.home() : openStep('clan'); $('#onward').onclick = () => { play({ t: 'pick' }); openStep(chose.mode === 'arena' ? 'rival' : 'map'); };
+addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d || game || screen || !$('#dialog').hidden || document.body.dataset.screen !== 'title' || e.target.matches('input')) return; e.preventDefault(); pager.go(d); });
+addEventListener('resize', () => { pager.grip = view.grip; });
 $('#begin').onclick = () => ({ campaign: () => start(null), arcade: () => { const old = store.get(RUN); if (old && !old.sure) { store.set(RUN, { ...old, sure: true }); return dialog(`<h2>Start again?</h2><p>You have a run at wave ${old.save.wave + 1} that is not finished. Its points stay in the ranking, but it cannot be continued after this.</p><button data-act="newRun" class="main">Start a new run</button><button data-act="shutDialog">Go back</button>`); } startRun(null); }, arena: () => chose.foe === 'live' && net.room ? findRival() : meetBot(SKILL[chose.foe] ? chose.foe : 'normal') })[chose.mode]();
 $('#resume').onclick = () => chose.mode === 'arcade' ? startRun(store.get(RUN)) : start(store.get(SAVE));
 
@@ -244,7 +253,7 @@ function duel(set) { // the rival's numbers, the Souls, and which packs can go
   for (const b of $('#sends').children) { const id = b.dataset.id, open = packOpen(game, id), w = Math.max(0, packWait(game, id)), off = !open || w > 0 || game.souls < PACKS[id].cost || !!match.over; if (b.disabled !== off) b.disabled = off; b.style.setProperty('--r', w / ARENA.cool); const t = open ? '' : `Wave ${PACKS[id].wave}`; if (b.dataset.wait !== t) { b.dataset.wait = t; b.classList.toggle('shut', !!t); } }
 }
 const ACT = {
-  playMode: id => { chose.mode = id; store.set(MODE, chose); play({ t: 'pick' }); title(); $('#title').scrollTop = 0; $('#begin').focus({ preventScroll: true }); }, home: () => { const k = chose.mode; home(); $(`#modes [data-id=${k}]`).focus({ preventScroll: true }); }, setup: () => title(), playBoard: id => { chose.board = id; store.set(MODE, chose); showMode(); }, playFoe: id => { chose.foe = id; store.set(MODE, chose); showMode(); },
+  playMode: id => { chose.mode = id; store.set(MODE, chose); play({ t: 'pick' }); title(); }, home: () => { const k = chose.mode; home(); $(`#modes [data-id=${k}]`).focus({ preventScroll: true }); }, setup: () => title(), playBoard: id => { chose.board = id; store.set(MODE, chose); showMode(); }, playFoe: id => { chose.foe = id; store.set(MODE, chose); showMode(); },
   screen: id => { play({ t: 'pick' }); openScreen(id); }, leave: () => { const k = screen; openScreen(null); showMode(); $(`#${document.body.dataset.screen} .extras [data-id=${k}]`)?.focus({ preventScroll: true }); },
   cardKind: id => { cardsAt.kind = id; cardsAt.sel = null; showScreen(); }, cardClan: id => { cardsAt.clan = id; cardsAt.sel = null; showScreen(); }, card: id => { cardsAt.sel = cardsAt.sel === id ? null : id; play({ t: 'pick' }); showScreen(); $('#lobby .detail').scrollIntoView({ block: 'nearest' }); },
   slotCard: i => { const p = profile.p, { kind, clan: c, sel } = cardsAt, mon = kind === 'monster'; if (!sel) { cardsAt.sel = (mon ? packOf(p) : deckOf(p, c))[i]; return showScreen(); } if (!(mon ? p.monster[sel] : canUse(p, c, sel))) return toast('Get this card first', true); if (mon) p.pack = swap(packOf(p), +i, sel); else p.decks[c] = swap(deckOf(p, c), +i, sel); cardsAt.sel = null; play({ t: 'enhance' }); profile.save(); },
@@ -252,7 +261,7 @@ const ACT = {
   claim: k => { const [a, b] = k.split(':'), q = claim(profile.p, a, b); if (q) { play({ t: 'bought' }); toast(`Collected ${q.mc} Monster Coins and ${q.tc} Tower Coins`); profile.save(); } },
   toRank: () => { title(); openScreen('rank'); },
   board: id => { rankAt.board = id; follow(); showScreen(); }, boardMap: id => { rankAt.map = id; follow(); showScreen(); }, span: id => { rankAt.span = id; follow(); showScreen(); },
-  newRun: () => { $('#dialog').hidden = true; startRun(null); }, shutDialog: () => { stopHunt(); $('#dialog').hidden = true; if (!game) $('#begin').focus({ preventScroll: true }); }, botInstead: () => { $('#dialog').hidden = true; meetBot('normal'); }, rematch: () => { const r = match?.rival; $('#dialog').hidden = true; if (r?.bot) return meetBot(r.skillId); title(); findRival(); },
+  newRun: () => { $('#dialog').hidden = true; startRun(null); }, shutDialog: () => { stopHunt(); $('#dialog').hidden = true; if (!game) $(step === 'clan' ? '#onward' : '#begin').focus({ preventScroll: true }); }, botInstead: () => { $('#dialog').hidden = true; meetBot('normal'); }, rematch: () => { const r = match?.rival; $('#dialog').hidden = true; if (r?.bot) return meetBot(r.skillId); title(); findRival(); },
   send: id => { if (match && !match.over && send(game, id)) { play({ t: 'pick' }); toast(`Sent: ${PACKS[id].n > 1 ? PACKS[id].n + ' ' : ''}${CREEPS[id].name.split(',')[0]}`); tick(); } },
   buildHere: () => { const at = aim, id = placing; if (at && game.build(id, ...at)) setPlacing(id); },
   place: id => setPlacing(id), close: () => pick(null),
@@ -437,8 +446,8 @@ function frame(now) { watch(now - then); const dt = Math.min(0.1, even(now - the
 document.addEventListener('visibilitychange', () => { if (document.hidden && game && !match && (game.phase === 'wave' || rest !== null)) { paused = true; buttons(); } });
 
 for (const [k, n] of [['help', 'help'], ['view', 'view']]) for (const b of document.querySelectorAll(`[data-act=${k}]`)) b.innerHTML = icon(n);
-$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#gfx').innerHTML = `<span>Graphics</span>${gfxRow()}`; $('#fxl').innerHTML = `<span>Effects</span>${fxRow()}`; $('#tunes').innerHTML = `<span>Music</span>${tuneRow()}`; $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
+$('#gate').insertAdjacentHTML('afterbegin', icon('heart')); $('#shopbtn').insertAdjacentHTML('afterbegin', icon('bag')); $('#count').insertAdjacentHTML('afterbegin', icon('tower')); $('#purse').insertAdjacentHTML('afterbegin', coinIcon);
 buttons(); home(); document.body.classList.remove('loading'); requestAnimationFrame(frame);
 photos.then(() => net.open(profile, refresh)).then(() => { const d = store.get(DUEL), p = profile.p; if (!d || match) return; store.set(DUEL, null); p.elo = Math.max(0, p.elo + eloShift(p.elo, Number.isFinite(d.elo) ? d.elo : 1000, false)); p.lose++; profile.save(); net.post(p); toast('You left a live match, and it counts as a defeat', true); }); setInterval(() => { if (!game) profile.tick(); }, 60000);
-addEventListener('keydown', e => { if (e.key !== 'Escape' || game || !$('#dialog').hidden) return; if (screen) ACT.leave(); else if (document.body.dataset.screen === 'title') ACT.home(); });
+addEventListener('keydown', e => { if (e.key !== 'Escape' || game || !$('#dialog').hidden) return; if (screen) ACT.leave(); else if (document.body.dataset.screen === 'title') $('#back').click(); });
 window.cinderroad = { show, get match() { return match; }, get run() { return run; }, profile, net, get game() { return game; }, photos, view, advance, play, model: makeCreep }; // for testing in the console

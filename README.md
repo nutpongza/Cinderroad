@@ -51,7 +51,7 @@ To add a map, add an entry to `MAPS` in `src/data.js`: road corners, blocked cel
   - Arcade: one endless run for points. Everyone meets the same waves in the same week. Two boards: Standard (no cards) and With cards
   - Arena (`arena.js`): two players hold the same road on their own screens and send monsters. Coins are only for towers; monsters cost Souls, which gather by themselves. `ARENA` holds the numbers, `Bot` is the computer rival, `SKILL` its three levels
   - Five special towers (`SPECIALS` in `data.js`) belong to no clan and come only as cards
-  - `turntable.js`, `wheel.js`: the clan wheel that lies on the ground of the clan screen, and its controls: drag or flick it, tap a clan, or use the arrows. The battlefield changes when it stops
+  - `parade.js`, `pager.js`: the pages before a game. Clans stand side by side, one page each; swipe, tap a neighbour, the dots or the arrow keys turn the page. The map (or the rival) has the next page
   - `home.js`: the home screen's background: the game plays a real battle by itself, filmed by five moving cameras. `SCENES` lists the battles
   - `profile.js`: keeps what the player owns in the browser, and in their private store on Claude
   - `net.js`: names, the shared ranking and live matches, through Claude's `db`, `room` and `user` services. Without them the game goes on alone
