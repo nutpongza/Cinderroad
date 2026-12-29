@@ -16,7 +16,7 @@ export class Show {
   open() { // the next battle of the list
     const s = this.scene = SCENES[this.at++ % SCENES.length], v = this.view, own = CLANS[s.clan].towers; this.luck = 7; this.R = lucky(this);
     v.setWorld(s.clan, s.map); v.reset(null); v.controls.enabled = false; v.barBack.visible = v.barFill.visible = false;
-    const g = this.game = new Game(s.clan, { map: s.map, mode: 'arcade', seed: this.at * 97, deck: [...own.slice(0, 4), ...s.with] }); g.wave = s.wave; g.lives = 1e6; v.sky.set(g.weather, true);
+    const g = this.game = new Game(s.clan, { map: s.map, mode: 'arcade', seed: this.at * 97, deck: [...own.slice(0, 4), ...s.with] }); g.demo = true; g.wave = s.wave; g.lives = 1e6; v.sky.set(g.weather, true);
     Object.assign(this, { t: 0, acc: 0, rest: 1.5, think: 0.3, shot: -1, left: 0, held: false }); this.next(); this.aim(0); return s;
   }
   close() { if (!this.game) return; this.game = null; const v = this.view; v.barBack.visible = v.barFill.visible = true; v.reset(null); this.veil.style.opacity = 0; }

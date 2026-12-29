@@ -77,14 +77,14 @@ function miniMap(id) {
   const m = getMap(id), road = m.paths.map(p => `<polyline class="road" points="${line(p.pts)}"/>`).join(''), end = m.paths[0].pts.at(-1);
   return `<svg viewBox="${SIZE}" aria-hidden="true">${m.river ? `<polyline class="${m.river.kind}" points="${line(m.river.pts)}"/>` : ''}${road}${m.paths.map(p => `<circle class="cave" r="2.4" cx="1.5" cy="${p.pts[0][1] + ROWS * CELL / 2}"/>`).join('')}<rect class="end" x="${COLS * CELL - 3}" y="${end[1] + ROWS * CELL / 2 - 3}" width="3" height="6"/></svg>`;
 }
-const wheel = new Wheel($('#clans'), id => { document.documentElement.style.setProperty('--clan', CLANS[id].color); play({ t: 'pick' }); }, id => { if (id !== clan) showClan(id); }); // the battlefield changes once the wheel has stopped
+const wheel = new Wheel($('#clans'), view, id => { document.documentElement.style.setProperty('--clan', CLANS[id].color); play({ t: 'pick' }); }, id => { if (id !== clan) showClan(id); }); // the battlefield changes once the wheel has stopped
 function showClan(id, mapId = map) {
   clan = id; map = mapId; const c = CLANS[id], best = store.get(BEST) || {};
   document.documentElement.style.setProperty('--clan', c.color); view.setWorld(id, map); view.reset(id);
   wheel.set(id);
   $('#maps').innerHTML = Object.entries(MAPS).map(([k, v]) => `<button role="radio" aria-checked="${k === map}" tabindex="${k === map ? 0 : -1}" data-map="${k}">${miniMap(k)}<b>${v.name}</b><span>${v.level}</span></button>`).join('');
   $('#mapnote').textContent = `${MAPS[map].note} Final boss: ${CREEPS[MAPS[map].boss].name}.`;
-  if (!game) showMode(); $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul><li><b class="pow">${POWERS[id].name}</b> ${POWERS[id].note}</li>${c.towers.map(t => `<li class="tower">${towerIcon(t)}<div><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</div></li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]}${best[bestKey()] > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</p>` : ''}`;
+  if (!game) showMode(); view.face(); wheel.place(); $('#about').innerHTML = `<h2>${c.house}</h2><p>${c.perk}</p><ul><li><b class="pow">${POWERS[id].name}</b> ${POWERS[id].note}</li>${c.towers.map(t => `<li class="tower">${towerIcon(t)}<div><b>${TOWERS[t].name}</b> ${TOWERS[t].note}</div></li>`).join('')}</ul>${best[bestKey()] ? `<p class="best">Best run here: wave ${best[bestKey()]}${best[bestKey()] > WAVES.length ? ', endless' : ` of ${WAVES.length}`}</p>` : ''}`;
 }
 // Click, or move with the arrow keys.
 for (const [box, attr, list, choose] of [['#maps', 'map', MAPS, k => showClan(clan, k)]]) {
@@ -92,7 +92,8 @@ for (const [box, attr, list, choose] of [['#maps', 'map', MAPS, k => showClan(cl
   $(box).onclick = e => { const b = e.target.closest('button'); if (b) go(b.dataset[attr]); };
   $(box).onkeydown = e => { const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!d) return; e.preventDefault(); const k = Object.keys(list), i = k.indexOf(map); go(k[(i + d + k.length) % k.length]); };
 }
-$('#title').addEventListener('click', e => { if (!e.target.closest('#clans')) wheel.settle(); }, true);
+$('#title').addEventListener('click', () => wheel.settle(), true);
+addEventListener('resize', () => wheel.place());
 $('#begin').onclick = () => ({ campaign: () => start(null), arcade: () => { const old = store.get(RUN); if (old && !old.sure) { store.set(RUN, { ...old, sure: true }); return dialog(`<h2>Start again?</h2><p>You have a run at wave ${old.save.wave + 1} that is not finished. Its points stay in the ranking, but it cannot be continued after this.</p><button data-act="newRun" class="main">Start a new run</button><button data-act="shutDialog">Go back</button>`); } startRun(null); }, arena: () => chose.foe === 'live' && net.room ? findRival() : meetBot(SKILL[chose.foe] ? chose.foe : 'normal') })[chose.mode]();
 $('#resume').onclick = () => chose.mode === 'arcade' ? startRun(store.get(RUN)) : start(store.get(SAVE));
 

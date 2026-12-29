@@ -16,6 +16,7 @@ import { operate } from './machines.js';
 import { Mover, move, fight, topple } from './motion.js';
 import { setDetail, makePalm, makeBanana, makeTower, makeCrest, makeCreep, refine, warm, warmTower, makeTree, makeRock, makeStump, makePebble, makeTuft, makeFlower, makeGate, makeCave, makeBridge, makeHawkShot, makeFlask, makeCoinShot, makeShot, makeArrow, makeShop, makeBush, makeLog, makeRuin, makeCoin } from './models.js';
 import { Finish } from './finish.js';
+import { Turntable, IDS, FACE, SIZE, TURN, RIM, STAND, DECK } from './turntable.js';
 
 // Each clan's homeland gives the map its own soil and plants; sky.js handles light and weather.
 const THEMES = {
@@ -76,7 +77,7 @@ export class View {
     }
     this.resize();
     for (const m of [this.towers, this.creeps]) { for (const v of m.values()) v.root.removeFromParent(); m.clear(); } this.battle.clear(); // drawn again from the rules next frame
-    if (this.clan) { const { clan, map, shown } = this; this.clan = null; this.setWorld(clan, map.id); if (shown) this.reset(shown); }
+    if (this.clan) { const { clan, map, shown } = this; this.clan = null; this.setWorld(clan, map.id); this.table?.dispose(); this.table = null; if (shown) this.reset(shown); }
   }
   setEffects(id) { this.effects = EFFECTS[id]; this.battle.fx.setLevel(this.quality, this.effects); this.sky.amount(this.effects.air); }
   prime() { // draws one empty copy with every batch material, so their shaders are ready before the first fight
@@ -91,7 +92,7 @@ export class View {
     this.renderer.setPixelRatio(r); this.renderer.setSize(w, h, false); this.composer?.setPixelRatio(r); this.composer?.setSize(w, h);
     const tall = w < h * 0.85, turned = this.tall !== undefined && this.tall !== tall; this.tall = tall;
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h;
+    if (this.map && (w !== this.wide || h !== this.high)) turned || this.untouched ? this.home() : this.frame(true); this.wide = w; this.high = h; this.face();
   }
   // The one size of the board: as near as possible while the whole road, the cave and the core fit between the menus. It is also the farthest anyone can zoom out.
   // The full size of the caves and the core counts (CAVE, CORE), and so do the places for towers beside the road and the head of a boss on it (5 high). The wave panel is at the top on an upright phone, at the lower left on tablets and computers. There the board may use the corner above it; below `hole` it stays to the right.
@@ -210,10 +211,12 @@ export class View {
   reset(show) {
     for (const m of [this.towers, this.creeps, this.shots]) { for (const o of m.values()) (o.root || o).removeFromParent(); m.clear(); }
     this.battle.clear(); this.select(null); this.setGhost(null);
-    this.stage?.removeFromParent(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
-    if (show) {
+    this.stage?.removeFromParent(); this.table?.hide(); this.stage = null; this.shown = show; if (show) this.sky.set(THEMES[show].look, true);
+    this.camera.clearViewOffset(); this.wild(); if (show && !this.cast) {
+      const t = this.table ??= new Turntable(), [x, z] = this.map.stage; this.stage = t.show(this.scene, this.units, x, z); this.wild(x, z); this.controls.enabled = false; t.set(-IDS.indexOf(show) * TURN, show); this.face();
+    } else if (show) { // tools/icons.mjs takes its pictures here
       this.stage = new THREE.Group();
-      (this.cast || CLANS[show].towers).forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
+      this.cast.forEach((t, i) => { const o = makeTower(t, show); o.position.set(i % 3 * 2.9 + (i < 3 ? 1.2 : 0), 0, i < 3 ? -2.7 : 0); this.stage.add(o); });
       this.units.add(this.stage);
       const wide = this.camera.aspect > 1.05;
       const [x, z] = this.map.stage; this.stage.position.set(x, 0, z);
@@ -222,6 +225,23 @@ export class View {
       this.controls.update();
     }
     this.controls.enabled = !show;
+  }
+  // Opens a clearing for the wheel in what grows on the map; without a place, everything grows back.
+  wild(x, z) {
+    for (const [m, i, a] of this.cut || []) { m.setMatrixAt(i, M.fromArray(a)); m.instanceMatrix.needsUpdate = true; } this.cut = []; if (x === undefined) return; const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const m of this.world.children) if (m.isInstancedMesh) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); const tall = m.geometry.boundingBox.max.y; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); const e = M.elements, dx = e[12] - x, dz = e[14] - z; if (Math.hypot(dx, dz) < RIM + 0.5 + Math.min(1.6, tall * e[5] * 0.4) || tall * e[5] > 0.9 && dz > 0 && dz < 24 && Math.abs(dx) < 7) { this.cut.push([m, i, e.slice()]); m.setMatrixAt(i, none); m.instanceMatrix.needsUpdate = true; } } }
+  }
+  // Points the camera at the wheel, so that it fills what the menu leaves free.
+  face() {
+    if (!this.stage || this.cast) return; const c = this.camera, W = innerWidth, H = innerHeight, b = document.querySelector('#title')?.getBoundingClientRect(), under = !b?.width || b.width > W * 0.9, p = document.querySelector('#clans .plate')?.getBoundingClientRect().height || 90;
+    const x0 = under ? 0 : b.right, y1 = (under && b?.width ? b.top : H) - p - (under ? 4 : 24), y0 = under ? 4 : 24, w = W - x0, h = y1 - y0, up = 0.6, k = 2 * Math.tan(c.fov * Math.PI / 360) / H, unit = Math.min(w / (RIM * 2 + 1.6), h / 12.6), d = 1 / (unit * k), { x, z } = this.stage.position;
+    c.clearViewOffset(); c.position.set(x, d * Math.sin(up), z + d * Math.cos(up)); c.lookAt(x, 0, z); c.updateMatrixWorld(); this.controls.target.set(x, 0, z); const far = this.project(x, DECK + 3.9, z - STAND)[1], low = this.project(x, 0, z + RIM + 1)[1];
+    c.setViewOffset(W, H, -x0 / 2, (far + low - y0 - y1) / 2, W, H); // slides the picture sideways, so the wheel is still seen straight from the front
+    this.grip = unit * STAND * 0.8; this.sky.reach = d + 16; this.sky.apply();
+  }
+  turn(a, id) { if (this.stage && this.table) this.table.set(a, id); }
+  standing() { // where the towers of the wheel are on the screen
+    if (!this.stage || this.cast) return null; const t = this.table, o = this.stage.position; return IDS.map((_, i) => { const a = t.turn + i * TURN, s = t.members[i].scale.y / (SIZE[IDS[i]] || 1), x = o.x + Math.sin(a) * STAND, z = o.z + Math.cos(a) * STAND, [px, top] = this.project(x, DECK + 3.6 * s, z), [, foot] = this.project(x, DECK, z + 1.1 * s), [l] = this.project(x - 1.35 * s, DECK, z), [r] = this.project(x + 1.35 * s, DECK, z); return { x: px, top, foot, w: r - l, near: Math.round(Math.cos(a) * 9) + 10, back: Math.cos(a) < -0.2 }; });
   }
 
   /* ---------- picking ---------- */
@@ -283,7 +303,7 @@ export class View {
     if (game) this.sky.set(game.weather); this.thunder = this.sky.update(dt, this.calm, innerHeight * this.renderer.getPixelRatio()); this.lightLamps();
     if (game) { this.syncTowers(game, dt); this.syncCreeps(game, live, dt); this.syncShots(game, dt); this.syncCoins(game); }
     else { this.coins.count = this.barBack.count = this.barFill.count = 0; }
-    if (this.stage) for (const o of this.stage.children) this.idle(o, T, dt);
+    if (this.stage) for (const o of this.cast ? this.stage.children : this.table.members) this.idle(o, T, dt);
     if (this.ghost?.visible) this.idle(this.ghost, T, dt);
     if (this.peddler) { const p = this.peddler; p.rotation.y = p.base + Math.sin(T * 0.4) * 0.14; fight(p.children[0].pose, p.mover ??= new Mover(4), 0, 9, 1, dt); }
     if (this.fits && game) for (const t of game.towers) { const ok = this.fits.ok.has(t.id), over = this.fits.over === t.id; if (ok || over) this.battle.ringAt(t.x, t.z, over ? 1.75 : 1.4 + Math.sin(T * 5) * 0.06, ok ? '#a8ffb0' : '#ff5a45', over ? 1 : 0.75); }
@@ -307,7 +327,7 @@ export class View {
   }
   contacts() { // contact patches under towers and walkers
     let i = 0; const put = (p, r) => { if (i < 260) this.shades.setMatrixAt(i++, M.compose(V.set(p.x, 0.085, p.z), Q.identity(), S.set(r, 1, r))); };
-    for (const t of this.towers.values()) put(t.root.position, 3.5 * t.root.scale.x); for (const c of this.creeps.values()) if (c.root.position.y < 2) put(c.root.position, 1.7 * c.root.scale.x); for (const d of this.battle.dead) if (d.t < d.life * 0.5 && !d.air) put(d.v.root.position, 1.9 * d.c.b.size); if (this.stage) for (const o of this.stage.children) put(V.copy(o.position).add(this.stage.position), 3.5);
+    for (const t of this.towers.values()) put(t.root.position, 3.5 * t.root.scale.x); for (const c of this.creeps.values()) if (c.root.position.y < 2) put(c.root.position, 1.7 * c.root.scale.x); for (const d of this.battle.dead) if (d.t < d.life * 0.5 && !d.air) put(d.v.root.position, 1.9 * d.c.b.size);
     this.shades.count = i; this.shades.instanceMatrix.needsUpdate = true;
   }
   flush(m, n) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
@@ -331,7 +351,7 @@ export class View {
   }
   // Makes shapes before they are needed, a few milliseconds per frame, so nothing has to be built in the middle of a fight.
   prepare(game) {
-    if (!this.clan) return;
+    if (!this.clan) return; if (game?.demo) for (const c of IDS) if (!warmTower(FACE[c], c, true)) return;
     for (const t of game?.deck || CLANS[this.clan].towers) if (!warmTower(t, this.clan)) return;
     if (game) for (const t of comingUp(game)) if (!warm(t)) return;
   }

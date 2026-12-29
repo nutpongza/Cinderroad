@@ -6,26 +6,26 @@ export const cellZ = r => (r - (ROWS - 1) / 2) * CELL;
 
 // Roads are lists of corners in [column, row] cells, from cave to gate. Two roads means two caves.
 // blocked: cells that hold scenery. river: a stream (water or lava) that cannot be built on; the road bridges it.
-// hp scales creep health so that short or forked roads stay fair. stage: where the title screen shows the towers. 'mini' does the same for the two mini bosses alone.
+// hp scales creep health so that short or forked roads stay fair. stage: where the clan wheel lies. 'mini' does the same for the two mini bosses alone.
 export const MAPS = {
   vale: {
-    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.79, crowd: 0.8, mini: 1.1, early: 0.885, ease: { elf: 0.97, veil: 0.98, mage: 1.03, dwarf: 0.98 }, stage: [-14.2, 5.6],
+    name: 'Winding Vale', boss: 'vorrakh', level: 'Normal', note: 'One long road with plenty of bends to cover.', hp: 1.79, crowd: 0.8, mini: 1.1, early: 0.885, ease: { elf: 0.97, veil: 0.98, mage: 1.03, dwarf: 0.98 }, stage: [-4, 4],
     roads: [[[-1, 2], [6, 2], [6, 6], [2, 6], [2, 11], [9, 11], [9, 3], [14, 3], [14, 10], [18, 10], [18, 5], [21, 5]]],
     blocked: [[0, 0], [3, 0], [12, 0], [20, 1], [21, 2], [0, 4], [8, 10], [0, 9], [0, 12], [12, 13], [6, 13], [16, 1], [11, 8], [16, 13], [20, 12], [21, 9], [17, 3], [12, 5]],
   },
   bridges: {
-    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.36, crowd: 1.5, mini: 1.25, early: 0.945, ease: { elf: 0.97, veil: 0.98, mage: 1.03, dwarf: 0.97 }, stage: [-15.4, 5.4],
+    name: 'Three Bridges', boss: 'ithrune', level: 'Easy', note: 'The longest road. A river splits your building ground.', hp: 1.36, crowd: 1.5, mini: 1.25, early: 0.945, ease: { elf: 0.97, veil: 0.98, mage: 1.03, dwarf: 0.97 }, stage: [-15, 5],
     roads: [[[-1, 2], [19, 2], [19, 6], [2, 6], [2, 11], [21, 11]]],
     blocked: [[0, 0], [5, 0], [15, 0], [21, 0], [0, 4], [21, 4], [0, 8], [21, 8], [16, 13], [4, 13], [7, 4], [16, 9]],
     river: { kind: 'water', width: 1.7, pts: [[9, -22], [11, -6], [10, 0], [11, 4], [10, 8], [11, 13], [10, 18], [12, 32]] },
   },
   twin: {
-    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.79, crowd: 0.3, early: 0.69, ease: { human: 0.97, mage: 1.02 }, stage: [-0.6, 1.4],
+    name: 'Twin Caves', boss: 'grull', level: 'Hard', note: 'Creeps pour from two caves and meet near the gate.', hp: 1.79, crowd: 0.3, early: 0.69, ease: { human: 0.97, mage: 1.02 }, stage: [0, 4],
     roads: [[[-1, 2], [4, 2], [4, 5], [9, 5], [9, 1], [14, 1], [14, 6], [18, 6], [18, 10], [21, 10]], [[-1, 11], [4, 11], [4, 8], [9, 8], [9, 12], [14, 12], [14, 6], [18, 6], [18, 10], [21, 10]]],
     blocked: [[0, 0], [6, 0], [17, 0], [21, 1], [0, 6], [1, 7], [21, 7], [0, 13], [6, 13], [17, 13], [21, 13], [16, 3], [16, 9], [20, 4], [6, 3], [6, 10]],
   },
   pass: {
-    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.41, crowd: 1, mini: 1.08, early: 0.9, ease: { elf: 0.97, veil: 0.97, dwarf: 0.99 }, stage: [-18.4, 5],
+    name: 'Cinder Pass', boss: 'azhgar', level: 'Brutal', note: 'The road crosses itself beside a river of fire. Little room to build.', hp: 2.41, crowd: 1, mini: 1.08, early: 0.9, ease: { elf: 0.97, veil: 0.97, dwarf: 0.99 }, stage: [-14, 6],
     roads: [[[-1, 4], [13, 4], [13, 10], [6, 10], [6, 1], [18, 1], [18, 7], [21, 7]]],
     blocked: [[0, 0], [3, 1], [0, 2], [2, 6], [21, 1], [20, 3], [21, 10], [0, 12], [4, 12], [20, 13], [9, 12], [10, 2], [15, 3], [8, 8], [12, 13], [19, 10], [16, 5], [4, 8]],
     river: { kind: 'lava', width: 1.7, pts: [[20, 34], [17, 19], [16, 13], [16, 9], [14.5, 7], [11.5, 7], [9.6, 6.4]] },
