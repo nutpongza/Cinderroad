@@ -20,11 +20,8 @@ button[aria-pressed=true] .price{color:inherit}
 #title{position:fixed;inset:0 auto 0 0;width:min(480px,100%);padding:28px 36px 0;display:none;flex-direction:column;gap:13px;background:var(--sheet);overflow:auto}
 [data-screen=title] #title{display:flex}[data-screen=title] #hud{display:none}
 #title::before,#title::after{content:'';margin:auto}#title>*{flex:none}#title h1{font-size:clamp(48px,7.5vh,72px);color:var(--clan)}.lead{font-size:19px;color:var(--dim);max-width:24em}
-#clans{display:grid;grid-template-columns:1fr 1fr;gap:6px}#clans button{display:grid;gap:3px;padding:8px 12px}
-#clans b{font:600 23px/1 Grenze,serif;color:var(--c)}#clans span{color:var(--dim);font-size:15px}
 #maps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#maps button{display:grid;gap:3px;padding:6px 7px;align-content:start}#maps svg{width:100%;height:auto;fill:none;background:#1a1415;border-radius:2px}#maps b{font-size:15px;line-height:1.1}#maps span{font-size:14px;color:var(--dim)}#maps [aria-checked=true]{border-color:var(--clan);background:#40353a;box-shadow:inset 0 0 0 1px var(--clan)}#mapnote{color:var(--dim);margin-top:-5px}
 #maps polyline{stroke-width:2.2;stroke-linejoin:round}#maps .road{stroke:#d9c49a}#maps .water{stroke:#3f93ab;stroke-width:3.6}#maps .lava{stroke:#ff6a2a;stroke-width:3.6}#maps .cave{fill:#e8604c}#maps .end{fill:var(--clan)}
-#clans [aria-checked=true]{background:var(--c);border-color:var(--c)}#clans [aria-checked=true] *{color:#1b1416}
 #about h2{font-size:24px}#about p{color:var(--clan);font-weight:700;margin:2px 0 8px}#about li{color:var(--dim);padding:2px 0}#about li b{color:var(--bone)}#about .best{margin:8px 0 0;color:var(--gold)}
 #loading{display:none}.loading #loading{display:grid;gap:8px;color:var(--dim);padding-bottom:22px}#loading i{height:6px;border-radius:3px;background:linear-gradient(var(--gold),var(--gold)) 0 0/calc(100%*var(--load,.05)) 100% no-repeat,#4a3d40;transition:background-size .6s}.failed #loading i,.loading #home>nav{display:none}.failed #loading{color:var(--bone)}#begin{flex:none}#resume{line-height:1.15}
 .row{display:flex;gap:8px;position:sticky;bottom:0;background:var(--soot);padding:10px 0 22px}
@@ -95,7 +92,7 @@ body.picked #build{display:none}
 @media(max-width:1180px){#panel,#shop{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:940px){#build{grid-template-columns:repeat(3,minmax(0,184px))}}
 @media(max-width:760px){
-#title{inset:auto 0 0;width:100%;max-height:74%;padding:16px 16px 0;gap:9px}#title::before{display:none}#title h1{font-size:46px}.lead{font-size:16px}#clans button{padding:6px 10px}#clans span{font-size:14px}#maps b{font-size:14px}
+#title{inset:auto 0 0;width:100%;max-height:74%;padding:16px 16px 0;gap:9px}#title::before{display:none}#title h1{font-size:46px}.lead{font-size:16px}#maps b{font-size:14px}
 #top{gap:10px;padding:0 8px}#wave{display:none}#next h2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px}#next h2 small{display:block}#next .sky{display:block!important}.stat{font-size:18px;gap:4px}.tools{gap:3px}.tools button{width:38px}.tools [data-act=view]{display:none}
 #left{left:8px;right:8px;top:62px;bottom:auto;width:auto;grid-template-columns:1fr auto}#next{grid-row:1/4;padding:8px 12px}#next p{display:flex;gap:6px;flex-wrap:wrap;line-height:1.2;padding:1px 0}#left button.main{font-size:18px;padding:8px 12px}
 #build{left:8px;right:8px;bottom:8px;grid-template-columns:repeat(3,1fr);gap:5px}#build button{padding:7px 8px}#build b{font-size:16px;padding:0}#build kbd,#build span:not(.price),#build i{display:none}
@@ -115,8 +112,6 @@ body.picked #build{display:none}
 #toast{padding:5px 9px;font-size:15px;line-height:1.15}#left #tip button.main{min-height:36px;padding:4px 14px}
 }
 @media(max-width:400px){#build b{font-size:13px}}
-@media(max-width:760px),(max-height:480px){#clans{grid-template-columns:repeat(3,1fr)}#clans button{padding:6px 4px;min-height:44px;place-items:center}#clans b{font-size:19px;white-space:nowrap}#clans span{display:none}}
-@media(max-width:400px){#clans b{font-size:17px}}
 @media(max-height:480px) and (orientation:landscape){
 #top{height:48px}.tools button,#shopbtn{min-height:44px;height:44px}#left{left:6px;right:auto;top:54px;bottom:auto;width:200px;grid-template-columns:1fr}#next,#tip{grid-row:auto}.placing #go,.placing #power,.placing #boss{display:none}#next:not(.open){max-height:calc(100vh - 256px);overflow:hidden auto}#next.open{position:absolute;z-index:4;top:0;left:0;width:380px;max-height:calc(100vh - 154px);overflow:auto;display:block;columns:2}#next.open p{break-inside:avoid;margin:0 0 4px}#next.open p span{display:block}#build{display:grid;left:6px;right:6px}#build button>.art{width:30px;height:30px}
 #panel,#shop{left:212px;right:0;bottom:0;max-height:60%;border-radius:0;padding:10px;gap:10px 14px}#panel{grid-template-columns:repeat(2,minmax(0,1fr))}#panel .side{display:grid}#panel .ops{grid-template-columns:minmax(0,1fr)}#panel header .art{width:40px;height:40px}#panel h2{font-size:22px}#panel dd{font-size:18px}#title{inset:0 auto 0 0;width:min(430px,62%);max-height:none;padding:8px 16px 0;gap:7px}#title::before,#title .lead{display:none}#title h1{font-size:28px;line-height:1}
@@ -189,3 +184,16 @@ input{font:inherit;font-size:16px;color:var(--bone);background:#1a1415;border:1p
 @media(max-height:480px){#home{padding:10px 16px 8px;gap:7px}#home h1{font-size:40px}#home .lead{display:none}#modes{gap:7px}#modes button{padding:8px 10px}#modes .art{width:44px;height:44px}#modes b{font-size:22px}#modes span{font-size:14px;line-height:1.15}#modes em{font-size:14px}#title #mode{font-size:28px}}
 @media(max-width:760px){#home .extras{gap:4px}#home .extras button{padding:4px 8px}#home .extras b{font-size:15px}}
 [data-screen=home] #dialog .sound{display:block}
+
+/* ---------- the clan wheel ---------- */
+#clans{--d:clamp(330px,47vh,408px);position:relative;height:calc(var(--d) + 8px);overflow:clip;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}#clans.turning{cursor:grabbing}
+#clans .disc{position:absolute;left:50%;top:8px;width:var(--d);height:var(--d);margin-left:calc(var(--d)/-2)}#clans .disc>svg{position:absolute;inset:0;width:100%;height:100%}
+#clans .wood{transform:rotate(var(--turn));filter:none}#clans .lit path{fill:var(--clan);transition:fill .15s}#clans .lit{transition:opacity .2s}#clans.turning .lit{opacity:.35}
+#clans [role=radio]{position:absolute;left:50%;top:50%;width:calc(var(--d)*.25);height:calc(var(--d)*.22);margin:calc(var(--d)*-.11) 0 0 calc(var(--d)*-.125);min-height:0;padding:0;border:0;background:none;box-shadow:none;border-radius:10px;display:grid;justify-items:center;align-content:center;gap:2px;transform:rotate(calc(var(--turn) + var(--a))) translateY(calc(var(--d)*-.327)) rotate(calc(-1*(var(--turn) + var(--a))));cursor:inherit}
+#clans [role=radio] .art{width:calc(var(--d)*.145);height:calc(var(--d)*.145);border:0;background:none;box-shadow:none;transition:transform .2s;pointer-events:none}#clans [role=radio] b{font:600 17px/1 Grenze,serif;color:var(--c);white-space:nowrap;pointer-events:none}
+#clans [aria-checked=true] .art{transform:translateY(10%) scale(1.42)}#clans [aria-checked=true] b{opacity:0}#clans [role=radio]:not([aria-checked=true]):hover .art{transform:scale(1.1)}
+#clans .hub{position:absolute;inset:27.5%;border-radius:50%;display:grid;align-content:center;justify-items:center;gap:6px;padding:0 9%;text-align:center;background:radial-gradient(circle at 50% 30%,#3a3033,#1b1516 75%);border:5px solid #544d4f;outline:2px solid #1b1718;pointer-events:none}#clans .hub b{font:600 34px/.95 Grenze,serif;color:var(--clan)}#clans .hub span{font-size:15px;line-height:1.2;color:var(--bone)}
+#clans .pin{position:absolute;left:50%;top:-8px;width:26px;height:24px;margin-left:-13px;background:var(--gold);clip-path:polygon(0 0,100% 0,50% 100%);pointer-events:none}
+#clans .step{position:absolute;bottom:0;left:0;width:48px;height:48px;padding:0;display:grid;place-items:center;cursor:pointer}#clans .step[data-step="1"]{left:auto;right:0}#clans .step svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3}
+@media(max-width:760px),(max-height:480px){#clans{--d:380px;height:190px;margin:0 -16px}#clans .hub{align-content:start;padding-top:16px}#clans .hub b{font-size:30px}#clans [role=radio]{z-index:1}#clans [role=radio] b{font-size:15px}#clans .hub span{display:none}#clans .step{left:10px;bottom:4px}#clans .step[data-step="1"]{right:10px}#title .extras,#title #mapnote,#title #about,#title .setting{order:1}#title .row{order:2}}
+@media(max-height:480px){#clans{--d:350px;height:176px}}
