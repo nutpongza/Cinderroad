@@ -26,7 +26,7 @@ export function spend(g, R) {
   for (let guard = 0; guard < 40; guard++) {
     const most = Math.min(MAX_TOWERS, 4 + g.wave), roll = R();
     if (g.towers.length < most && (roll < 0.5 || g.towers.length < 3)) {
-      const list = g.deck.filter(t => !g.atLimit(t)), type = g.towers.length < 2 ? list.reduce((a, b) => TOWERS[b].cost < TOWERS[a].cost ? b : a) : list[Math.floor(R() * list.length)]; if (g.coins < TOWERS[type].cost) return;
+      const list = g.deck.filter(t => !g.atLimit(t)); if (!list.length) return; const type = g.towers.length < 2 ? list.reduce((a, b) => TOWERS[b].cost < TOWERS[a].cost ? b : a) : list[Math.floor(R() * list.length)]; if (g.coins < TOWERS[type].cost) return;
       g.build(type, ...places(g.map.id).cells.filter(([c, r]) => g.canBuild(c, r)).map(p => [sees(g.map.id, p[0], p[1], TOWERS[type].range) * (0.75 + 0.5 * R()), p]).sort((a, b) => b[0] - a[0])[0][1]);
     } else if (!g.towers.length) return;
     else {
